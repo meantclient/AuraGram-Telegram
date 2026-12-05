@@ -326,6 +326,7 @@ class BazelCommandLine:
             ]
 
         combined_arguments += self.configuration_args
+        combined_arguments += self.additional_args or []
         if self.profile_swift:
             combined_arguments += ['--config=swift_profile']
 
@@ -634,6 +635,7 @@ def build(bazel, arguments):
         override_xcode_version=arguments.overrideXcodeVersion,
         bazel_user_root=arguments.bazelUserRoot
     )
+    bazel_command_line.add_additional_args(shlex.split(arguments.bazelArguments or ''))
 
     if arguments.lock:
         bazel_command_line.set_lock(True)
