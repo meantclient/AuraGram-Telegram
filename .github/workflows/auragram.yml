@@ -1,0 +1,47 @@
+name: AuraGram baseline
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Environment check or full no-login simulator compilation
+        type: choice
+        required: true
+        default: preflight
+        options:
+          - preflight
+          - simulator
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auragram-baseline-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  macos:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          submodules: ${{ inputs.mode == 'simulator' && 'recursive' || 'false' }}
+      - name: Verify macOS and pinned toolchain
+        run: python3 auragram/tool.py doctor --require-macos --skip-submodules --report auragram/.build/macos-preflight.json
+      - name: Compile full upstream app for simulator without account credentials
+        if: inputs.mode == 'simulator'
+        run: python3 auragram/tool.py build --target simulator --compile-only
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: auragram-${{ inputs.mode }}-${{ github.run_number }}
+          path: |
+            auragram/.build/macos-preflight.json
+            auragram/.build/compile-check-simulator/Telegram.ipa
+          if-no-files-found: warn
+          retention-days: 7

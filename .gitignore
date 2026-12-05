@@ -85,6 +85,11 @@ submodules/TelegramApi/Sources/SwiftPMGenerated/
 submodules/TelegramApi/ObjC/SwiftPMGenerated/
 submodules/TelegramApi/Tests/SwiftPMGenerated/
 /Telegram.app/
+/auragram/configuration.local.json
+/auragram/.build/
+/auragram/signing/
+/auragram/*.p12
+/auragram/*.mobileprovision
 build/accessibility/
 
 # The Lean sync core's SwiftPM copy of its generated sources (submodules/TelegramCore/SyncCore/generate-swiftpm.sh).

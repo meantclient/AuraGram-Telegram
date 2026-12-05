@@ -1,0 +1,13 @@
+{
+  "bundle_id": "fun.auragram.client",
+  "api_id": "",
+  "api_hash": "",
+  "team_id": "",
+  "is_internal_build": "true",
+  "is_appstore_build": "false",
+  "appstore_id": "0",
+  "app_specific_url_scheme": "auragram",
+  "premium_iap_product_id": "",
+  "enable_siri": false,
+  "enable_icloud": false
+}

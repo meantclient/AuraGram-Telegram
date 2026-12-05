@@ -1,0 +1,66 @@
+import contextlib
+import importlib.util
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+SPEC = importlib.util.spec_from_file_location('auragram_tool', Path(__file__).with_name('tool.py'))
+tool = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(tool)
+
+
+class ConfigurationTests(unittest.TestCase):
+    def config(self):
+        value = json.loads((tool.AREA / 'configuration.example.json').read_text(encoding='utf-8'))
+        value.update(api_id='123456789', api_hash='0123456789abcdef0123456789abcdef')
+        return value
+
+    def test_device_build_requires_team(self):
+        with self.assertRaisesRegex(ValueError, 'Team ID'):
+            tool.validate_config(self.config(), device=True)
+
+    def test_rejects_upstream_test_identifier_and_zero_hash(self):
+        config = self.config()
+        for api_id, api_hash in [('8', config['api_hash']), ('12345', '0' * 32)]:
+            with self.subTest(api_id=api_id):
+                config.update(api_id=api_id, api_hash=api_hash)
+                with self.assertRaises(ValueError):
+                    tool.validate_config(config)
+
+    def test_local_configuration_is_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as folder:
+            local = Path(folder) / 'configuration.local.json'
+            original = json.dumps(self.config())
+            local.write_text(original, encoding='utf-8')
+            with patch.object(tool, 'LOCAL', local):
+                with self.assertRaises(ValueError):
+                    tool.initialize()
+            self.assertEqual(local.read_text(encoding='utf-8'), original)
+
+    def test_doctor_redacts_credentials(self):
+        with tempfile.TemporaryDirectory() as folder:
+            local = Path(folder) / 'configuration.local.json'
+            config = self.config()
+            local.write_text(json.dumps(config), encoding='utf-8')
+            with patch.object(tool, 'LOCAL', local):
+                result = tool.doctor(skip_submodules=True)
+            text = json.dumps(result)
+            self.assertTrue(result['credentials_configured'])
+            self.assertNotIn(config['api_hash'], text)
+            self.assertNotIn(config['api_id'], text)
+
+    def test_no_login_device_artifact_cannot_use_compile_only(self):
+        with patch.object(tool, 'doctor', return_value={'errors': []}):
+            with self.assertRaisesRegex(ValueError, 'never a device IPA'):
+                tool.build('device', compile_only=True)
+
+    def test_local_secret_file_is_gitignored(self):
+        result = tool.command(['git', 'check-ignore', '--no-index', 'auragram/configuration.local.json'])
+        self.assertIn('configuration.local.json', result.stdout)
+
+
+if __name__ == '__main__':
+    unittest.main()
