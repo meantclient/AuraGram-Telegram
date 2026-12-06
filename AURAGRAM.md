@@ -20,6 +20,10 @@
 
 ## Подтверждённая сборка основы
 
+Итоговая нативная версия с таббаром, пресетами, именем и собственным значком AuraGram успешно собрана на ревизии `0a1b9c63`: [запуск 47646384186](https://github.com/meantclient/AuraGram-Telegram/actions/runs/47646384186). Проверка готового пакета подтвердила имя AuraGram и значок AuraGram. Локальный файл — `../release/AuraGram-native-simulator.ipa`, только для симулятора, без API-ключей для входа. Итоги записи компонента, границы проверки и контрольная сумма — [auragram/visual/REPORT.md](auragram/visual/REPORT.md).
+
+Ниже — сведения о первоначальной немодифицированной основе, сохранённой отдельно.
+
 Ревизия `0a95527a6ac74cd1155249475ef243f89a5c5af3` успешно скомпилирована целиком в `debug_sim_arm64` на macOS 27.0.1 / Xcode 27.1: [GitHub Actions, запуск 47545523127](https://github.com/meantclient/AuraGram-Telegram/actions/runs/47545523127).
 
 Артефакт скачан в `../release/upstream-simulator-check/auragram-simulator-4/compile-check-simulator/Telegram.ipa`. Размер 720374885 байт, SHA-256 `c1ce83c2b8dcaf02856346420c55c40be1f68630c436fbcb41f0ab9ebe9f3068`. В Info.plist подтверждён `CFBundleSupportedPlatforms = [iPhoneSimulator]`, bundle ID `fun.auragram.client`. Это сборка основы до изменений интерфейса AuraGram, с отключёнными API-идентификаторами; на iPhone она не устанавливается.
