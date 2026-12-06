@@ -66,6 +66,18 @@ class ConfigurationTests(unittest.TestCase):
         result = tool.command(['git', 'check-ignore', '--no-index', 'auragram/configuration.local.json'])
         self.assertIn('configuration.local.json', result.stdout)
 
+    def test_personal_test_only_uses_official_sample_and_own_identity(self):
+        config = tool.personal_test_config()
+        self.assertEqual(config['api_id'], '8')
+        self.assertEqual(config['bundle_id'], 'fun.auragram.client.personaltest')
+        self.assertFalse(tool.credentials_valid(config))
+        self.assertFalse(config['enable_icloud'])
+
+    def test_personal_test_cannot_be_mixed_with_simulator_or_compile_only(self):
+        for target, compile_only in [('simulator', False), ('device', True)]:
+            with self.assertRaises(ValueError):
+                tool.build(target, compile_only=compile_only, personal_test=True)
+
 
 if __name__ == '__main__':
     unittest.main()

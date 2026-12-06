@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: GPL-3.0-only
+name: AuraGram personal iPhone test
+on:
+  workflow_dispatch:
+    inputs:
+      recipient_certificate:
+        description: Public PEM certificate for encrypting the personal-test IPA (never a private key)
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: auragram-personal-iphone
+  cancel-in-progress: false
+jobs:
+  device:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          submodules: recursive
+      - name: Validate recipient certificate
+        env:
+          RECIPIENT_CERTIFICATE: ${{ inputs.recipient_certificate }}
+        run: |
+          mkdir -p auragram/.build
+          printf '%s\n' "$RECIPIENT_CERTIFICATE" > auragram/.build/recipient.pem
+          openssl x509 -in auragram/.build/recipient.pem -noout -checkend 0
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/Library/Caches/AuraGram/bazel
+          key: auragram-bazel-${{ runner.os }}-${{ hashFiles('versions.json', 'MODULE.bazel.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            auragram-bazel-${{ runner.os }}-${{ hashFiles('versions.json', 'MODULE.bazel.lock') }}-
+      - name: Build unsigned iPhone app with official personal-test sample API
+        run: python3 auragram/tool.py build --target device --personal-test --build-number "${{ github.run_number }}"
+      - name: Reject simulator or macOS executables in the iPhone package
+        run: python3 auragram/verify_bundle.py auragram/.build/personal-test-device/Telegram.ipa --platform device --report auragram/.build/device-verification.json
+      - name: Encrypt IPA for personal testing (not a public client release)
+        run: |
+          openssl cms -encrypt -binary -aes-256-cbc -in auragram/.build/personal-test-device/Telegram.ipa -out auragram/.build/AuraGram-personal-iphone.ipa.cms -outform DER auragram/.build/recipient.pem
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: auragram-personal-iphone-${{ github.run_number }}
+          path: |
+            auragram/.build/AuraGram-personal-iphone.ipa.cms
+            auragram/.build/device-verification.json
+          if-no-files-found: error
+          retention-days: 7

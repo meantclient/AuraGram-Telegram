@@ -1,0 +1,35 @@
+# Personal iPhone test
+
+The simulator IPA cannot be installed on an iPhone. Re-signing does not change its platform.
+
+`python3 auragram/tool.py build --target device --personal-test` builds the full app
+with `debug_arm64` (iPhoneOS), disables provisioning profiles/extensions and uses the
+vendored rules_apple `disable_legacy_signing` feature. The result requires local
+signing with the tester's installation tool. No Apple certificate is uploaded to CI.
+
+This explicitly selected mode uses only the official source tree's sample API ID 8.
+It is restricted to personal testing, can encounter server-side limitations, and
+must not be used for a public client release. Normal builds continue to require
+the developer's own API credentials and reject the sample ID.
+See [Telegram's API instructions](https://core.telegram.org/api/obtaining_api_id).
+
+The `AuraGram personal iPhone test` workflow requires a public RSA X.509 recipient
+certificate. It verifies the Info.plist and every Mach-O slice inside the completed
+IPA: all must target iPhoneOS (platform 2), including every framework. Only then
+does it encrypt the IPA with OpenSSL CMS AES-256-CBC and upload the ciphertext and
+verification report. The recipient private key stays local in a gitignored
+directory; it is never a workflow input. This avoids publishing a sample-API
+client binary as a public release.
+
+Decrypt the downloaded artifact locally:
+
+```sh
+openssl cms -decrypt -binary -inform DER -in AuraGram-personal-iphone.ipa.cms \
+  -recip certificate.pem -inkey private.pem -out AuraGram-personal-iphone-unsigned.ipa
+python3 auragram/verify_bundle.py AuraGram-personal-iphone-unsigned.ipa --platform device
+```
+
+The verification report validates platform and branding. It does not certify
+physical installation, signing entitlements, or successful account login; those
+must be checked on the tester's iPhone. No login code, password, or session file
+should be sent to a build service or committed.

@@ -109,13 +109,30 @@ def doctor(require_macos=False, skip_submodules=False):
     return result
 
 
-def build(target, compile_only=False, build_number=1):
+def personal_test_config():
+    # Only the official sample, never credentials belonging to another client.
+    sample = json.loads((ROOT / 'build-system/appstore-configuration.json').read_text())
+    if str(sample['api_id']) != '8' or not re.fullmatch('[a-fA-F0-9]{32}', sample['api_hash']):
+        raise ValueError('The pinned official sample configuration has changed; review it first.')
+    config = json.loads((AREA / 'configuration.example.json').read_text())
+    config.update(api_id='8', api_hash=sample['api_hash'], team_id='0000000000',
+                  bundle_id='fun.auragram.client.personaltest')
+    return config
+
+
+def build(target, compile_only=False, build_number=1, personal_test=False):
+    if personal_test and (target != 'device' or compile_only):
+        raise ValueError('Personal test mode requires a device build and cannot use compile-only.')
     report = doctor(require_macos=True)
     if report['errors']:
         raise ValueError('; '.join(report['errors']))
     output = AREA / '.build'
     output.mkdir(exist_ok=True)
-    if compile_only:
+    if personal_test:
+        config_path = output / 'configuration.personal-test.json'
+        config_path.write_text(json.dumps(personal_test_config(), indent=2) + '\n', encoding='utf-8')
+        print('Personal test only: limited official sample API; unsigned iPhone build for local signing, not a public release.')
+    elif compile_only:
         if target != 'simulator':
             raise ValueError('Compile-only mode is allowed only for a simulator build, never a device IPA.')
         config = json.loads((AREA / 'configuration.example.json').read_text(encoding='utf-8'))
@@ -128,12 +145,15 @@ def build(target, compile_only=False, build_number=1):
             raise ValueError('Run python3 auragram/tool.py init and fill the local configuration first.')
         config = validate_config(json.loads(LOCAL.read_text(encoding='utf-8')), device=target == 'device')
         config_path = LOCAL
+    bazel_args = '--jobs=2 --//Telegram:disableProvisioningProfiles --//Telegram:disableExtensions'
+    if personal_test:
+        bazel_args += ' --features=disable_legacy_signing'
     args = [sys.executable, ROOT / 'build-system/Make/Make.py',
             '--cacheDir', Path.home() / 'Library/Caches/AuraGram/bazel',
-            '--bazelArguments=--jobs=2 --//Telegram:disableProvisioningProfiles --//Telegram:disableExtensions',
+            '--bazelArguments=' + bazel_args,
             'build', '--configurationPath', config_path, '--xcodeManagedCodesigning',
             '--buildNumber', str(build_number), '--configuration', 'debug_sim_arm64' if target == 'simulator' else 'debug_arm64',
-            '--outputBuildArtifactsPath', output / ('compile-check-simulator' if compile_only else target)]
+            '--outputBuildArtifactsPath', output / ('personal-test-device' if personal_test else 'compile-check-simulator' if compile_only else target)]
     return subprocess.call(list(map(str, args)), cwd=ROOT)
 
 
@@ -149,6 +169,7 @@ def main():
     compile = actions.add_parser('build')
     compile.add_argument('--target', choices=['simulator', 'device'], default='simulator')
     compile.add_argument('--compile-only', action='store_true')
+    compile.add_argument('--personal-test', action='store_true')
     compile.add_argument('--build-number', type=int, default=1)
     args = parser.parse_args()
     try:
@@ -163,7 +184,7 @@ def main():
                 args.report.parent.mkdir(parents=True, exist_ok=True)
                 args.report.write_text(text + '\n', encoding='utf-8')
             return 1 if report['errors'] else 0
-        return build(args.target, args.compile_only, args.build_number)
+        return build(args.target, args.compile_only, args.build_number, args.personal_test)
     except (ValueError, RuntimeError) as error:
         print(str(error), file=sys.stderr)
         return 2
