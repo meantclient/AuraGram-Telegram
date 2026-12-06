@@ -8,6 +8,15 @@ import TelegramPresentationData
 
 /// Only the two platters intercept touches. Their gap and the surrounding page stay transparent.
 final class AuraGramDockView: UIView {
+    private struct LayoutKey: Equatable {
+        let identities: [ObjectIdentifier]
+        let titles: [String?]
+        let selected: Int
+        let maximumWidth: CGFloat
+        let style: AuraGramAppearanceStyle
+        let reduceMotion: Bool
+        let reduceTransparency: Bool
+    }
     private final class ItemButton: UIControl {
         let icon = UIImageView()
         let label = UILabel()
@@ -65,6 +74,7 @@ final class AuraGramDockView: UIView {
     private var items: [UITabBarItem] = []
     private var selected = 0
     private var hasLayout = false
+    private var layoutKey: LayoutKey?
     private var maximumWidth: CGFloat = 340
     var selectedAction: ((Int, Bool) -> Void)?
     var repeatAction: ((Int) -> Void)?
@@ -138,9 +148,12 @@ final class AuraGramDockView: UIView {
             }
         }
         let style = AuraGramAppearance.style
+        let motionDisabled = self.reduceMotionOverride || UIAccessibility.isReduceMotionEnabled
+        let key = LayoutKey(identities: items.map { ObjectIdentifier($0) }, titles: items.map { $0.title }, selected: selected, maximumWidth: maximumWidth, style: style, reduceMotion: motionDisabled, reduceTransparency: UIAccessibility.isReduceTransparencyEnabled)
         let isGlass = style == .liquidGlass && !UIAccessibility.isReduceTransparencyEnabled
         let panelColor = UIAccessibility.isReduceTransparencyEnabled ? style.panel.withAlphaComponent(1) : style.panel
-        for platter in [self.capsule, self.settings] {
+        if self.layoutKey?.style != key.style || self.layoutKey?.reduceTransparency != key.reduceTransparency {
+          for platter in [self.capsule, self.settings] {
             if isGlass {
                 if #available(iOS 26.0, *) {
                     platter.effect = UIGlassEffect(style: .regular)
@@ -152,6 +165,7 @@ final class AuraGramDockView: UIView {
             }
             platter.contentView.backgroundColor = panelColor
             platter.layer.borderColor = UIColor.white.withAlphaComponent(style == .nothing ? 0.24 : 0.10).cgColor
+          }
         }
         self.selection.backgroundColor = style.accent
         self.settings.contentView.backgroundColor = selected == items.count - 1 ? style.accent : panelColor
@@ -177,7 +191,6 @@ final class AuraGramDockView: UIView {
             let width: CGFloat = isSettings ? 62 : (isSelected ? activeWidth : 50)
             let target = CGRect(x: isSettings ? 0 : x, y: isSettings ? 0 : 6, width: width, height: isSettings ? 62 : 50)
             targetFrames.append(target)
-            button.label.isHidden = false
             let symbol = isSettings ? UIImage(systemName: "gearshape.fill") : (items[index].image ?? UIImage(systemName: "bubble.left.and.bubble.right"))
             button.icon.image = symbol?.withRenderingMode(.alwaysTemplate)
             button.icon.tintColor = .white
@@ -200,6 +213,10 @@ final class AuraGramDockView: UIView {
                 x += width
             }
         }
+        // Badge/image refreshes must not interrupt a selection animation already in flight.
+        guard self.layoutKey != key else { return size }
+        self.layoutKey = key
+        self.buttons.forEach { $0.label.isHidden = false }
         let apply = {
             self.capsule.frame = CGRect(x: 0, y: 0, width: capsuleWidth, height: 62)
             self.settings.frame = CGRect(x: capsuleWidth + 12, y: 0, width: 62, height: 62)
@@ -222,7 +239,6 @@ final class AuraGramDockView: UIView {
                 self.buttons[index].label.isHidden = index != selected || index == self.buttons.count - 1
             }
         }
-        let motionDisabled = self.reduceMotionOverride || UIAccessibility.isReduceMotionEnabled
         if motionDisabled {
             let movingViews: [UIView] = [self, self.capsule, self.settings, self.selection] + self.buttons.flatMap({ [$0 as UIView, $0.icon, $0.label] })
             for view in movingViews {

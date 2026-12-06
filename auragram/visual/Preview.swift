@@ -39,6 +39,8 @@ private final class PreviewController: UIViewController, UITableViewDataSource {
     private var selected = 0
     private var scheduled = false
     private var startTimer: Timer?
+    private var appliedSize = CGSize.zero
+    private var appliedSafeInsets = UIEdgeInsets.zero
     private let names = ["Александр", "Избранное", "Дизайн AuraGram", "Мария", "Разработка", "Новости", "Друзья", "Екатерина", "Музыка", "Фотографии"]
 
     override var prefersStatusBarHidden: Bool { return true }
@@ -61,6 +63,9 @@ private final class PreviewController: UIViewController, UITableViewDataSource {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        guard self.appliedSize != self.view.bounds.size || self.appliedSafeInsets != self.view.safeAreaInsets else { return }
+        self.appliedSize = self.view.bounds.size
+        self.appliedSafeInsets = self.view.safeAreaInsets
         self.heading.frame = CGRect(x: 22, y: 28, width: self.view.bounds.width - 44, height: 44)
         self.note.frame = CGRect(x: 22, y: 78, width: self.view.bounds.width - 44, height: 20)
         self.table.frame = CGRect(x: 0, y: 110, width: self.view.bounds.width, height: self.view.bounds.height - 110)
@@ -96,6 +101,11 @@ private final class PreviewController: UIViewController, UITableViewDataSource {
                     self.dock.reduceMotionOverride = reduceMotion
                     self.show(style: style, selected: selected, animated: true)
                 }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.12) { [weak self] in
+                guard let self else { return }
+                self.items[0].badgeValue = "25"
+                self.dock.update(items: self.items, selected: self.selected, maximumWidth: self.view.bounds.width - 32, animated: false)
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 17) { [weak self] in
                 self?.table.setContentOffset(CGPoint(x: 0, y: 300), animated: true)
