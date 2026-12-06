@@ -1,6 +1,14 @@
 name: AuraGram native dock visual check
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Record simulator or compile the UIKit component only
+        type: choice
+        default: record
+        options:
+          - record
+          - compile
 permissions:
   contents: read
 jobs:
@@ -14,9 +22,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Compile real dock, check geometry, record simulator
-        run: python3 auragram/visual/run.py
+        run: python3 auragram/visual/run.py ${{ inputs.mode == 'compile' && '--compile-only' || '' }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
+        if: always() && inputs.mode != 'compile'
         with:
           name: auragram-native-dock-${{ github.run_number }}
           path: |

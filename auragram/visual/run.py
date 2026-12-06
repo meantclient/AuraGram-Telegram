@@ -6,6 +6,7 @@ import plistlib
 import signal
 import shutil
 import subprocess
+import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,6 +32,9 @@ with (APP / 'Info.plist').open('wb') as f:
         'UIApplicationSceneManifest': {'UIApplicationSupportsMultipleScenes': False,
             'UISceneConfigurations': {'UIWindowSceneSessionRoleApplication': [{'UISceneConfigurationName': 'Default'}]}}}, f)
 run('codesign', '--force', '--sign', '-', APP)
+if '--compile-only' in sys.argv:
+    print('Actual UIKit dock compiled successfully. Simulator recording was not requested.')
+    raise SystemExit(0)
 runtimes = json.loads(run('xcrun', 'simctl', 'list', 'runtimes', '-j', capture=True).stdout)['runtimes']
 runtime = next(r['identifier'] for r in runtimes if r.get('isAvailable') and '.iOS-' in r['identifier'])
 types = json.loads(run('xcrun', 'simctl', 'list', 'devicetypes', '-j', capture=True).stdout)['devicetypes']

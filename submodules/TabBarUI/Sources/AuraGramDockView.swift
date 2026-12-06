@@ -74,6 +74,7 @@ final class AuraGramDockView: UIView {
         super.init(frame: frame)
         self.backgroundColor = .clear
         for platter in [self.capsule, self.settings] {
+            platter.overrideUserInterfaceStyle = .dark
             platter.clipsToBounds = true
             platter.layer.cornerRadius = 31
             platter.layer.borderWidth = 0.5
@@ -213,7 +214,14 @@ final class AuraGramDockView: UIView {
                 button.label.alpha = showLabel ? 1 : 0
             }
         }
-        if animated && self.hasLayout && oldSelected != selected && !self.reduceMotionOverride && !UIAccessibility.isReduceMotionEnabled {
+        let motionDisabled = self.reduceMotionOverride || UIAccessibility.isReduceMotionEnabled
+        if motionDisabled {
+            let movingViews: [UIView] = [self, self.capsule, self.settings, self.selection] + self.buttons.flatMap({ [$0 as UIView, $0.icon, $0.label] })
+            for view in movingViews {
+                view.layer.removeAllAnimations()
+            }
+        }
+        if animated && self.hasLayout && oldSelected != selected && !motionDisabled {
             UIView.animate(withDuration: 0.36, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: apply)
         } else {
             UIView.performWithoutAnimation(apply)
