@@ -4,14 +4,25 @@ import UIKit
 
 @main
 final class PreviewApp: UIResponder, UIApplicationDelegate {
-    var window: UIWindow?
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        let window = UIWindow(frame: UIScreen.main.bounds)
+        return true
+    }
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(name: "Default", sessionRole: session.role)
+        configuration.delegateClass = PreviewScene.self
+        return configuration
+    }
+}
+
+final class PreviewScene: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        guard let scene = scene as? UIWindowScene else { return }
+        let window = UIWindow(windowScene: scene)
         window.overrideUserInterfaceStyle = .dark
         window.rootViewController = PreviewController()
         self.window = window
         window.makeKeyAndVisible()
-        return true
     }
 }
 
@@ -27,6 +38,7 @@ private final class PreviewController: UIViewController, UITableViewDataSource {
     ]
     private var selected = 0
     private var scheduled = false
+    private var startTimer: Timer?
     private let names = ["Александр", "Избранное", "Дизайн AuraGram", "Мария", "Разработка", "Новости", "Друзья", "Екатерина", "Музыка", "Фотографии"]
 
     override var prefersStatusBarHidden: Bool { return true }
@@ -54,8 +66,25 @@ private final class PreviewController: UIViewController, UITableViewDataSource {
         self.table.frame = CGRect(x: 0, y: 110, width: self.view.bounds.width, height: self.view.bounds.height - 110)
         self.table.contentInset.bottom = self.view.safeAreaInsets.bottom + 86
         self.show(style: AuraGramAppearance.style, selected: self.selected, animated: false)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        try! "Window visible".write(to: documents.appendingPathComponent("ready.txt"), atomically: true, encoding: .utf8)
+        self.startTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] timer in
+            if FileManager.default.fileExists(atPath: documents.appendingPathComponent("start.txt").path) {
+                timer.invalidate()
+                self?.startPhases()
+            }
+        }
+    }
+
+    private func startPhases() {
         if !self.scheduled {
             self.scheduled = true
+            let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            try! "Phase zero".write(to: documents.appendingPathComponent("started.txt"), atomically: true, encoding: .utf8)
             let phases: [(Double, AuraGramAppearanceStyle, Int, Bool)] = [
                 (3, .liquidGlass, 1, false), (5, .liquidGlass, 2, false), (7, .liquidGlass, 0, false),
                 (9, .material3, 0, false), (11, .nothing, 1, false),

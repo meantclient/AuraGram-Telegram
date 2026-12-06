@@ -27,7 +27,9 @@ with (APP / 'Info.plist').open('wb') as f:
     plistlib.dump({'CFBundleIdentifier': 'fun.auragram.visualcheck', 'CFBundleExecutable': 'AuraGramPreview',
         'CFBundleName': 'AuraGramPreview', 'CFBundlePackageType': 'APPL', 'CFBundleVersion': '1',
         'CFBundleShortVersionString': '1.0', 'MinimumOSVersion': '18.0', 'UIDeviceFamily': [1],
-        'UILaunchScreen': {}, 'UIRequiredDeviceCapabilities': ['arm64']}, f)
+        'UILaunchScreen': {}, 'UIRequiredDeviceCapabilities': ['arm64'],
+        'UIApplicationSceneManifest': {'UIApplicationSupportsMultipleScenes': False,
+            'UISceneConfigurations': {'UIWindowSceneSessionRoleApplication': [{'UISceneConfigurationName': 'Default'}]}}}, f)
 run('codesign', '--force', '--sign', '-', APP)
 runtimes = json.loads(run('xcrun', 'simctl', 'list', 'runtimes', '-j', capture=True).stdout)['runtimes']
 runtime = next(r['identifier'] for r in runtimes if r.get('isAvailable') and '.iOS-' in r['identifier'])
@@ -43,24 +45,35 @@ try:
     run('xcrun', 'simctl', 'boot', udid)
     run('xcrun', 'simctl', 'bootstatus', udid, '-b')
     run('xcrun', 'simctl', 'install', udid, APP)
+    data_container = Path(run('xcrun', 'simctl', 'get_app_container', udid, 'fun.auragram.visualcheck', 'data', capture=True).stdout.strip())
+    documents = data_container / 'Documents'
+    app_log = (OUT / 'app.log').open('w')
+    launcher = subprocess.Popen(['xcrun', 'simctl', 'launch', '--console', udid, 'fun.auragram.visualcheck'], stdout=app_log, stderr=subprocess.STDOUT)
+    deadline = time.monotonic() + 180
+    while not (documents / 'ready.txt').exists():
+        if launcher.poll() is not None:
+            raise RuntimeError('Preview exited before its window was ready')
+        if time.monotonic() > deadline:
+            raise RuntimeError('Preview window did not become ready in 180 seconds')
+        time.sleep(0.25)
     with (OUT / 'record.log').open('w') as log:
         recording = subprocess.Popen(['xcrun', 'simctl', 'io', udid, 'recordVideo', '--codec=h264', '--force', str(OUT / 'dock.mp4')], stdout=log, stderr=log)
-        for _ in range(100):
-            if 'Recording started' in (OUT / 'record.log').read_text():
-                break
+        deadline = time.monotonic() + 60
+        while 'Recording started' not in (OUT / 'record.log').read_text():
+            if recording.poll() is not None or time.monotonic() > deadline:
+                raise RuntimeError('Simulator recorder did not become ready')
             time.sleep(0.1)
-        app_log = (OUT / 'app.log').open('w')
-        launcher = subprocess.Popen(['xcrun', 'simctl', 'launch', '--console', udid, 'fun.auragram.visualcheck'], stdout=app_log, stderr=subprocess.STDOUT)
-        start = time.monotonic()
-        for target, name in [(2, '01-liquid-chats'), (4, '02-liquid-contacts'), (6, '03-liquid-settings'),
-                             (10, '04-material-chats'), (12, '05-nothing-contacts'), (14, '06-reduce-motion-settings'), (18, '07-scrolled-list')]:
-            time.sleep(max(0, target - (time.monotonic() - start)))
-            run('xcrun', 'simctl', 'io', udid, 'screenshot', OUT / (name + '.png'))
-        time.sleep(3)
+        (documents / 'start.txt').write_text('recording ready')
+        deadline = time.monotonic() + 60
+        while not (documents / 'completed.txt').exists():
+            if launcher.poll() is not None or time.monotonic() > deadline:
+                raise RuntimeError('Preview did not complete its recorded phases')
+            time.sleep(0.25)
+        time.sleep(1)
         recording.send_signal(signal.SIGINT)
         recording.wait(timeout=30)
         recording = None
-    data_container = Path(run('xcrun', 'simctl', 'get_app_container', udid, 'fun.auragram.visualcheck', 'data', capture=True).stdout.strip())
+    run('xcrun', 'simctl', 'io', udid, 'screenshot', OUT / 'final-scrolled-list.png')
     geometry = data_container / 'Documents/geometry.json'
     assert json.loads(geometry.read_text()) == {'status': 'pass', 'cases': 36}, 'Native geometry assertions did not complete'
     assert (data_container / 'Documents/completed.txt').exists(), 'Fixture crashed or did not complete all phases'

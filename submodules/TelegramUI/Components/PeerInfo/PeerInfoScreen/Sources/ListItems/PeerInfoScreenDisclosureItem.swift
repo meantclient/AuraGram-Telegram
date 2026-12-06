@@ -227,7 +227,7 @@ private final class PeerInfoScreenDisclosureItemNode: PeerInfoScreenItemNode {
         } else {
             self.labelNode.attributedText = NSAttributedString(string: item.label.text, font: labelFont, textColor: labelColorValue)
         }
-        self.textNode.maximumNumberOfLines = 1
+        self.textNode.maximumNumberOfLines = item.subtitle == nil ? 1 : 2
         self.textNode.attributedText = NSAttributedString(string: item.text, font: titleFont, textColor: textColorValue)
         
         let textSize = self.textNode.updateLayout(CGSize(width: width - (leftInset + rightInset), height: .greatestFiniteMagnitude))
@@ -239,7 +239,7 @@ private final class PeerInfoScreenDisclosureItemNode: PeerInfoScreenItemNode {
         }
         let labelSize = self.labelNode.updateLayout(CGSize(width: labelConstrainWidth, height: .greatestFiniteMagnitude))
         
-        self.subtitleNode.attributedText = NSAttributedString(string: item.subtitle ?? "", font: Font.regular(14), textColor: presentationData.theme.list.itemSecondaryTextColor)
+        self.subtitleNode.attributedText = NSAttributedString(string: item.subtitle ?? "", font: Font.regular(floor(presentationData.listsFontSize.itemListBaseFontSize / 17 * 14)), textColor: presentationData.theme.list.itemSecondaryTextColor)
         self.subtitleNode.maximumNumberOfLines = 1
         let subtitleSize = self.subtitleNode.updateLayout(CGSize(width: width - leftInset - rightInset, height: .greatestFiniteMagnitude))
         let subtitleHeight: CGFloat = item.subtitle == nil ? 0 : subtitleSize.height + 3
@@ -435,7 +435,12 @@ private final class PeerInfoScreenDisclosureItemNode: PeerInfoScreenItemNode {
         } else {
             transition.updateFrame(node: self.labelNode, frame: labelFrame)
         }
-        transition.updateFrame(node: self.textNode, frame: textFrame)
+        if item.subtitle != nil {
+            self.textNode.bounds = CGRect(origin: .zero, size: textFrame.size)
+            transition.updatePosition(node: self.textNode, position: CGPoint(x: textFrame.midX, y: textFrame.midY))
+        } else {
+            transition.updateFrame(node: self.textNode, frame: textFrame)
+        }
         
         let hasCorners = hasCorners && (topItem == nil || bottomItem == nil)
         let hasTopCorners = hasCorners && topItem == nil

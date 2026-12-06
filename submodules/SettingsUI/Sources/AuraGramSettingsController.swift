@@ -68,7 +68,7 @@ private struct AuraGramSettingsEntry: ItemListNodeEntry {
         }
         let open = arguments as! (AuraGramDestination) -> Void
         if destination.auraStyle != nil {
-            return ItemListCheckboxItem(presentationData: presentationData, systemStyle: .glass, title: self.title, style: .left, checked: self.checked, zeroSeparatorInsets: false, sectionId: self.section, action: { open(destination) })
+            return ItemListCheckboxItem(presentationData: presentationData, systemStyle: AuraGramAppearance.style == .liquidGlass ? .glass : .legacy, title: self.title, style: .left, checked: self.checked, zeroSeparatorInsets: false, sectionId: self.section, action: { open(destination) })
         }
         let icon: UIImage?
         switch destination {
@@ -81,7 +81,7 @@ private struct AuraGramSettingsEntry: ItemListNodeEntry {
         case .liquidGlass, .material3, .nothing:
             icon = nil
         }
-        return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: icon, title: self.title, label: self.subtitle, labelStyle: .multilineDetailText, sectionId: self.section, style: .blocks, action: {
+        return ItemListDisclosureItem(presentationData: presentationData, systemStyle: AuraGramAppearance.style == .liquidGlass ? .glass : .legacy, icon: icon, title: self.title, label: self.subtitle, labelStyle: .multilineDetailText, sectionId: self.section, style: .blocks, action: {
             open(destination)
         })
     }
