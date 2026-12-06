@@ -176,7 +176,7 @@ final class AuraGramDockView: UIView {
             let width: CGFloat = isSettings ? 62 : (isSelected ? activeWidth : 50)
             let target = CGRect(x: isSettings ? 0 : x, y: isSettings ? 0 : 6, width: width, height: isSettings ? 62 : 50)
             targetFrames.append(target)
-            button.bounds = CGRect(origin: .zero, size: target.size)
+            button.label.isHidden = false
             let symbol = isSettings ? UIImage(systemName: "gearshape.fill") : (items[index].image ?? UIImage(systemName: "bubble.left.and.bubble.right"))
             button.icon.image = symbol?.withRenderingMode(.alwaysTemplate)
             button.icon.tintColor = .white
@@ -208,10 +208,17 @@ final class AuraGramDockView: UIView {
                 let button = self.buttons[index]
                 let isSettings = index == items.count - 1
                 let showLabel = index == selected && !isSettings
+                button.bounds = CGRect(origin: .zero, size: targetFrames[index].size)
                 button.center = CGPoint(x: targetFrames[index].midX, y: targetFrames[index].midY)
                 button.icon.center = CGPoint(x: isSettings ? 31 : 25, y: isSettings ? 31 : 25)
                 button.label.center = CGPoint(x: 42 + button.label.bounds.width / 2, y: isSettings ? 31 : 25)
                 button.label.alpha = showLabel ? 1 : 0
+            }
+        }
+        let finishLabels = { [weak self] in
+            guard let self, self.selected == selected else { return }
+            for index in self.buttons.indices {
+                self.buttons[index].label.isHidden = index != selected || index == self.buttons.count - 1
             }
         }
         let motionDisabled = self.reduceMotionOverride || UIAccessibility.isReduceMotionEnabled
@@ -222,9 +229,10 @@ final class AuraGramDockView: UIView {
             }
         }
         if animated && self.hasLayout && oldSelected != selected && !motionDisabled {
-            UIView.animate(withDuration: 0.36, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: apply)
+            UIView.animate(withDuration: 0.36, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: apply, completion: { _ in finishLabels() })
         } else {
             UIView.performWithoutAnimation(apply)
+            finishLabels()
         }
         self.hasLayout = true
         return size
