@@ -327,6 +327,11 @@ filegroup(
 )
 
 filegroup(
+    name = "AuraGramAppIcon",
+    srcs = glob(["Telegram-iOS/AuraGramAppIcon.xcassets/**/*"]),
+)
+
+filegroup(
     name = "DefaultIcon",
     srcs = glob([
         "Telegram-iOS/AppIcons.xcassets/BlueIcon.appiconset/*.png",
@@ -1808,11 +1813,11 @@ plist_fragment(
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleDisplayName</key>
-    <string>Telegram</string>
+    <string>AuraGram</string>
     <key>CFBundleIdentifier</key>
     <string>{telegram_bundle_id}</string>
     <key>CFBundleName</key>
-    <string>Telegram</string>
+    <string>AuraGram</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleSignature</key>
@@ -2054,10 +2059,8 @@ ios_application(
         ":RequiredDeviceCapabilitiesPlist",
         ":UrlTypesInfoPlist",
     ],
-    app_icons = [ ":{}_icon".format(name) for name in composer_icon_folders ],
-    alternate_icons = [
-        ":{}".format(name) for name in alternate_icon_folders
-    ],
+    app_icons = [":AuraGramAppIcon"],
+    alternate_icons = [],
     resources = [
         ":LaunchScreen",
         #":DefaultAppIcon",

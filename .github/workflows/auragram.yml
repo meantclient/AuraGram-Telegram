@@ -49,12 +49,16 @@ jobs:
       - name: Compile full upstream app for simulator without account credentials
         if: inputs.mode == 'simulator'
         run: python3 auragram/tool.py build --target simulator --compile-only
+      - name: Verify the compiled AuraGram identity and icon
+        if: inputs.mode == 'simulator'
+        run: python3 auragram/verify_bundle.py auragram/.build/compile-check-simulator/Telegram.ipa --report auragram/.build/bundle-verification.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: auragram-${{ inputs.mode }}-${{ github.run_number }}
           path: |
             auragram/.build/macos-preflight.json
+            auragram/.build/bundle-verification.json
             auragram/.build/compile-check-simulator/Telegram.ipa
           if-no-files-found: warn
           retention-days: 7
