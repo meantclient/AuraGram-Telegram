@@ -139,6 +139,7 @@ final class AuraGramDockView: UIView {
         }
         let style = AuraGramAppearance.style
         let isGlass = style == .liquidGlass && !UIAccessibility.isReduceTransparencyEnabled
+        let panelColor = UIAccessibility.isReduceTransparencyEnabled ? style.panel.withAlphaComponent(1) : style.panel
         for platter in [self.capsule, self.settings] {
             if isGlass {
                 if #available(iOS 26.0, *) {
@@ -149,11 +150,11 @@ final class AuraGramDockView: UIView {
             } else {
                 platter.effect = nil
             }
-            platter.contentView.backgroundColor = style.panel
+            platter.contentView.backgroundColor = panelColor
             platter.layer.borderColor = UIColor.white.withAlphaComponent(style == .nothing ? 0.24 : 0.10).cgColor
         }
         self.selection.backgroundColor = style.accent
-        self.settings.contentView.backgroundColor = selected == items.count - 1 ? style.accent : style.panel
+        self.settings.contentView.backgroundColor = selected == items.count - 1 ? style.accent : panelColor
 
         let font = UIFont.systemFont(ofSize: 15, weight: .semibold)
         let rounded = font.fontDescriptor.withDesign(style == .nothing ? .monospaced : .rounded) ?? font.fontDescriptor

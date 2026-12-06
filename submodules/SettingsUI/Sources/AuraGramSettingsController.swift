@@ -131,7 +131,7 @@ public func auraGramSettingsController(context: AccountContext) -> ViewControlle
     |> map { presentationData, style -> (ItemListControllerState, (ItemListNodeState, Any)) in
         let russian = presentationData.strings.primaryComponent.languageCode.hasPrefix("ru")
         let entries = [
-            AuraGramSettingsEntry(theme: presentationData.theme, stableId: 0, title: "AuraGram", subtitle: russian ? "AuraGram · неофициальный клиент" : "AuraGram · unofficial client", destination: nil),
+            AuraGramSettingsEntry(theme: presentationData.theme, stableId: 0, title: "AuraGram", subtitle: russian ? "AuraGram · неофициальный клиент\n\nВыбор пресета меняет общую тему и основной фон чатов. Автосмена темы отключается." : "AuraGram · unofficial client\n\nChoosing a preset changes the app theme and default chat background, and turns off automatic theme switching.", destination: nil),
             AuraGramSettingsEntry(theme: presentationData.theme, stableId: 1, title: "Liquid Glass", subtitle: "", destination: .liquidGlass, checked: style == .liquidGlass),
             AuraGramSettingsEntry(theme: presentationData.theme, stableId: 2, title: "Material 3", subtitle: "", destination: .material3, checked: style == .material3),
             AuraGramSettingsEntry(theme: presentationData.theme, stableId: 3, title: "Nothing", subtitle: "", destination: .nothing, checked: style == .nothing),

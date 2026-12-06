@@ -19,8 +19,8 @@ public enum AuraGramAppearanceStyle: String, CaseIterable {
     public var accent: UIColor {
         switch self {
         case .liquidGlass: return UIColor(red: 0.16, green: 0.40, blue: 0.96, alpha: 1.0)
-        case .material3: return UIColor(red: 0.70, green: 0.62, blue: 1.0, alpha: 1.0)
-        case .nothing: return UIColor(red: 0.90, green: 0.16, blue: 0.20, alpha: 1.0)
+        case .material3: return UIColor(red: 0.404, green: 0.314, blue: 0.643, alpha: 1.0)
+        case .nothing: return UIColor(red: 0.86, green: 0.12, blue: 0.16, alpha: 1.0)
         }
     }
 
