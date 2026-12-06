@@ -1,0 +1,27 @@
+AuraGram — unofficial client based on Telegram iOS.
+Copyright (C) 2026 the respective AuraGram contributors, for their own contributions only.
+Project repository: https://github.com/meantclient/AuraGram-Telegram
+
+Original AuraGram additions supplied with this notice: GNU GPL version 3 only.
+SPDX-License-Identifier: GPL-3.0-only
+Additional terms limited to GPLv3 section 7(b)-(e): AURAGRAM-TERMS.md.
+See LICENSE and LICENSING.md for the full text and scope.
+
+Original upstream: TelegramMessenger/Telegram-iOS, GPL version 2 or later,
+as stated at https://telegram.org/apps#source-code.
+Upstream baseline: 4334a025cfdfcbf10ed5d98d5f07914797e7c19f (release-13.5).
+Third-party components retain their own copyrights, licenses and exceptions.
+No ownership of Telegram, Apple or third-party components or artwork is claimed.
+
+Preserve reasonable author notices. Mark changes and their dates. Do not
+misrepresent the origin of copied or adapted material or claim that an
+unofficial fork is an official AuraGram release. These obligations also apply
+to translations and AI-assisted adaptations where they remain derivative works.
+No rights under trademark law are granted by the software license.
+
+Separately identified original artwork: DESIGN-LICENSE.md and the explicit
+auragram/design-assets.json inventory. The initial inventory is empty.
+This separate policy does not restrict GPL-covered UI code or GPL-covered assets.
+Independent implementations, general ideas, lawful reviews and GPL rights remain permitted.
+
+No warranty, to the extent allowed by the applicable license and mandatory law.

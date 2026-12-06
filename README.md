@@ -1,5 +1,17 @@
 # Telegram iOS Source Code Compilation Guide
 
+## AuraGram fork: licensing and authorship
+
+This repository contains the AuraGram fork. See [AURAGRAM.md](AURAGRAM.md) for its build status.
+Original AuraGram additions are licensed under GNU GPLv3 only; upstream and third-party
+components retain their applicable licenses. Read [LICENSING.md](LICENSING.md),
+[LICENSE](LICENSE), [NOTICE](NOTICE), and [AURAGRAM-TERMS.md](AURAGRAM-TERMS.md).
+Preserve author notices, mark modifications, and do not misrepresent a fork as an official release.
+Separately designated original artwork is described in [DESIGN-LICENSE.md](DESIGN-LICENSE.md);
+that policy does not restrict GPL-covered UI code or GPL-covered assets.
+
+The upstream compilation guide follows.
+
 We welcome all developers to use our API and source code to create applications on our platform.
 There are several things we require from **all developers** for the moment.
 

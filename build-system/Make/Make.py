@@ -1,5 +1,11 @@
 #!/bin/python3
 
+# AuraGram additions/modifications: 2026-12-06; copyright their respective contributors.
+# SPDX-License-Identifier: GPL-3.0-only
+# Additional terms: AURAGRAM-TERMS.md, limited to GPLv3 section 7(b)-(e).
+# Upstream/third-party code retains its original terms; see LICENSING.md and NOTICE.
+
+
 import argparse
 import os
 import shlex
