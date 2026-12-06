@@ -120,6 +120,16 @@ def personal_test_config():
     return config
 
 
+def unsigned_device_rule_patch(reverse=False, check=False):
+    args = ['git', '-C', str(ROOT / 'build-system/bazel-rules/rules_apple'), 'apply']
+    if reverse:
+        args.append('--reverse')
+    if check:
+        args.append('--check')
+    args.append(str(AREA / 'patches/unsigned-device.patch'))
+    return command(args, check=not check).returncode == 0
+
+
 def build(target, compile_only=False, build_number=1, personal_test=False):
     if personal_test and (target != 'device' or compile_only):
         raise ValueError('Personal test mode requires a device build and cannot use compile-only.')
@@ -154,7 +164,17 @@ def build(target, compile_only=False, build_number=1, personal_test=False):
             'build', '--configurationPath', config_path, '--xcodeManagedCodesigning',
             '--buildNumber', str(build_number), '--configuration', 'debug_sim_arm64' if target == 'simulator' else 'debug_arm64',
             '--outputBuildArtifactsPath', output / ('personal-test-device' if personal_test else 'compile-check-simulator' if compile_only else target)]
-    return subprocess.call(list(map(str, args)), cwd=ROOT)
+    applied_patch = False
+    if personal_test and not unsigned_device_rule_patch(reverse=True, check=True):
+        if not unsigned_device_rule_patch(check=True):
+            raise ValueError('The pinned unsigned-device rule patch no longer applies; review the rules_apple source.')
+        unsigned_device_rule_patch()
+        applied_patch = True
+    try:
+        return subprocess.call(list(map(str, args)), cwd=ROOT)
+    finally:
+        if applied_patch:
+            unsigned_device_rule_patch(reverse=True)
 
 
 def main():

@@ -1,0 +1,17 @@
+diff --git a/apple/internal/ios_rules.bzl b/apple/internal/ios_rules.bzl
+index 7d2f703..b9f7c7f 100644
+--- a/apple/internal/ios_rules.bzl
++++ b/apple/internal/ios_rules.bzl
+@@ -449,7 +449,11 @@ def _ios_application_impl(ctx):
+         ),
+     )
+ 
+-    if platform_prerequisites.platform.is_device:
++    # AuraGram: an explicitly unsigned device app is signed later by the tester.
++    # Keep requiring profiles for normal signed builds, and embed one if supplied.
++    if platform_prerequisites.platform.is_device and (
++        provisioning_profile or "disable_legacy_signing" not in features
++    ):
+         processor_partials.append(
+             partials.provisioning_profile_partial(
+                 actions = actions,

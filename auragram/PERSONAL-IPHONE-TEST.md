@@ -6,6 +6,11 @@ The simulator IPA cannot be installed on an iPhone. Re-signing does not change i
 with `debug_arm64` (iPhoneOS), disables provisioning profiles/extensions and uses the
 vendored rules_apple `disable_legacy_signing` feature. The result requires local
 signing with the tester's installation tool. No Apple certificate is uploaded to CI.
+The vendored iOS application rule omits the mandatory profile-embedding partial
+only when `disable_legacy_signing` is explicitly selected and no profile is given;
+normal signed builds still require their provisioning profile.
+`tool.py` applies the checked-in `patches/unsigned-device.patch` to the pinned
+rules_apple submodule for this invocation and reverses its own patch afterwards.
 
 This explicitly selected mode uses only the official source tree's sample API ID 8.
 It is restricted to personal testing, can encounter server-side limitations, and
