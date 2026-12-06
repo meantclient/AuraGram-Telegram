@@ -26,6 +26,12 @@ verification report. The recipient private key stays local in a gitignored
 directory; it is never a workflow input. This avoids publishing a sample-API
 client binary as a public release.
 
+Device CI uses a separate compiler cache: restoring the simulator cache consumes
+space without reusing the device object files. On disposable GitHub-hosted
+runners it removes unused simulator devices/runtimes before compiling. After
+packaging (including failed builds) it removes Bazel intermediate outputs before
+archiving the persistent compiler cache, leaving space for the cache archive.
+
 Decrypt the downloaded artifact locally:
 
 ```sh
