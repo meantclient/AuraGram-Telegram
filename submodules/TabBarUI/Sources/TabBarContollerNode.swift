@@ -8,6 +8,7 @@ import ComponentDisplayAdapters
 import TabBarComponent
 import TabBarLayout
 import GlassControls
+import UIKitRuntimeUtils
 
 final class TabBarControllerNode: ASDisplayNode {
     private struct Params: Equatable {
@@ -61,6 +62,10 @@ final class TabBarControllerNode: ASDisplayNode {
     private let contextAction: (Int, ContextExtractedContentContainingView, ContextGesture) -> Void
     
     private let tabBarView = ComponentView<Empty>()
+    private let auraGramDock = AuraGramDockView(frame: .zero)
+    private var auraGramObservers: [NSObjectProtocol] = []
+    private var auraGramItemObservers: [() -> Void] = []
+    private var auraGramTabBarEnabled = true
     
     private let disabledOverlayNode: ASDisplayNode
     private var toolbar: ComponentView<Empty>?
@@ -100,6 +105,7 @@ final class TabBarControllerNode: ASDisplayNode {
             if let tabBarView = self.tabBarView.view {
                 self.view.bringSubviewToFront(tabBarView)
             }
+            self.view.bringSubviewToFront(self.auraGramDock)
         }
         
         return { [weak self, weak previousNode] in
@@ -166,6 +172,24 @@ final class TabBarControllerNode: ASDisplayNode {
         }
         
         self.backgroundColor = theme.list.plainBackgroundColor
+
+        self.view.addSubview(self.auraGramDock)
+        self.auraGramDock.selectedAction = { [weak self] index, longTap in
+            self?.itemSelected(index, longTap, [])
+        }
+        self.auraGramDock.repeatAction = { [weak self] index in
+            guard let self else { return }
+            if self.itemHasDoubleTapAction(index) {
+                self.itemDoubleTapped(index)
+            } else {
+                self.itemSelected(index, false, [])
+            }
+        }
+        for name in [AuraGramAppearance.changed, UIAccessibility.reduceMotionStatusDidChangeNotification, UIAccessibility.reduceTransparencyStatusDidChangeNotification] {
+            self.auraGramObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main, using: { [weak self] _ in
+                self?.requestUpdate()
+            }))
+        }
         
         //self.addSubnode(self.tabBarNode)
         //self.addSubnode(self.disabledOverlayNode)
@@ -175,6 +199,11 @@ final class TabBarControllerNode: ASDisplayNode {
         super.didLoad()
         
         self.disabledOverlayNode.view.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.disabledTapGesture(_:))))
+    }
+
+    deinit {
+        self.auraGramObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        self.auraGramItemObservers.forEach { $0() }
     }
     
     @objc private func disabledTapGesture(_ recognizer: UITapGestureRecognizer) {
@@ -192,6 +221,9 @@ final class TabBarControllerNode: ASDisplayNode {
     }
     
     func updateIsTabBarEnabled(_ value: Bool, transition: ContainedViewLayoutTransition) {
+        self.auraGramTabBarEnabled = value
+        self.auraGramDock.isUserInteractionEnabled = value
+        self.auraGramDock.alpha = value ? 1 : 0.45
         transition.updateAlpha(node: self.disabledOverlayNode, alpha: value ? 0.0 : 1.0)
     }
     
@@ -237,6 +269,25 @@ final class TabBarControllerNode: ASDisplayNode {
         panelsBottomInset = tabBarFloatingBottomInset(bottomInset: panelsBottomInset)
 
         let sidePlacement = self.sidePlacement(for: params.layout)
+        let useAuraGramDock = sidePlacement == nil && params.toolbar == nil && params.currentControllerSearchState?.isActive != true && self.tabBarItems.count >= 2
+        self.auraGramDock.isHidden = !useAuraGramDock
+        self.tabBarView.view?.isHidden = useAuraGramDock
+        if useAuraGramDock {
+            self.toolbar?.view?.removeFromSuperview()
+            self.toolbar = nil
+            let animated = self.isChangingSelectedIndex && !UIAccessibility.isReduceMotionEnabled
+            self.isChangingSelectedIndex = false
+            let size = self.auraGramDock.update(items: self.tabBarItems.map { $0.item }, selected: self.selectedIndex, maximumWidth: params.layout.size.width - params.layout.safeInsets.left - params.layout.safeInsets.right - 32, animated: animated)
+            let bottom = params.layout.insets(options: []).bottom + 12
+            let frame = CGRect(x: floor((params.layout.size.width - size.width) / 2), y: params.layout.size.height - (self.tabBarHidden ? 0 : bottom + size.height), width: size.width, height: size.height)
+            let frameTransition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.36, curve: .spring) : .immediate
+            frameTransition.updateFrame(view: self.auraGramDock, frame: frame)
+            self.auraGramDock.accessibilityElementsHidden = self.tabBarHidden
+            self.auraGramDock.isUserInteractionEnabled = self.auraGramTabBarEnabled && !self.tabBarHidden
+            self.view.bringSubviewToFront(self.auraGramDock)
+            self.appliedPlacement = TabBarAppliedPlacement(placement: nil, containerSize: params.layout.size, isHidden: self.tabBarHidden)
+            return bottom + size.height
+        }
         let isCompact = tabBarIsCompact(layout: params.layout, sidePlacement: sidePlacement)
         // Where iOS 27 would switch its tab bar to the wide variant (a vertically compact phone, the bar at least
         // 568pt wide), the bar keeps its own horizontal layout; elsewhere a horizontal bar takes iOS 27's portrait one.
@@ -507,6 +558,9 @@ final class TabBarControllerNode: ASDisplayNode {
     }
     
     func frameForControllerTab(at index: Int) -> CGRect? {
+        if !self.auraGramDock.isHidden, let frame = self.auraGramDock.frameForItem(at: index) {
+            return self.view.convert(frame, from: self.auraGramDock)
+        }
         guard let tabBarView = self.tabBarView.view as? TabBarComponent.View else {
             return nil
         }
@@ -517,6 +571,9 @@ final class TabBarControllerNode: ASDisplayNode {
     }
     
     func isPointInsideContentArea(point: CGPoint) -> Bool {
+        if !self.auraGramDock.isHidden {
+            return self.auraGramDock.hitTest(self.auraGramDock.convert(point, from: self.view), with: nil) == nil
+        }
         guard let tabBarView = self.tabBarView.view else {
             return false
         }
@@ -535,6 +592,19 @@ final class TabBarControllerNode: ASDisplayNode {
     }
     
     func updateTabBarItems(items: [TabBarNodeItem]) {
+        self.auraGramItemObservers.forEach { $0() }
+        self.auraGramItemObservers.removeAll()
+        for value in items {
+            let item = value.item
+            let badge = UITabBarItem_addSetBadgeListener(item, { [weak self] _ in self?.requestUpdate() })
+            let title = item.addSetTitleListener { [weak self] _, _ in self?.requestUpdate() }
+            let image = item.addSetImageListener { [weak self] _ in self?.requestUpdate() }
+            self.auraGramItemObservers.append {
+                item.removeSetBadgeListener(badge)
+                item.removeSetTitleListener(title)
+                item.removeSetImageListener(image)
+            }
+        }
         self.tabBarItems = items
         self.requestUpdate()
     }

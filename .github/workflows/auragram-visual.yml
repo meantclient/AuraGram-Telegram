@@ -1,0 +1,27 @@
+name: AuraGram native dock visual check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compile real dock, check geometry, record simulator
+        run: python3 auragram/visual/run.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: auragram-native-dock-${{ github.run_number }}
+          path: |
+            auragram/.build/visual/*.png
+            auragram/.build/visual/*.mp4
+            auragram/.build/visual/*.log
+            auragram/.build/visual/*.json
+          retention-days: 7

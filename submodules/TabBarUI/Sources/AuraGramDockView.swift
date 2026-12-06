@@ -1,0 +1,224 @@
+// Copyright (C) 2026 AuraGram contributors. SPDX-License-Identifier: GPL-3.0-only
+// Additional terms: AURAGRAM-TERMS.md, limited to GPLv3 section 7(b)-(e).
+import Foundation
+import UIKit
+#if !AURAGRAM_PREVIEW
+import TelegramPresentationData
+#endif
+
+/// Only the two platters intercept touches. Their gap and the surrounding page stay transparent.
+final class AuraGramDockView: UIView {
+    private final class ItemButton: UIControl {
+        let icon = UIImageView()
+        let label = UILabel()
+        let badge = UILabel()
+        var index = 0
+        var action: ((Int) -> Void)?
+        var repeatAction: ((Int) -> Void)?
+        var holdAction: ((Int) -> Void)?
+        private var lastTap: TimeInterval = 0
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            self.icon.contentMode = .scaleAspectFit
+            self.icon.isUserInteractionEnabled = false
+            self.label.isUserInteractionEnabled = false
+            self.label.numberOfLines = 1
+            self.label.lineBreakMode = .byTruncatingTail
+            self.badge.font = .systemFont(ofSize: 10, weight: .bold)
+            self.badge.textAlignment = .center
+            self.badge.textColor = .white
+            self.badge.backgroundColor = .systemRed
+            self.badge.layer.cornerRadius = 8
+            self.badge.clipsToBounds = true
+            self.badge.isUserInteractionEnabled = false
+            self.addSubview(self.icon)
+            self.addSubview(self.label)
+            self.addSubview(self.badge)
+            self.isAccessibilityElement = true
+            self.clipsToBounds = true
+            self.addTarget(self, action: #selector(self.pressed), for: .touchUpInside)
+            let hold = UILongPressGestureRecognizer(target: self, action: #selector(self.held(_:)))
+            self.addGestureRecognizer(hold)
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+        @objc private func pressed() {
+            let now = Date.timeIntervalSinceReferenceDate
+            if now - self.lastTap < 0.3, let repeatAction = self.repeatAction {
+                self.lastTap = 0
+                repeatAction(self.index)
+            } else {
+                self.lastTap = now
+                self.action?(self.index)
+            }
+        }
+        @objc private func held(_ gesture: UILongPressGestureRecognizer) {
+            if gesture.state == .began { self.holdAction?(self.index) }
+        }
+    }
+
+    private let capsule = UIVisualEffectView()
+    private let settings = UIVisualEffectView()
+    private let selection = UIView()
+    private var buttons: [ItemButton] = []
+    private var items: [UITabBarItem] = []
+    private var selected = 0
+    private var hasLayout = false
+    private var maximumWidth: CGFloat = 340
+    var selectedAction: ((Int, Bool) -> Void)?
+    var repeatAction: ((Int) -> Void)?
+    var reduceMotionOverride = false
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        self.backgroundColor = .clear
+        for platter in [self.capsule, self.settings] {
+            platter.clipsToBounds = true
+            platter.layer.cornerRadius = 31
+            platter.layer.borderWidth = 0.5
+            self.addSubview(platter)
+        }
+        self.selection.layer.cornerRadius = 25
+        self.capsule.contentView.addSubview(self.selection)
+        self.accessibilityIdentifier = "auragram.dock"
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard !self.isHidden, self.alpha > 0.01, self.isUserInteractionEnabled else { return nil }
+        for button in self.buttons.reversed() where !button.isHidden {
+            if let hit = button.hitTest(button.convert(point, from: self), with: event) { return hit }
+        }
+        return nil
+    }
+
+    func frameForItem(at index: Int) -> CGRect? {
+        guard self.buttons.indices.contains(index) else { return nil }
+        return self.buttons[index].convert(self.buttons[index].bounds, to: self)
+    }
+
+    #if AURAGRAM_PREVIEW
+    func geometryEvidence() -> [String: Any] {
+        return [
+            "capsuleWidth": self.capsule.bounds.width, "capsuleHeight": self.capsule.bounds.height,
+            "settingsDiameter": self.settings.bounds.width,
+            "gap": self.settings.frame.minX - self.capsule.frame.maxX,
+            "selectionHeight": self.selection.bounds.height,
+            "iconSizes": self.buttons.map { [$0.icon.bounds.width, $0.icon.bounds.height] },
+            "selected": self.selected,
+            "gapPassesTouches": self.hitTest(CGPoint(x: self.capsule.frame.maxX + 6, y: 31), with: nil) == nil
+        ]
+    }
+    #endif
+
+    @discardableResult
+    func update(items: [UITabBarItem], selected: Int, maximumWidth: CGFloat, animated: Bool) -> CGSize {
+        let oldSelected = self.selected
+        self.selected = selected
+        self.maximumWidth = maximumWidth
+        let identityChanged = items.count != self.items.count || zip(items, self.items).contains(where: { $0.0 !== $0.1 })
+        self.items = items
+        if identityChanged {
+            self.buttons.forEach { $0.removeFromSuperview() }
+            self.buttons = items.indices.map { index in
+                let button = ItemButton(frame: .zero)
+                button.index = index
+                button.action = { [weak self] index in
+                    guard let self else { return }
+                    // The owner resolves selection readiness; no local selection can get stuck on an unavailable tab.
+                    self.selectedAction?(index, false)
+                }
+                button.holdAction = { [weak self] index in self?.selectedAction?(index, true) }
+                button.repeatAction = { [weak self] index in self?.repeatAction?(index) }
+                (index == items.count - 1 ? self.settings : self.capsule).contentView.addSubview(button)
+                return button
+            }
+        }
+        let style = AuraGramAppearance.style
+        let isGlass = style == .liquidGlass && !UIAccessibility.isReduceTransparencyEnabled
+        for platter in [self.capsule, self.settings] {
+            if isGlass {
+                if #available(iOS 26.0, *) {
+                    platter.effect = UIGlassEffect(style: .regular)
+                } else {
+                    platter.effect = UIBlurEffect(style: .systemUltraThinMaterialDark)
+                }
+            } else {
+                platter.effect = nil
+            }
+            platter.contentView.backgroundColor = style.panel
+            platter.layer.borderColor = UIColor.white.withAlphaComponent(style == .nothing ? 0.24 : 0.10).cgColor
+        }
+        self.selection.backgroundColor = style.accent
+        self.settings.contentView.backgroundColor = selected == items.count - 1 ? style.accent : style.panel
+
+        let font = UIFont.systemFont(ofSize: 15, weight: .semibold)
+        let rounded = font.fontDescriptor.withDesign(style == .nothing ? .monospaced : .rounded) ?? font.fontDescriptor
+        let labelFont = UIFont(descriptor: rounded, size: 15)
+        let mainCount = max(0, items.count - 1)
+        let activeInCapsule = selected >= 0 && selected < mainCount
+        let desiredText = activeInCapsule ? ceil((items[selected].title ?? "").size(withAttributes: [.font: labelFont]).width) : 0
+        let availableCapsule = max(50 * CGFloat(mainCount) + 12, maximumWidth - 74)
+        let activeWidth = min(50 + desiredText + 8, max(50, availableCapsule - 12 - 50 * CGFloat(max(0, mainCount - 1))))
+        let capsuleWidth = 12 + 50 * CGFloat(mainCount) + (activeInCapsule ? activeWidth - 50 : 0)
+        let size = CGSize(width: capsuleWidth + 74, height: 62)
+        // Text bounds are assigned immediately. Only positions/alpha animate, never glyph dimensions.
+        var x: CGFloat = 6
+        var targetFrames: [CGRect] = []
+        var activeFrame = CGRect.zero
+        for index in items.indices {
+            let button = self.buttons[index]
+            let isSettings = index == items.count - 1
+            let isSelected = index == selected
+            let width: CGFloat = isSettings ? 62 : (isSelected ? activeWidth : 50)
+            let target = CGRect(x: isSettings ? 0 : x, y: isSettings ? 0 : 6, width: width, height: isSettings ? 62 : 50)
+            targetFrames.append(target)
+            button.bounds = CGRect(origin: .zero, size: target.size)
+            let symbol = isSettings ? UIImage(systemName: "gearshape.fill") : (items[index].image ?? UIImage(systemName: "bubble.left.and.bubble.right"))
+            button.icon.image = symbol?.withRenderingMode(.alwaysTemplate)
+            button.icon.tintColor = .white
+            button.label.text = items[index].title
+            button.label.font = labelFont
+            button.label.textColor = .white
+            let labelWidth = ceil((items[index].title ?? "").size(withAttributes: [.font: labelFont]).width)
+            button.label.bounds = CGRect(x: 0, y: 0, width: labelWidth, height: 22)
+            button.icon.bounds = CGRect(x: 0, y: 0, width: 22, height: 22)
+            let badgeText = items[index].badgeValue ?? ""
+            button.badge.text = badgeText.count > 3 ? "99+" : badgeText
+            button.badge.isHidden = badgeText.isEmpty
+            button.badge.frame = CGRect(x: isSettings ? 36 : 28, y: isSettings ? 7 : 0, width: max(16, min(30, CGFloat(badgeText.count) * 6 + 8)), height: 16)
+            button.accessibilityLabel = items[index].title
+            button.accessibilityValue = items[index].accessibilityValue ?? items[index].badgeValue
+            button.accessibilityTraits = isSelected ? [.button, .selected] : [.button]
+            button.accessibilityIdentifier = "auragram.tab.\(index)"
+            if !isSettings {
+                if isSelected { activeFrame = target }
+                x += width
+            }
+        }
+        let apply = {
+            self.capsule.frame = CGRect(x: 0, y: 0, width: capsuleWidth, height: 62)
+            self.settings.frame = CGRect(x: capsuleWidth + 12, y: 0, width: 62, height: 62)
+            self.selection.frame = activeFrame
+            self.selection.alpha = activeInCapsule ? 1 : 0
+            for index in items.indices {
+                let button = self.buttons[index]
+                let isSettings = index == items.count - 1
+                let showLabel = index == selected && !isSettings
+                button.center = CGPoint(x: targetFrames[index].midX, y: targetFrames[index].midY)
+                button.icon.center = CGPoint(x: isSettings ? 31 : 25, y: isSettings ? 31 : 25)
+                button.label.center = CGPoint(x: 42 + button.label.bounds.width / 2, y: isSettings ? 31 : 25)
+                button.label.alpha = showLabel ? 1 : 0
+            }
+        }
+        if animated && self.hasLayout && oldSelected != selected && !self.reduceMotionOverride && !UIAccessibility.isReduceMotionEnabled {
+            UIView.animate(withDuration: 0.36, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: apply)
+        } else {
+            UIView.performWithoutAnimation(apply)
+        }
+        self.hasLayout = true
+        return size
+    }
+}

@@ -20,6 +20,7 @@ import PeerNameColorItem
 import WalletContext
 import NewsFeedSupport
 import PeerInfoData
+import SettingsUI
 
 enum SettingsSection: Int, CaseIterable {
     case edit
@@ -158,7 +159,7 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
         }
         
         let modSettingsTitle = presentationData.strings.primaryComponent.languageCode.hasPrefix("ru") ? "Настройки мода" : "Mod Settings"
-        items[.auragram]!.append(PeerInfoScreenDisclosureItem(id: 0, label: .text("AuraGram"), text: modSettingsTitle, icon: PresentationResourcesSettings.appearance, action: {
+        items[.auragram]!.append(PeerInfoScreenDisclosureItem(id: 0, text: modSettingsTitle, subtitle: "AuraGram", icon: auraGramSettingsIcon() ?? PresentationResourcesSettings.appearance, action: {
             interaction.openSettings(.auragram)
         }))
 

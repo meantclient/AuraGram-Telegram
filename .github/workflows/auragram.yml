@@ -36,6 +36,14 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
           submodules: ${{ inputs.mode == 'simulator' && 'recursive' || 'false' }}
+      - name: Restore compiler cache
+        if: inputs.mode == 'simulator'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/Library/Caches/AuraGram/bazel
+          key: auragram-bazel-${{ runner.os }}-${{ hashFiles('versions.json', 'MODULE.bazel.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            auragram-bazel-${{ runner.os }}-${{ hashFiles('versions.json', 'MODULE.bazel.lock') }}-
       - name: Verify macOS and pinned toolchain
         run: python3 auragram/tool.py doctor --require-macos --skip-submodules --report auragram/.build/macos-preflight.json
       - name: Compile full upstream app for simulator without account credentials

@@ -66,6 +66,7 @@ final class PeerInfoScreenDisclosureItem: PeerInfoScreenItem {
     let additionalBadgeLabel: String?
     let additionalBadgeIcon: UIImage?
     let text: String
+    let subtitle: String?
     let icon: UIImage?
     let iconSignal: Signal<UIImage?, NoError>?
     let hasArrow: Bool
@@ -73,12 +74,13 @@ final class PeerInfoScreenDisclosureItem: PeerInfoScreenItem {
     let labelAccessibilityText: String?
     let action: (() -> Void)?
     
-    init(id: AnyHashable, label: Label = .none, additionalBadgeLabel: String? = nil, additionalBadgeIcon: UIImage? = nil, text: String, icon: UIImage? = nil, iconSignal: Signal<UIImage?, NoError>? = nil, hasArrow: Bool = true, labelAccessibilityText: String? = nil, action: (() -> Void)?) {
+    init(id: AnyHashable, label: Label = .none, additionalBadgeLabel: String? = nil, additionalBadgeIcon: UIImage? = nil, text: String, subtitle: String? = nil, icon: UIImage? = nil, iconSignal: Signal<UIImage?, NoError>? = nil, hasArrow: Bool = true, labelAccessibilityText: String? = nil, action: (() -> Void)?) {
         self.id = id
         self.label = label
         self.additionalBadgeLabel = additionalBadgeLabel
         self.additionalBadgeIcon = additionalBadgeIcon
         self.text = text
+        self.subtitle = subtitle
         self.icon = icon
         self.iconSignal = iconSignal
         self.hasArrow = hasArrow
@@ -100,6 +102,7 @@ private final class PeerInfoScreenDisclosureItemNode: PeerInfoScreenItemNode {
     private var additionalLabelNode: ImmediateTextNode?
     private var additionalLabelBadgeNode: ASImageNode?
     private let textNode: ImmediateTextNode
+    private let subtitleNode = ImmediateTextNode()
     private let arrowNode: ASImageNode
     private let bottomSeparatorNode: ASDisplayNode
     private let activateArea: AccessibilityAreaNode
@@ -154,6 +157,8 @@ private final class PeerInfoScreenDisclosureItemNode: PeerInfoScreenItemNode {
         self.addSubnode(self.maskNode)
         self.addSubnode(self.labelNode)
         self.addSubnode(self.textNode)
+        self.subtitleNode.isUserInteractionEnabled = false
+        self.addSubnode(self.subtitleNode)
         self.addSubnode(self.arrowNode)
         self.addSubnode(self.activateArea)
     }
@@ -174,10 +179,10 @@ private final class PeerInfoScreenDisclosureItemNode: PeerInfoScreenItemNode {
         
         let sideInset: CGFloat = 16.0 + safeInsets.left
         let sideInsetRight: CGFloat = 16.0 + safeInsets.right
-        let leftInset = (item.icon == nil && item.iconSignal == nil ? sideInset : sideInset + 29.0 + 16.0)
+        let leftInset = (item.icon == nil && item.iconSignal == nil ? sideInset : sideInset + (item.subtitle == nil ? 29.0 : 48.0) + 16.0)
         let rightInset = sideInsetRight + (item.hasArrow ? 18.0 : 0.0)
         let separatorInset = item.icon == nil && item.iconSignal == nil ? sideInset : leftInset - 1.0
-        let titleFont = Font.regular(presentationData.listsFontSize.itemListBaseFontSize)
+        let titleFont = item.subtitle == nil ? Font.regular(presentationData.listsFontSize.itemListBaseFontSize) : Font.semibold(presentationData.listsFontSize.itemListBaseFontSize)
         
         self.bottomSeparatorNode.backgroundColor = presentationData.theme.list.itemBlocksSeparatorColor
         
@@ -234,8 +239,15 @@ private final class PeerInfoScreenDisclosureItemNode: PeerInfoScreenItemNode {
         }
         let labelSize = self.labelNode.updateLayout(CGSize(width: labelConstrainWidth, height: .greatestFiniteMagnitude))
         
-        let height = textSize.height + 32.0
-        let textFrame = CGRect(origin: CGPoint(x: leftInset, y: floorToScreenPixels((height - textSize.height) / 2.0)), size: textSize)        
+        self.subtitleNode.attributedText = NSAttributedString(string: item.subtitle ?? "", font: Font.regular(14), textColor: presentationData.theme.list.itemSecondaryTextColor)
+        self.subtitleNode.maximumNumberOfLines = 1
+        let subtitleSize = self.subtitleNode.updateLayout(CGSize(width: width - leftInset - rightInset, height: .greatestFiniteMagnitude))
+        let subtitleHeight: CGFloat = item.subtitle == nil ? 0 : subtitleSize.height + 3
+        let height = item.subtitle == nil ? textSize.height + 32.0 : max(80, textSize.height + subtitleHeight + 32)
+        let textFrame = CGRect(origin: CGPoint(x: leftInset, y: floorToScreenPixels((height - textSize.height - subtitleHeight) / 2.0)), size: textSize)
+        self.subtitleNode.isHidden = item.subtitle == nil
+        self.subtitleNode.bounds = CGRect(origin: .zero, size: subtitleSize)
+        transition.updatePosition(node: self.subtitleNode, position: CGPoint(x: leftInset + subtitleSize.width / 2, y: textFrame.maxY + 3 + subtitleSize.height / 2))
         
         if item.icon != nil || item.iconSignal != nil {
             if self.iconNode.supernode == nil {
@@ -404,7 +416,7 @@ private final class PeerInfoScreenDisclosureItemNode: PeerInfoScreenItemNode {
             labelBadgeNodeFrame = CGRect(origin: CGPoint(x: width - rightInset - badgeWidth, y: floorToScreenPixels(labelFrame.midY - badgeDiameter / 2.0)), size: CGSize(width: badgeWidth, height: badgeDiameter))
         }
         
-        self.activateArea.accessibilityLabel = item.text
+        self.activateArea.accessibilityLabel = [item.text, item.subtitle].compactMap { $0 }.joined(separator: ", ")
         // The value is everything the row shows besides its title: a title badge ("NEW") and the label.
         var accessibilityValues: [String] = []
         if let additionalBadgeLabel = item.additionalBadgeLabel, !additionalBadgeLabel.isEmpty {
