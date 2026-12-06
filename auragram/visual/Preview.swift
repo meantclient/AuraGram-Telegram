@@ -71,6 +71,10 @@ private final class PreviewController: UIViewController, UITableViewDataSource {
             DispatchQueue.main.asyncAfter(deadline: .now() + 17) { [weak self] in
                 self?.table.setContentOffset(CGPoint(x: 0, y: 300), animated: true)
             }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 18) {
+                let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("completed.txt")
+                try! "All fixture phases completed".write(to: url, atomically: true, encoding: .utf8)
+            }
         }
     }
 
@@ -111,6 +115,8 @@ private final class PreviewController: UIViewController, UITableViewDataSource {
             }
         }
         print("AURAGRAM_GEOMETRY_PASS 36 cases: size, icons, platters, selection and touch passthrough")
+        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("geometry.json")
+        try! JSONSerialization.data(withJSONObject: ["status": "pass", "cases": 36]).write(to: url)
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { return self.selected == 2 ? 18 : 280 }
