@@ -165,6 +165,7 @@ enum PeerInfoContextSubject {
 }
 
 enum PeerInfoSettingsSection {
+    case auragram
     case avatar
     case edit
     case proxy

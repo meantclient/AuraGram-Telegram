@@ -52,6 +52,8 @@ extension PeerInfoScreenNode {
             }
         }
         switch section {
+        case .auragram:
+            push(auraGramSettingsController(context: self.context))
         case .avatar:
             self.controller?.openAvatarForEditing()
         case .edit:

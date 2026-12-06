@@ -24,6 +24,7 @@ import SettingsModel
 /// Where a Settings row (or one of its actions) goes: today's `PeerInfoSettingsSection` (`PeerInfoScreen.swift`), for
 /// the Settings tab.
 enum SettingsDestination {
+    case auragram
     case avatar
     case edit
     case proxy
@@ -122,6 +123,8 @@ extension SettingsScreen {
     func openSettings(_ destination: SettingsDestination) {
         let context = self.context
         switch destination {
+        case .auragram:
+            self.push(auraGramSettingsController(context: context))
         case .avatar:
             self.openAvatarForEditing()
         case .edit:

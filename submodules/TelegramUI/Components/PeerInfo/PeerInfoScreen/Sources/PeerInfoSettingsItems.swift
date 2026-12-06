@@ -20,6 +20,7 @@ enum SettingsSection: Int, CaseIterable {
     case edit
     case phone
     case accounts
+    case auragram
     case myProfile
     case wallet
     case proxy
@@ -151,6 +152,11 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
             }))
         }
         
+        let modSettingsTitle = presentationData.strings.primaryComponent.languageCode.hasPrefix("ru") ? "Настройки мода" : "Mod Settings"
+        items[.auragram]!.append(PeerInfoScreenDisclosureItem(id: 0, label: .text("AuraGram"), text: modSettingsTitle, icon: PresentationResourcesSettings.appearance, action: {
+            interaction.openSettings(.auragram)
+        }))
+
         items[.myProfile]!.append(PeerInfoScreenDisclosureItem(id: 0, text: presentationData.strings.Settings_MyProfile, icon: PresentationResourcesSettings.myProfile, action: {
             interaction.openSettings(.profile)
         }))

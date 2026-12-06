@@ -166,6 +166,8 @@ enum SettingsRowBuilder {
                     let titleBadge = settingsBot.isNew ? ProfileDisclosureRowContent.TitleBadge(text: strings.Settings_New, color: theme.list.itemAccentColor) : nil
                     cardRows.append(ProfileScreenComponent.disclosureRow(id: id, icon: botIcons[bot.peer.id] ?? UIImage(), title: bot.shortName, value: .none, titleBadge: titleBadge, rowsContext: c, contents: &contents))
                 case .myProfile:
+                    let modSettingsTitle = strings.primaryComponent.languageCode.hasPrefix("ru") ? "Настройки мода" : "Mod Settings"
+                    cardRows.append(disclosure("auragram", icon: PresentationResourcesSettings.appearance, title: modSettingsTitle, value: .text("AuraGram"), destination: .auragram))
                     cardRows.append(disclosure("myProfile", icon: PresentationResourcesSettings.myProfile, title: strings.Settings_MyProfile, destination: .profile))
                 case let .wallet(showsBalance):
                     let value: ProfileDisclosureRowContent.Value
