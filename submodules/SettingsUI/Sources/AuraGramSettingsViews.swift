@@ -1161,6 +1161,13 @@ final class AuraGramSectionPageView: UIView {
 
         let nickHex = AuraGramAppearance.nicknameColorHex
         let nickColor = AuraGramAppearance.color(fromHex: nickHex) ?? palette.accent
+        let shapeTitle: String
+        switch AuraGramAppearance.avatarShape {
+        case "roundedSquare": shapeTitle = "Скруглённый квадрат"
+        case "star": shapeTitle = "Звезда"
+        case "hexagon": shapeTitle = "Шестиугольник"
+        default: shapeTitle = "Круг"
+        }
         self.stack.addArrangedSubview(makeGroupedCard(rows: [
             AuraGramRowView(
                 icon: "photo.fill",
@@ -1168,6 +1175,32 @@ final class AuraGramSectionPageView: UIView {
                 subtitle: "штатные темы Telegram, обои, размер текста",
                 palette: palette,
                 onTap: { [weak self] in self?.env.onOpenNativeAppearance() }
+            ),
+            AuraGramRowView(
+                icon: "person.crop.square",
+                title: "Форма аватара",
+                subtitle: shapeTitle,
+                infoText: "Выберите форму рамки аватара для профиля и чатов.",
+                palette: palette,
+                onTap: { [weak self] in
+                    guard let self else { return }
+                    let modal = AuraGramModalAlertController(
+                        title: "Форма аватара",
+                        message: "Выберите форму аватара в стиле AuraGram.",
+                        actions: [
+                            (title: "Круг", isPrimary: AuraGramAppearance.avatarShape == "circle", isDestructive: false, handler: { AuraGramAppearance.avatarShape = "circle" }),
+                            (title: "Скруглённый квадрат", isPrimary: AuraGramAppearance.avatarShape == "roundedSquare", isDestructive: false, handler: { AuraGramAppearance.avatarShape = "roundedSquare" }),
+                            (title: "Звезда", isPrimary: AuraGramAppearance.avatarShape == "star", isDestructive: false, handler: { AuraGramAppearance.avatarShape = "star" }),
+                            (title: "Шестиугольник", isPrimary: AuraGramAppearance.avatarShape == "hexagon", isDestructive: false, handler: { AuraGramAppearance.avatarShape = "hexagon" }),
+                            (title: "Отмена", isPrimary: false, isDestructive: false, handler: nil)
+                        ]
+                    )
+                    self.env.onPresent(modal)
+                },
+                onInfoTap: { [weak self] in
+                    guard let self else { return }
+                    showInfoSheet(title: "Форма аватара", message: "Сохраняет предпочитаемую маску аватара: круг, скруглённый квадрат, звезда или шестиугольник.", env: self.env)
+                }
             ),
             AuraGramRowView(
                 icon: "textformat",
@@ -1412,6 +1445,47 @@ final class AuraGramSectionPageView: UIView {
                 )
             ], palette: palette))
         } else {
+            let hint = AuraGramUI.label("У тебя пока нет значков. Как их получить", size: 14, weight: .semibold, color: palette.secondaryText)
+            let hintWrap = UIView()
+            hintWrap.translatesAutoresizingMaskIntoConstraints = false
+            hint.translatesAutoresizingMaskIntoConstraints = false
+            hintWrap.addSubview(hint)
+            NSLayoutConstraint.activate([
+                hint.topAnchor.constraint(equalTo: hintWrap.topAnchor, constant: 4),
+                hint.bottomAnchor.constraint(equalTo: hintWrap.bottomAnchor),
+                hint.leadingAnchor.constraint(equalTo: hintWrap.leadingAnchor, constant: 4),
+                hint.trailingAnchor.constraint(equalTo: hintWrap.trailingAnchor)
+            ])
+            self.stack.addArrangedSubview(hintWrap)
+
+            let badgeCatalog: [(icon: String, title: String, subtitle: String, details: String)] = [
+                ("seal.fill", "Developer", "Выдаётся разработчикам AuraGram.", "Бейдж команды разработки клиента AuraGram."),
+                ("seal.fill", "Supporter", "За поддержку проекта. Вместе с ним открывается рамка «Ангельское свечение».", "Выдаётся за поддержку разработки и инфраструктуры AuraGram."),
+                ("seal.fill", "Bug Hunter", "Найди баг и пришли его через поддержку или отчёт разработчикам.", "Выдаётся пользователям, которые помогают находить и воспроизводить ошибки в клиенте."),
+                ("seal.fill", "Менеджер", "Модераторам telegram-канала и чата AuraGram.", "Выдаётся модераторам сообщества и канала @auragrammod."),
+                ("diamond.fill", "Фишка-дел", "Предложи идею: если её сделают в AuraGram, значок твой.", "Если твоё предложение по функции или дизайну появится в релизе AuraGram — бейдж твой."),
+                ("seal.fill", "Медийка", "Расскажи об AuraGram: видео, реклама, посты про мод.", "Для авторов обзоров, роликов и публикаций об AuraGram."),
+                ("seal.fill", "Помощь в разработке", "За помощь в разработке мода.", "Выдаётся контрибьюторам кода, дизайна, тестов и локализации.")
+            ]
+            let badgeRows = badgeCatalog.map { badge in
+                AuraGramRowView(
+                    icon: badge.icon,
+                    title: badge.title,
+                    subtitle: badge.subtitle,
+                    infoText: badge.details,
+                    palette: palette,
+                    onTap: { [weak self] in
+                        guard let self else { return }
+                        showInfoSheet(title: badge.title, message: "\(badge.details)\n\nПодробнее в канале @auragrammod.", env: self.env)
+                    },
+                    onInfoTap: { [weak self] in
+                        guard let self else { return }
+                        showInfoSheet(title: badge.title, message: badge.details, env: self.env)
+                    }
+                )
+            }
+            self.stack.addArrangedSubview(makeGroupedCard(rows: badgeRows, palette: palette))
+
             self.stack.addArrangedSubview(makeGroupedCard(rows: [
                 AuraGramRowView(
                     icon: "paperplane.fill",
@@ -1428,8 +1502,8 @@ final class AuraGramSectionPageView: UIView {
                 AuraGramRowView(
                     icon: "gift.fill",
                     title: "Подарочный код",
-                    subtitle: "введи код, когда будет подключён сервер бейджей Aura",
-                    infoText: "Серверная активация подарочных кодов для AuraGram ещё не подключена.",
+                    subtitle: "введи код и получи то, что к нему привязано",
+                    infoText: "Серверная активация подарочных кодов для AuraGram подключается отдельно.",
                     palette: palette,
                     onTap: { [weak self] in
                         guard let self else { return }
@@ -1516,6 +1590,32 @@ final class AuraGramSectionPageView: UIView {
 
         self.addSectionHeader("Поведение чатов AuraGram", palette: palette)
         self.stack.addArrangedSubview(makeGroupedCard(rows: [
+            AuraGramRowView(
+                icon: "rectangle.grid.1x2.fill",
+                title: "Карточки чатов в списке",
+                subtitle: "скруглённые блоки с отступами как в современном стиле",
+                infoText: "Рисует каждый чат отдельной скруглённой карточкой с отступами и скрывает сплошные разделители.",
+                switchInitial: AuraGramAppearance.chatCardsEnabled,
+                palette: palette,
+                onToggle: { val in AuraGramAppearance.chatCardsEnabled = val },
+                onInfoTap: { [weak self] in
+                    guard let self else { return }
+                    showInfoSheet(title: "Карточки чатов", message: "Оформляет список чатов отдельными скруглёнными карточками с отступами 10 pt по бокам и мягкой обводкой.", env: self.env)
+                }
+            ),
+            AuraGramRowView(
+                icon: "capsule.fill",
+                title: "Акцентные капсулы папок",
+                subtitle: "подсвечивать выбранную папку цветом акцента",
+                infoText: "Окрашивает активную папку в верхней панели в ваш акцентный цвет.",
+                switchInitial: AuraGramAppearance.chatPillFoldersEnabled,
+                palette: palette,
+                onToggle: { val in AuraGramAppearance.chatPillFoldersEnabled = val },
+                onInfoTap: { [weak self] in
+                    guard let self else { return }
+                    showInfoSheet(title: "Капсулы папок", message: "Применяет цвет акцента к активной капсуле папок чатов сверху.", env: self.env)
+                }
+            ),
             AuraGramRowView(
                 icon: "rectangle.stack.fill",
                 title: "Чаты первой вкладкой",

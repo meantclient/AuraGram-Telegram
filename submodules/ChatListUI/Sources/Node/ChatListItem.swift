@@ -5943,10 +5943,29 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         // The side list ends without a closing separator.
                         strongSelf.separatorNode.isHidden = true
                     }
+                    let isAuraCard: Bool
+                    if case .peer = item.content, AuraGramAppearance.chatCardsEnabled && !item.interaction.isSideListMode {
+                        isAuraCard = true
+                    } else {
+                        isAuraCard = false
+                    }
+                    if isAuraCard {
+                        strongSelf.separatorNode.isHidden = true
+                        strongSelf.backgroundNode.cornerRadius = 18.0
+                        strongSelf.backgroundNode.layer.cornerCurve = .continuous
+                        strongSelf.backgroundNode.layer.borderWidth = 0.5
+                        strongSelf.backgroundNode.layer.borderColor = (item.presentationData.theme.overallDarkAppearance ? UIColor(white: 1.0, alpha: 0.08) : UIColor(white: 0.0, alpha: 0.06)).cgColor
+                    } else {
+                        strongSelf.backgroundNode.cornerRadius = 0.0
+                        strongSelf.backgroundNode.layer.borderWidth = 0.0
+                    }
                     strongSelf.separatorBaseIsHidden = strongSelf.separatorNode.isHidden
                     strongSelf.updateSideListSeparatorVisibility()
                     
-                    transition.updateFrame(node: strongSelf.backgroundNode, frame: CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: layout.contentSize.width, height: itemHeight)))
+                    let cardFrame = isAuraCard
+                        ? CGRect(origin: CGPoint(x: 10.0, y: 3.0), size: CGSize(width: max(0.0, layout.contentSize.width - 20.0), height: max(0.0, itemHeight - 6.0)))
+                        : CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: layout.contentSize.width, height: itemHeight))
+                    transition.updateFrame(node: strongSelf.backgroundNode, frame: cardFrame)
                     let backgroundColor: UIColor
                     let highlightedBackgroundColor: UIColor
                     if item.selected {
@@ -5963,6 +5982,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     } else {
                         if case let .peer(peerData) = item.content, peerData.customMessageListData != nil {
                             backgroundColor = .clear
+                        } else if isAuraCard {
+                            backgroundColor = item.presentationData.theme.overallDarkAppearance ? UIColor(white: 1.0, alpha: 0.055) : UIColor(white: 0.0, alpha: 0.04)
                         } else {
                             backgroundColor = .clear
                             //backgroundColor = theme.itemBackgroundColor
@@ -5992,6 +6013,9 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                             highlightedBackgroundFrame = highlightedBackgroundFrame.insetBy(dx: 8.0, dy: 0.0)
                         }
                         strongSelf.revealOptionsHighlightedBackgroundRestingCornerRadius = 24.0
+                    } else if isAuraCard {
+                        highlightedBackgroundFrame = highlightedBackgroundFrame.insetBy(dx: 10.0, dy: 3.0)
+                        strongSelf.revealOptionsHighlightedBackgroundRestingCornerRadius = 18.0
                     } else {
                         strongSelf.revealOptionsHighlightedBackgroundRestingCornerRadius = 0.0
                     }

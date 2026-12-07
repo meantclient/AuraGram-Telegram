@@ -30,6 +30,7 @@ public final class AuthorizationSequenceSplashController: ViewController {
     private let activateLocalizationDisposable = MetaDisposable()
     
     private let startButton: SolidRoundedButtonNode
+    private var onboardingView: AuraGramOnboardingView?
     
     init(accountManager: AccountManager<TelegramAccountManagerTypes>, account: UnauthorizedAccount, theme: PresentationTheme) {
         self.accountManager = accountManager
@@ -88,7 +89,7 @@ public final class AuthorizationSequenceSplashController: ViewController {
         
         self.supportedOrientations = ViewControllerSupportedOrientations(regularSize: .all, compactSize: .portrait)
         
-        self.statusBar.statusBarStyle = theme.intro.statusBarStyle.style
+        self.statusBar.statusBarStyle = .White
         
         self.controller.startMessaging = { [weak self] in
             self?.activateLocalization("en")
@@ -120,10 +121,22 @@ public final class AuthorizationSequenceSplashController: ViewController {
     public override func loadDisplayNode() {
         self.displayNode = AuthorizationSequenceSplashControllerNode(theme: self.theme)
         self.displayNodeDidLoad()
+
+        let preferredLang = Locale.preferredLanguages.first?.prefix(2).lowercased() ?? "ru"
+        let onboarding = AuraGramOnboardingView(
+            initialLanguageCode: ["ru", "en", "kk", "be", "uk"].contains(preferredLang) ? preferredLang : "ru",
+            startAtLoginStep: AuraGramAppearance.onboardingCompleted,
+            onComplete: { [weak self] code in
+                self?.activateLocalization(code)
+            }
+        )
+        onboarding.frame = self.displayNode.bounds
+        onboarding.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        self.displayNode.view.addSubview(onboarding)
+        self.onboardingView = onboarding
     }
     
     func animateIn() {
-        self.controller.animateIn()
     }
     
     // The intro view may sit in a band (iPhone Duo's side strip, see introFrame(layout:)); these frames are
@@ -137,21 +150,11 @@ public final class AuthorizationSequenceSplashController: ViewController {
     }
     
     var animationSnapshot: UIView? {
-        let snapshotView: UIView? = self.controller.createAnimationSnapshot()
-        guard let snapshot = snapshotView else {
-            return nil
-        }
-        snapshot.frame = snapshot.frame.offsetBy(dx: self.controller.defaultFrame.minX, dy: self.controller.defaultFrame.minY)
-        return snapshot
+        return nil
     }
     
     var textSnaphot: UIView? {
-        let snapshotView: UIView? = self.controller.createTextSnapshot()
-        guard let snapshot = snapshotView else {
-            return nil
-        }
-        snapshot.frame = snapshot.frame.offsetBy(dx: self.controller.defaultFrame.minX, dy: self.controller.defaultFrame.minY)
-        return snapshot
+        return nil
     }
     
     // iPhone Duo: beside a side strip the intro (logo, pages, Start Messaging) keeps to the band between the
@@ -163,37 +166,26 @@ public final class AuthorizationSequenceSplashController: ViewController {
     }
     
     private func addControllerIfNeeded() {
-        if !self.controller.isViewLoaded || self.controller.view.superview == nil {
-            self.displayNode.view.addSubview(self.controller.view)
-            if let layout = self.validLayout {
-                controller.view.frame = self.introFrame(layout: layout)
-            }
-            self.controller.viewDidAppear(false)
+        if let layout = self.validLayout {
+            self.onboardingView?.frame = self.introFrame(layout: layout)
         }
     }
     
     public override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         self.addControllerIfNeeded()
-        self.controller.viewWillAppear(false)
     }
     
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        
-        controller.viewDidAppear(animated)
     }
     
     public override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        
-        controller.viewWillDisappear(animated)
     }
     
     public override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        
-        controller.viewDidDisappear(animated)
     }
     
     public override func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
@@ -207,10 +199,10 @@ public final class AuthorizationSequenceSplashController: ViewController {
         
         self.addControllerIfNeeded()
         if case .immediate = transition {
-            self.controller.view.frame = controllerFrame
+            self.onboardingView?.frame = controllerFrame
         } else {
             UIView.animate(withDuration: 0.3, animations: {
-                self.controller.view.frame = controllerFrame
+                self.onboardingView?.frame = controllerFrame
             })
         }
     }
@@ -248,7 +240,8 @@ public final class AuthorizationSequenceSplashController: ViewController {
             strongSelf.startButton.alpha = 0.6
             let accountManager = strongSelf.accountManager
             
-            strongSelf.activateLocalizationDisposable.set(TelegramEngineUnauthorized(account: strongSelf.account).localization.downloadAndApplyLocalization(accountManager: accountManager, languageCode: code).start(completed: {
+            strongSelf.activateLocalizationDisposable.set((TelegramEngineUnauthorized(account: strongSelf.account).localization.downloadAndApplyLocalization(accountManager: accountManager, languageCode: code)
+            |> timeout(4.0, queue: .mainQueue(), alternate: .complete())).start(completed: {
                 let _ = (accountManager.transaction { transaction -> PresentationStrings? in
                     let localizationSettings: LocalizationSettings?
                     if let current = transaction.getSharedData(SharedDataKeys.localizationSettings)?.get(LocalizationSettings.self) {

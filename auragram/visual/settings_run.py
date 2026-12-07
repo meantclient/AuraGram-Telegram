@@ -25,6 +25,7 @@ run(
     ROOT / 'submodules/TelegramPresentationData/Sources/AuraGramAppearance.swift',
     ROOT / 'submodules/SettingsUI/Sources/AuraGramSettingsTheme.swift',
     ROOT / 'submodules/SettingsUI/Sources/AuraGramSettingsViews.swift',
+    ROOT / 'submodules/AuthorizationUI/Sources/AuraGramOnboardingView.swift',
     ROOT / 'auragram/visual/SettingsPreview.swift',
     '-o', APP / 'AuraGramSettingsPreview'
 )

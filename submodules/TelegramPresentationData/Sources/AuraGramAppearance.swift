@@ -52,6 +52,10 @@ public enum AuraGramAppearance {
         static let compactDock = "auragram.dock.compact"
         static let animationsEnabled = "auragram.motion.enabled"
         static let chatsFirstTab = "auragram.chats.firstTab"
+        static let chatCardsEnabled = "auragram.chats.cards"
+        static let chatPillFoldersEnabled = "auragram.chats.pillFolders"
+        static let avatarShape = "auragram.appearance.avatarShape"
+        static let onboardingCompleted = "auragram.onboarding.completed"
         static let nicknameColorHex = "auragram.profile.nickColor"
         static let selectedBadgeId = "auragram.profile.badgeId"
         static let modPrefix = "auragram.mod."
@@ -65,6 +69,9 @@ public enum AuraGramAppearance {
         Keys.compactDock,
         Keys.animationsEnabled,
         Keys.chatsFirstTab,
+        Keys.chatCardsEnabled,
+        Keys.chatPillFoldersEnabled,
+        Keys.avatarShape,
         Keys.nicknameColorHex,
         Keys.selectedBadgeId
     ]
@@ -175,6 +182,44 @@ public enum AuraGramAppearance {
             UserDefaults.standard.set(newValue, forKey: Keys.chatsFirstTab)
             NotificationCenter.default.post(name: self.changed, object: nil)
         }
+    }
+
+    public static var chatCardsEnabled: Bool {
+        get {
+            if UserDefaults.standard.object(forKey: Keys.chatCardsEnabled) == nil { return true }
+            return UserDefaults.standard.bool(forKey: Keys.chatCardsEnabled)
+        }
+        set {
+            guard newValue != self.chatCardsEnabled else { return }
+            UserDefaults.standard.set(newValue, forKey: Keys.chatCardsEnabled)
+            NotificationCenter.default.post(name: self.changed, object: nil)
+        }
+    }
+
+    public static var chatPillFoldersEnabled: Bool {
+        get {
+            if UserDefaults.standard.object(forKey: Keys.chatPillFoldersEnabled) == nil { return true }
+            return UserDefaults.standard.bool(forKey: Keys.chatPillFoldersEnabled)
+        }
+        set {
+            guard newValue != self.chatPillFoldersEnabled else { return }
+            UserDefaults.standard.set(newValue, forKey: Keys.chatPillFoldersEnabled)
+            NotificationCenter.default.post(name: self.changed, object: nil)
+        }
+    }
+
+    public static var avatarShape: String {
+        get { return UserDefaults.standard.string(forKey: Keys.avatarShape) ?? "circle" }
+        set {
+            guard newValue != self.avatarShape else { return }
+            UserDefaults.standard.set(newValue, forKey: Keys.avatarShape)
+            NotificationCenter.default.post(name: self.changed, object: nil)
+        }
+    }
+
+    public static var onboardingCompleted: Bool {
+        get { return UserDefaults.standard.bool(forKey: Keys.onboardingCompleted) }
+        set { UserDefaults.standard.set(newValue, forKey: Keys.onboardingCompleted) }
     }
 
     public static var nicknameColorHex: String {

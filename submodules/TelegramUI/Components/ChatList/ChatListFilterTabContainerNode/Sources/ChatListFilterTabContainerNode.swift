@@ -716,7 +716,10 @@ public final class ChatListFilterTabContainerNode: ASDisplayNode {
         let previousContentWidth = self.scrollNode.view.contentSize.width
         
         if self.currentParams?.presentationData.theme !== presentationData.theme {
-            self.selectedBackgroundNode.image = generateStretchableFilledCircleImage(diameter: 36.0, color: presentationData.theme.chatList.itemHighlightedBackgroundColor)
+            let pillColor = AuraGramAppearance.chatPillFoldersEnabled
+                ? AuraGramAppearance.effectiveAccent.withAlphaComponent(0.28)
+                : presentationData.theme.chatList.itemHighlightedBackgroundColor
+            self.selectedBackgroundNode.image = generateStretchableFilledCircleImage(diameter: 36.0, color: pillColor)
         }
         
         if isReordering {
