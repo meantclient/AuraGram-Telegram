@@ -23,6 +23,9 @@ jobs:
           persist-credentials: false
       - name: Compile real dock, check geometry, record simulator
         run: python3 auragram/visual/run.py ${{ inputs.mode == 'compile' && '--compile-only' || '' }}
+      - name: Compile and capture AuraGram Mod Settings screens
+        if: inputs.mode != 'compile'
+        run: python3 auragram/visual/settings_run.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always() && inputs.mode != 'compile'
         with:
@@ -32,4 +35,5 @@ jobs:
             auragram/.build/visual/*.mp4
             auragram/.build/visual/*.log
             auragram/.build/visual/*.json
+            auragram/.build/settings-visual/*.png
           retention-days: 7

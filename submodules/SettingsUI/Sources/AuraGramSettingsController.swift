@@ -1,14 +1,14 @@
-// AuraGram additions/modifications: 2026-12-06; copyright their respective contributors.
+// AuraGram additions/modifications: 2026-12-07; copyright their respective contributors.
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional terms: AURAGRAM-TERMS.md, limited to GPLv3 section 7(b)-(e).
 // Upstream/third-party code retains its original terms; see LICENSING.md and NOTICE.
 
 import Foundation
 import UIKit
+import AsyncDisplayKit
 import Display
 import SwiftSignalKit
 import TelegramPresentationData
-import ItemListUI
 import PresentationDataUtils
 import AccountContext
 import TelegramUIPreferences
@@ -22,130 +22,261 @@ private let auraGramIcon: UIImage? = {
     }
 }()
 
-public func auraGramSettingsIcon() -> UIImage? { return auraGramIcon }
+public func auraGramSettingsIcon() -> UIImage? {
+    return auraGramIcon
+}
 
-private enum AuraGramDestination: Int32 {
-    case appearance
-    case storage
-    case language
-    case liquidGlass
-    case material3
-    case nothing
+private func applyAuraGramTheme(context: AccountContext) {
+    let style = AuraGramAppearance.style
+    let accent = AuraGramAppearance.effectiveAccentUInt32
+    let _ = (updatePresentationThemeSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
+        var updated = current
+        let reference: PresentationThemeReference = style == .nothing ? .builtin(.night) : .builtin(.nightAccent)
+        let background: UInt32 = style == .material3 ? 0x15121B : (style == .nothing ? 0x000000 : 0x101827)
+        let bubbles: [UInt32] = style == .material3 ? [0x564578, 0x69528D] : (style == .nothing ? [0x242424] : [0x315FC2, 0x5577E8])
+        updated.currentModeTheme = reference
+        updated.currentModeAutomaticThemeSwitchSetting = AutomaticThemeSwitchSetting(force: false, trigger: .explicitNone, theme: reference)
+        updated.themeSpecificAccentColors[reference.index] = PresentationThemeAccentColor(
+            index: -1,
+            baseColor: .custom,
+            accentColor: accent,
+            bubbleColors: bubbles,
+            wallpaper: .color(background)
+        )
+        updated.themeSpecificChatWallpapers[reference.index] = .color(background)
+        return updated
+    }) |> deliverOnMainQueue).start()
+}
 
-    var auraStyle: AuraGramAppearanceStyle? {
-        switch self {
-        case .liquidGlass: return .liquidGlass
-        case .material3: return .material3
-        case .nothing: return .nothing
-        default: return nil
+private func makeEnvironment(
+    for controller: ViewController,
+    context: AccountContext,
+    userDisplayName: String,
+    languageName: String,
+    openSection: @escaping (AuraGramDestinationID) -> Void
+) -> AuraGramSettingsEnvironment {
+    let isPersonalTest = Bundle.main.object(forInfoDictionaryKey: "AuraGramPersonalTest") as? Bool == true
+    return AuraGramSettingsEnvironment(
+        userDisplayName: userDisplayName,
+        languageName: languageName,
+        isPersonalTest: isPersonalTest,
+        onClose: { [weak controller] in
+            if let nav = controller?.navigationController as? NavigationController {
+                nav.popViewController(animated: true)
+            } else {
+                controller?.dismiss(completion: nil)
+            }
+        },
+        onPop: { [weak controller] in
+            if let nav = controller?.navigationController as? NavigationController {
+                nav.popViewController(animated: true)
+            } else {
+                controller?.dismiss(completion: nil)
+            }
+        },
+        onOpenSection: openSection,
+        onOpenNativeAppearance: { [weak controller] in
+            (controller?.navigationController as? NavigationController)?.pushViewController(themeSettingsController(context: context))
+        },
+        onOpenNativeStorage: { [weak controller] in
+            (controller?.navigationController as? NavigationController)?.pushViewController(dataAndStorageController(context: context))
+        },
+        onOpenNativeLanguage: { [weak controller] in
+            (controller?.navigationController as? NavigationController)?.pushViewController(LocalizationListController(context: context))
+        },
+        onOpenNativePrivacy: { [weak controller] in
+            (controller?.navigationController as? NavigationController)?.pushViewController(privacyAndSecurityController(context: context))
+        },
+        onOpenNativeFolders: { [weak controller] in
+            let filterController = context.sharedContext.makeFilterSettingsController(context: context, modal: false, scrollToTags: false, dismissed: nil)
+            (controller?.navigationController as? NavigationController)?.pushViewController(filterController)
+        },
+        onOpenNativeNotifications: { [weak controller] in
+            (controller?.navigationController as? NavigationController)?.pushViewController(notificationsAndSoundsController(context: context, exceptionsList: nil))
+        },
+        onOpenSavedMessages: { [weak controller] in
+            let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId))
+            |> deliverOnMainQueue).startStandalone(next: { peer in
+                guard let peer, let nav = controller?.navigationController as? NavigationController else { return }
+                context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: nav, context: context, chatLocation: .peer(peer)))
+            })
+        },
+        onOpenURL: { [weak controller] url in
+            let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+            let nav = controller?.navigationController as? NavigationController
+            context.sharedContext.openExternalUrl(
+                context: context,
+                urlContext: .generic,
+                url: url,
+                forceExternal: false,
+                presentationData: presentationData,
+                navigationController: nav,
+                dismissInput: {}
+            )
+        },
+        onThemeChanged: {
+            applyAuraGramTheme(context: context)
+        },
+        onPresent: { [weak controller] modal in
+            let animated = !UIAccessibility.isReduceMotionEnabled && AuraGramAppearance.animationsEnabled
+            controller?.present(modal, animated: animated, completion: nil)
+        },
+        onShareText: { [weak controller] text, sourceView in
+            let share = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+            share.popoverPresentationController?.sourceView = sourceView
+            share.popoverPresentationController?.sourceRect = sourceView.bounds
+            controller?.present(share, animated: true, completion: nil)
         }
+    )
+}
+
+private final class AuraGramModRootController: ViewController {
+    private let context: AccountContext
+    private var hubView: AuraGramHubView?
+    private var userDisplayName: String = "AuraGram"
+    private var languageName: String
+    private var disposables = DisposableSet()
+
+    init(context: AccountContext) {
+        self.context = context
+        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        self.languageName = presentationData.strings.primaryComponent.localizedName
+        super.init(navigationBarPresentationData: nil)
+        self.statusBar.statusBarStyle = .White
+        self.navigationPresentation = .default
+        self.supportedOrientations = ViewControllerSupportedOrientations(regularSize: .all, compactSize: .portrait)
+
+        self.disposables.add((context.sharedContext.presentationData |> deliverOnMainQueue).start(next: { [weak self] data in
+            guard let self else { return }
+            self.languageName = data.strings.primaryComponent.localizedName
+            self.refreshEnvironment()
+        }))
+        self.disposables.add((context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId))
+        |> deliverOnMainQueue).start(next: { [weak self] peer in
+            guard let self, let peer, !peer.debugDisplayTitle.isEmpty else { return }
+            self.userDisplayName = peer.debugDisplayTitle
+            self.refreshEnvironment()
+        }))
+    }
+
+    required init(coder aDecoder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    deinit {
+        self.disposables.dispose()
+    }
+
+    override func loadDisplayNode() {
+        let node = ASDisplayNode()
+        node.backgroundColor = AuraGramThemePalette.current().backgroundBottom
+        self.displayNode = node
+        self.displayNodeDidLoad()
+
+        let hub = AuraGramHubView(environment: self.currentEnvironment())
+        hub.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        hub.frame = node.bounds
+        node.view.addSubview(hub)
+        self.hubView = hub
+    }
+
+    override func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
+        super.containerLayoutUpdated(layout, transition: transition)
+        self.hubView?.frame = CGRect(origin: .zero, size: layout.size)
+    }
+
+    private func currentEnvironment() -> AuraGramSettingsEnvironment {
+        return makeEnvironment(
+            for: self,
+            context: self.context,
+            userDisplayName: self.userDisplayName,
+            languageName: self.languageName,
+            openSection: { [weak self] section in
+                guard let self else { return }
+                let sectionController = AuraGramSectionController(
+                    context: self.context,
+                    section: section,
+                    userDisplayName: self.userDisplayName,
+                    languageName: self.languageName
+                )
+                (self.navigationController as? NavigationController)?.pushViewController(sectionController)
+            }
+        )
+    }
+
+    private func refreshEnvironment() {
+        self.hubView?.updateEnvironment(self.currentEnvironment())
     }
 }
 
-private struct AuraGramSettingsEntry: ItemListNodeEntry {
-    let theme: PresentationTheme
-    let stableId: Int32
-    let title: String
-    let subtitle: String
-    let destination: AuraGramDestination?
-    var checked: Bool = false
+private final class AuraGramSectionController: ViewController {
+    private let context: AccountContext
+    private let section: AuraGramDestinationID
+    private var pageView: AuraGramSectionPageView?
+    private var userDisplayName: String
+    private var languageName: String
+    private var presentationDisposable: Disposable?
 
-    var section: ItemListSectionId {
-        return self.destination == nil ? 0 : (self.destination?.auraStyle != nil ? 1 : 2)
-    }
+    init(context: AccountContext, section: AuraGramDestinationID, userDisplayName: String, languageName: String) {
+        self.context = context
+        self.section = section
+        self.userDisplayName = userDisplayName
+        self.languageName = languageName
+        super.init(navigationBarPresentationData: nil)
+        self.statusBar.statusBarStyle = .White
+        self.navigationPresentation = .default
+        self.supportedOrientations = ViewControllerSupportedOrientations(regularSize: .all, compactSize: .portrait)
 
-    static func == (lhs: AuraGramSettingsEntry, rhs: AuraGramSettingsEntry) -> Bool {
-        return lhs.theme === rhs.theme && lhs.stableId == rhs.stableId && lhs.title == rhs.title && lhs.subtitle == rhs.subtitle && lhs.destination == rhs.destination && lhs.checked == rhs.checked
-    }
-
-    static func < (lhs: AuraGramSettingsEntry, rhs: AuraGramSettingsEntry) -> Bool {
-        return lhs.stableId < rhs.stableId
-    }
-
-    func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
-        guard let destination = self.destination else {
-            return ItemListTextItem(presentationData: presentationData, text: .plain(self.subtitle), sectionId: self.section)
-        }
-        let open = arguments as! (AuraGramDestination) -> Void
-        if destination.auraStyle != nil {
-            return ItemListCheckboxItem(presentationData: presentationData, systemStyle: AuraGramAppearance.style == .liquidGlass ? .glass : .legacy, title: self.title, style: .left, checked: self.checked, zeroSeparatorInsets: false, sectionId: self.section, action: { open(destination) })
-        }
-        let icon: UIImage?
-        switch destination {
-        case .appearance:
-            icon = PresentationResourcesSettings.appearance
-        case .storage:
-            icon = PresentationResourcesSettings.dataAndStorage
-        case .language:
-            icon = PresentationResourcesSettings.language
-        case .liquidGlass, .material3, .nothing:
-            icon = nil
-        }
-        return ItemListDisclosureItem(presentationData: presentationData, systemStyle: AuraGramAppearance.style == .liquidGlass ? .glass : .legacy, icon: icon, title: self.title, label: self.subtitle, labelStyle: .multilineDetailText, sectionId: self.section, style: .blocks, action: {
-            open(destination)
+        self.presentationDisposable = (context.sharedContext.presentationData |> deliverOnMainQueue).start(next: { [weak self] data in
+            guard let self else { return }
+            self.languageName = data.strings.primaryComponent.localizedName
+            self.pageView?.updateEnvironment(self.currentEnvironment())
         })
     }
+
+    required init(coder aDecoder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    deinit {
+        self.presentationDisposable?.dispose()
+    }
+
+    override func loadDisplayNode() {
+        let node = ASDisplayNode()
+        node.backgroundColor = AuraGramThemePalette.current().backgroundBottom
+        self.displayNode = node
+        self.displayNodeDidLoad()
+
+        let page = AuraGramSectionPageView(section: self.section, environment: self.currentEnvironment())
+        page.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        page.frame = node.bounds
+        node.view.addSubview(page)
+        self.pageView = page
+    }
+
+    override func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
+        super.containerLayoutUpdated(layout, transition: transition)
+        self.pageView?.frame = CGRect(origin: .zero, size: layout.size)
+    }
+
+    private func currentEnvironment() -> AuraGramSettingsEnvironment {
+        return makeEnvironment(
+            for: self,
+            context: self.context,
+            userDisplayName: self.userDisplayName,
+            languageName: self.languageName,
+            openSection: { [weak self] nextSection in
+                guard let self else { return }
+                let nextController = AuraGramSectionController(
+                    context: self.context,
+                    section: nextSection,
+                    userDisplayName: self.userDisplayName,
+                    languageName: self.languageName
+                )
+                (self.navigationController as? NavigationController)?.pushViewController(nextController)
+            }
+        )
+    }
 }
 
-/// Native entry point for AuraGram settings; destinations use the client's existing settings controllers.
+/// Native entry point for AuraGram Bento settings and photo-styled sub-pages.
 public func auraGramSettingsController(context: AccountContext) -> ViewController {
-    var push: ((ViewController) -> Void)?
-    let open: (AuraGramDestination) -> Void = { destination in
-        if let style = destination.auraStyle {
-            let _ = (updatePresentationThemeSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
-                var updated = current
-                let reference: PresentationThemeReference = style == .nothing ? .builtin(.night) : .builtin(.nightAccent)
-                let accent: UInt32 = style == .material3 ? 0xb49eff : (style == .nothing ? 0xe42a34 : 0x5987ff)
-                let background: UInt32 = style == .material3 ? 0x15121b : (style == .nothing ? 0x000000 : 0x101827)
-                let bubbles: [UInt32] = style == .material3 ? [0x564578, 0x69528d] : (style == .nothing ? [0x242424] : [0x315fc2, 0x5577e8])
-                updated.currentModeTheme = reference
-                updated.currentModeAutomaticThemeSwitchSetting = AutomaticThemeSwitchSetting(force: false, trigger: .explicitNone, theme: reference)
-                updated.themeSpecificAccentColors[reference.index] = PresentationThemeAccentColor(index: -1, baseColor: .custom, accentColor: accent, bubbleColors: bubbles, wallpaper: .color(background))
-                updated.themeSpecificChatWallpapers[reference.index] = .color(background)
-                return updated
-            }) |> deliverOnMainQueue).start(completed: {
-                AuraGramAppearance.style = style
-            })
-            return
-        }
-        switch destination {
-        case .appearance:
-            push?(themeSettingsController(context: context))
-        case .storage:
-            push?(dataAndStorageController(context: context))
-        case .language:
-            push?(LocalizationListController(context: context))
-        case .liquidGlass, .material3, .nothing:
-            break
-        }
-    }
-    let styleSignal: Signal<AuraGramAppearanceStyle, NoError> = Signal { subscriber in
-        subscriber.putNext(AuraGramAppearance.style)
-        let token = NotificationCenter.default.addObserver(forName: AuraGramAppearance.changed, object: nil, queue: .main) { _ in
-            subscriber.putNext(AuraGramAppearance.style)
-        }
-        return ActionDisposable { NotificationCenter.default.removeObserver(token) }
-    }
-    let signal = combineLatest(context.sharedContext.presentationData, styleSignal)
-    |> deliverOnMainQueue
-    |> map { presentationData, style -> (ItemListControllerState, (ItemListNodeState, Any)) in
-        let russian = presentationData.strings.primaryComponent.languageCode.hasPrefix("ru")
-        let entries = [
-            AuraGramSettingsEntry(theme: presentationData.theme, stableId: 0, title: "AuraGram", subtitle: russian ? "AuraGram · неофициальный клиент\n\nВыбор пресета меняет общую тему и основной фон чатов. Автосмена темы отключается." : "AuraGram · unofficial client\n\nChoosing a preset changes the app theme and default chat background, and turns off automatic theme switching.", destination: nil),
-            AuraGramSettingsEntry(theme: presentationData.theme, stableId: 1, title: "Liquid Glass", subtitle: "", destination: .liquidGlass, checked: style == .liquidGlass),
-            AuraGramSettingsEntry(theme: presentationData.theme, stableId: 2, title: "Material 3", subtitle: "", destination: .material3, checked: style == .material3),
-            AuraGramSettingsEntry(theme: presentationData.theme, stableId: 3, title: "Nothing", subtitle: "", destination: .nothing, checked: style == .nothing),
-            AuraGramSettingsEntry(theme: presentationData.theme, stableId: 4, title: presentationData.strings.Settings_Appearance, subtitle: russian ? "Тема, фон чатов и размер текста" : "Theme, chat background and text size", destination: .appearance),
-            AuraGramSettingsEntry(theme: presentationData.theme, stableId: 5, title: presentationData.strings.Settings_ChatSettings, subtitle: russian ? "Память, кэш и загрузка медиа" : "Storage, cache and media downloads", destination: .storage),
-            AuraGramSettingsEntry(theme: presentationData.theme, stableId: 6, title: presentationData.strings.Settings_AppLanguage, subtitle: presentationData.strings.primaryComponent.localizedName, destination: .language)
-        ]
-        let state = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(russian ? "Настройки мода" : "Mod Settings"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
-        let list = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, animateChanges: false)
-        return (state, (list, open))
-    }
-    let controller = ItemListController(context: context, state: signal)
-    push = { [weak controller] destination in
-        (controller?.navigationController as? NavigationController)?.pushViewController(destination)
-    }
-    return controller
+    return AuraGramModRootController(context: context)
 }

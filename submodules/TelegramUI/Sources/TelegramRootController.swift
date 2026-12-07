@@ -222,7 +222,8 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         // Created even when hidden, like the calls tab: `updateRootControllers` shows and hides it.
         let newsController = NewsScreen(context: self.context)
         
-        var controllers: [ViewController] = [chatListController]
+        let chatsFirst = AuraGramAppearance.chatsFirstTab
+        var controllers: [ViewController] = chatsFirst ? [chatListController] : []
         
         let contactsController = ContactsController(context: self.context)
         contactsController.switchToChatsController = {  [weak self] in
@@ -237,6 +238,9 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         }
         if showNewsTab {
             controllers.append(newsController)
+        }
+        if !chatsFirst {
+            controllers.append(chatListController)
         }
         
         var restoreSettignsController: (ViewController & SettingsController)?
@@ -284,7 +288,8 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         guard let rootTabController = self.rootTabController as? TabBarControllerImpl else {
             return
         }
-        var controllers: [ViewController] = [self.chatListController!]
+        let chatsFirst = AuraGramAppearance.chatsFirstTab
+        var controllers: [ViewController] = chatsFirst ? [self.chatListController!] : []
         if !showNewsTab {
             controllers.append(self.contactsController!)
         }
@@ -293,6 +298,9 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         }
         if showNewsTab, let newsController = self.newsController {
             controllers.append(newsController)
+        }
+        if !chatsFirst {
+            controllers.append(self.chatListController!)
         }
         controllers.append(self.accountSettingsController!)
 

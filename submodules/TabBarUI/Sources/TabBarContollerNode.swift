@@ -269,16 +269,16 @@ final class TabBarControllerNode: ASDisplayNode {
         panelsBottomInset = tabBarFloatingBottomInset(bottomInset: panelsBottomInset)
 
         let sidePlacement = self.sidePlacement(for: params.layout)
-        let useAuraGramDock = sidePlacement == nil && params.toolbar == nil && params.currentControllerSearchState?.isActive != true && self.tabBarItems.count >= 2
+        let useAuraGramDock = AuraGramAppearance.floatingDockEnabled && sidePlacement == nil && params.toolbar == nil && params.currentControllerSearchState?.isActive != true && self.tabBarItems.count >= 2
         self.auraGramDock.isHidden = !useAuraGramDock
         self.tabBarView.view?.isHidden = useAuraGramDock
         if useAuraGramDock {
             self.toolbar?.view?.removeFromSuperview()
             self.toolbar = nil
-            let animated = self.isChangingSelectedIndex && !UIAccessibility.isReduceMotionEnabled
+            let animated = self.isChangingSelectedIndex && !UIAccessibility.isReduceMotionEnabled && AuraGramAppearance.animationsEnabled
             self.isChangingSelectedIndex = false
             let size = self.auraGramDock.update(items: self.tabBarItems.map { $0.item }, selected: self.selectedIndex, maximumWidth: params.layout.size.width - params.layout.safeInsets.left - params.layout.safeInsets.right - 32, animated: animated)
-            let bottom = params.layout.insets(options: []).bottom + 12
+            let bottom = params.layout.insets(options: []).bottom + (AuraGramAppearance.compactDock ? 6 : 12)
             let frame = CGRect(x: floor((params.layout.size.width - size.width) / 2), y: params.layout.size.height - (self.tabBarHidden ? 0 : bottom + size.height), width: size.width, height: size.height)
             let frameTransition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.36, curve: .spring) : .immediate
             frameTransition.updateFrame(view: self.auraGramDock, frame: frame)

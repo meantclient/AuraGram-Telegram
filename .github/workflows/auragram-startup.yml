@@ -29,8 +29,6 @@ jobs:
         run: python3 auragram/tool.py build --target simulator --compile-only --startup-smoke
       - name: Free intermediate outputs before installing the simulator app
         run: build-input/bazel-9.2.0-darwin-arm64 clean --expunge
-      - name: Free intermediate outputs before installing the simulator app
-        run: build-input/bazel-9.2.0-darwin-arm64 clean --expunge
       - name: Record actual full app reaching authorization without an App Group
         run: python3 auragram/startup_smoke.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
