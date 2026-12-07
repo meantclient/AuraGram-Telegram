@@ -44,3 +44,19 @@ The verification report validates platform and branding. It does not certify
 physical installation, signing entitlements, or successful account login; those
 must be checked on the tester's iPhone. No login code, password, or session file
 should be sent to a build service or committed.
+
+## Startup after personal signing
+
+Personal builds are explicitly marked `AuraGramPersonalTest` in their Info.plist.
+If the signing profile has no App Group, the main app uses its own Application
+Support/AuraGram directory and its own signed keychain access group for passcode
+credentials. Database encryption and keychain accessibility/biometric controls
+remain in effect. Extensions are disabled for this build mode. Existing shared
+storage is used when available; normal builds retain their original storage path.
+
+`AuraGram full startup check` compiles the full app with disabled API credentials,
+forces the missing-App-Group path in a fresh simulator, and requires private
+storage, scene attachment, and authorization presentation before reporting success.
+It records the real app's startup with simctl. The small startup-stage JSON contains
+stage names only, without phone numbers, session data or API values. A simulator
+pass still needs confirmation on the personally signed iPhone.

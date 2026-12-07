@@ -96,6 +96,7 @@ def verify(path, expected_platform=None):
         digest = hashlib.file_digest(stream, 'sha256').hexdigest()
     return {'display_name': info['CFBundleDisplayName'], 'short_name': info['CFBundleName'],
             'bundle_id': info['CFBundleIdentifier'], 'platforms': info.get('CFBundleSupportedPlatforms', []),
+            'personal_test': info.get('AuraGramPersonalTest', False),
             'primary_icon': icon_name, 'verified_binary_platforms': binaries, 'bytes': path.stat().st_size,
             'sha256': digest}
 

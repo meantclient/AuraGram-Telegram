@@ -130,7 +130,9 @@ def unsigned_device_rule_patch(reverse=False, check=False):
     return command(args, check=not check).returncode == 0
 
 
-def build(target, compile_only=False, build_number=1, personal_test=False):
+def build(target, compile_only=False, build_number=1, personal_test=False, startup_smoke=False):
+    if startup_smoke and (target != 'simulator' or not compile_only or personal_test):
+        raise ValueError('Startup smoke requires a no-login compile-only simulator build.')
     if personal_test and (target != 'device' or compile_only):
         raise ValueError('Personal test mode requires a device build and cannot use compile-only.')
     report = doctor(require_macos=True)
@@ -158,6 +160,8 @@ def build(target, compile_only=False, build_number=1, personal_test=False):
     bazel_args = '--jobs=2 --//Telegram:disableProvisioningProfiles --//Telegram:disableExtensions'
     if personal_test:
         bazel_args += ' --features=disable_legacy_signing'
+    if personal_test or startup_smoke:
+        bazel_args += ' --define=auragramPersonalTest=true'
     args = [sys.executable, ROOT / 'build-system/Make/Make.py',
             '--cacheDir', Path.home() / 'Library/Caches/AuraGram/bazel',
             '--bazelArguments=' + bazel_args,
@@ -190,6 +194,7 @@ def main():
     compile.add_argument('--target', choices=['simulator', 'device'], default='simulator')
     compile.add_argument('--compile-only', action='store_true')
     compile.add_argument('--personal-test', action='store_true')
+    compile.add_argument('--startup-smoke', action='store_true')
     compile.add_argument('--build-number', type=int, default=1)
     args = parser.parse_args()
     try:
@@ -204,7 +209,7 @@ def main():
                 args.report.parent.mkdir(parents=True, exist_ok=True)
                 args.report.write_text(text + '\n', encoding='utf-8')
             return 1 if report['errors'] else 0
-        return build(args.target, args.compile_only, args.build_number, args.personal_test)
+        return build(args.target, args.compile_only, args.build_number, args.personal_test, args.startup_smoke)
     except (ValueError, RuntimeError) as error:
         print(str(error), file=sys.stderr)
         return 2

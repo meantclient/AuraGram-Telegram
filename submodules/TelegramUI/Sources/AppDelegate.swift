@@ -441,6 +441,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         }
         self.window = window
         self.nativeWindow = window
+        AuraGramStartup.record("window-created")
         
         hostView.containerView.layer.addSublayer(MetalEngine.shared.rootLayer)
         // On the first start after an update, compile the pipelines that would otherwise stall their first use.
@@ -561,10 +562,24 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         
         let baseAppBundleId = Bundle.main.bundleIdentifier!
         let appGroupName = "group.\(baseAppBundleId)"
-        try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: appGroupName, processRole: .mainApp, biometricKeychainService: walletBiometricKeychainService), privateAccessGroup: {
-            BuildConfig.keychainAccessGroup(baseAppBundleId: baseAppBundleId)
-        })
-        let maybeAppGroupUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName)
+        let sharedContainer = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName)
+        let maybeAppGroupUrl: URL?
+        do {
+            maybeAppGroupUrl = try AuraGramStartup.storageURL(sharedURL: sharedContainer)
+            let privateStorage = AuraGramStartup.isPersonalTest && maybeAppGroupUrl != sharedContainer
+            let keychainGroup = privateStorage ? BuildConfig.keychainAccessGroup(baseAppBundleId: baseAppBundleId) : nil
+            if privateStorage && keychainGroup == nil {
+                AuraGramStartup.showFailure(window: window, code: "KEYCHAIN-GROUP")
+                return true
+            }
+            try PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: appGroupName, processRole: .mainApp, biometricKeychainService: walletBiometricKeychainService, sharedKeychainAccessGroup: keychainGroup), privateAccessGroup: {
+                BuildConfig.keychainAccessGroup(baseAppBundleId: baseAppBundleId)
+            })
+            AuraGramStartup.record("storage-ready")
+        } catch {
+            AuraGramStartup.showFailure(window: window, code: "STORAGE-SETUP")
+            return true
+        }
         
         let buildConfig = BuildConfig(baseAppBundleId: baseAppBundleId)
         self.buildConfig = buildConfig
@@ -688,6 +703,10 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         )
         
         guard let appGroupUrl = maybeAppGroupUrl else {
+            if AuraGramStartup.isPersonalTest {
+                AuraGramStartup.showFailure(window: window, code: "APP-GROUP")
+                return true
+            }
             self.mainWindow?.presentNative(UIAlertController(title: nil, message: "Error 2", preferredStyle: .alert))
             return true
         }
@@ -1592,6 +1611,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                 |> deliverOnMainQueue).start(next: { _ in
                     progressDisposable.dispose()
                     self.mainWindow.present(context.rootController, on: .root)
+                    AuraGramStartup.record("authorization-presented")
                 }))
             } else {
                 authContextReadyDisposable.set(nil)
@@ -1889,6 +1909,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
 
         self.mainWindow?.updateDeviceMetrics()
         self.window?.makeKeyAndVisible()
+        AuraGramStartup.record("scene-attached")
 
         for context in connectionOptions.urlContexts {
             let url = context.url

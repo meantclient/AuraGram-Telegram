@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: GPL-3.0-only
+name: AuraGram full startup check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: auragram-startup
+  cancel-in-progress: false
+jobs:
+  startup:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/Library/Caches/AuraGram/bazel
+          key: auragram-bazel-${{ runner.os }}-${{ hashFiles('versions.json', 'MODULE.bazel.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            auragram-bazel-${{ runner.os }}-${{ hashFiles('versions.json', 'MODULE.bazel.lock') }}-
+      - name: Compile full app without login credentials, with personal startup behavior
+        run: python3 auragram/tool.py build --target simulator --compile-only --startup-smoke
+      - name: Free intermediate outputs before installing the simulator app
+        run: build-input/bazel-9.2.0-darwin-arm64 clean --expunge
+      - name: Free intermediate outputs before installing the simulator app
+        run: build-input/bazel-9.2.0-darwin-arm64 clean --expunge
+      - name: Record actual full app reaching authorization without an App Group
+        run: python3 auragram/startup_smoke.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: auragram-startup-${{ github.run_number }}
+          path: |
+            auragram/.build/startup-smoke/*.png
+            auragram/.build/startup-smoke/*.mp4
+            auragram/.build/startup-smoke/*.json
+            auragram/.build/startup-smoke/*.log
+          retention-days: 7
+          if-no-files-found: warn

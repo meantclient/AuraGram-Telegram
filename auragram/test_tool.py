@@ -78,6 +78,11 @@ class ConfigurationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 tool.build(target, compile_only=compile_only, personal_test=True)
 
+    def test_startup_smoke_cannot_enable_login_or_target_a_device(self):
+        for target, compile_only, personal_test in [('device', True, False), ('simulator', False, False), ('simulator', True, True)]:
+            with self.assertRaises(ValueError):
+                tool.build(target, compile_only=compile_only, personal_test=personal_test, startup_smoke=True)
+
 
 if __name__ == '__main__':
     unittest.main()

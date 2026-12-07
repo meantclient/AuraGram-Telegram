@@ -1798,6 +1798,13 @@ ios_extension(
 )
 
 plist_fragment(
+    name = "AuraGramBuildInfoPlist",
+    extension = "plist",
+    template = "<key>AuraGramPersonalTest</key><{auragramPersonalTest}/>",
+    defaults = {"auragramPersonalTest": "false"},
+)
+
+plist_fragment(
     name = "TelegramInfoPlist",
     extension = "plist",
     template = 
@@ -2054,6 +2061,7 @@ ios_application(
     entitlements = ":TelegramEntitlements.entitlements",
     infoplists = [
         ":TelegramInfoPlist",
+        ":AuraGramBuildInfoPlist",
         ":BuildNumberInfoPlist",
         ":VersionInfoPlist",
         ":RequiredDeviceCapabilitiesPlist",
