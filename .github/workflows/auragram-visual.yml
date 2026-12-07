@@ -8,6 +8,7 @@ on:
         default: record
         options:
           - record
+          - settings
           - compile
 permissions:
   contents: read
@@ -22,6 +23,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Compile real dock, check geometry, record simulator
+        if: inputs.mode != 'settings'
         run: python3 auragram/visual/run.py ${{ inputs.mode == 'compile' && '--compile-only' || '' }}
       - name: Compile and capture AuraGram Mod Settings screens
         if: inputs.mode != 'compile'

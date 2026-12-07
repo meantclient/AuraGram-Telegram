@@ -116,7 +116,7 @@ enum AuraGramUI {
         return label
     }
 
-    static func iconImage(_ systemName: String, pointSize: CGFloat = 18, weight: UIFont.Weight = .semibold) -> UIImage? {
+    static func iconImage(_ systemName: String, pointSize: CGFloat = 18, weight: UIImage.SymbolWeight = .semibold) -> UIImage? {
         let config = UIImage.SymbolConfiguration(pointSize: pointSize, weight: weight)
         return UIImage(systemName: systemName, withConfiguration: config)?.withRenderingMode(.alwaysTemplate)
     }

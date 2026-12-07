@@ -1321,18 +1321,16 @@ final class AuraGramSectionPageView: UIView {
         for (idx, title) in tabTitles.enumerated() {
             let active = self.selectedBadgeTab == idx
             var config = UIButton.Configuration.plain()
-            config.title = title
             config.baseForegroundColor = active ? palette.primaryText : palette.secondaryText
             config.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 18, bottom: 10, trailing: 18)
+            config.background.backgroundColor = active ? palette.cardElevated : palette.card
+            config.background.cornerRadius = 18
+            config.background.strokeColor = active ? palette.accent : palette.border
+            config.background.strokeWidth = 0.5
             var titleAttr = AttributedString(title)
             titleAttr.font = AuraGramUI.font(14, weight: .bold)
             config.attributedTitle = titleAttr
             let btn = UIButton(configuration: config)
-            btn.backgroundColor = active ? palette.cardElevated : palette.card
-            btn.layer.cornerRadius = 18
-            btn.layer.cornerCurve = .continuous
-            btn.layer.borderWidth = 0.5
-            btn.layer.borderColor = (active ? palette.accent : palette.border).cgColor
             btn.addAction(UIAction { [weak self] _ in
                 self?.selectedBadgeTab = idx
                 self?.rebuild()
