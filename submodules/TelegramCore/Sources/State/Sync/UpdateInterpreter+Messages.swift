@@ -17,6 +17,9 @@ extension UpdateInterpreter {
     }
     
     mutating func applyDeleteMessages(_ updateDeleteMessagesData: Api.Update.Cons_updateDeleteMessages) {
+        if UserDefaults.standard.bool(forKey: "auragram.mod.antiDelete") {
+            return
+        }
         updatedState.deleteMessagesWithGlobalIds(updateDeleteMessagesData.messages)
     }
     

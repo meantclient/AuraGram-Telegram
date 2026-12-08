@@ -59,6 +59,12 @@ extension PeerInfoScreenNode {
         switch section {
         case .auragram:
             push(auraGramSettingsController(context: self.context))
+        case .auraAppearance:
+            push(auraGramSectionSettingsController(context: self.context, sectionRawValue: "appearance"))
+        case .auraBadges:
+            push(auraGramSectionSettingsController(context: self.context, sectionRawValue: "badges"))
+        case .auraAdmin:
+            push(auraGramSectionSettingsController(context: self.context, sectionRawValue: "admin"))
         case .avatar:
             self.controller?.openAvatarForEditing()
         case .edit:

@@ -12,8 +12,17 @@ enum AuraGramDestinationID: String, CaseIterable {
     case chats
     case media
     case tabBar
+    case fonts
     case badges
+    case admin
     case advanced
+}
+
+private func contrastingTextColor(for background: UIColor) -> UIColor {
+    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+    background.getRed(&r, green: &g, blue: &b, alpha: &a)
+    let luminance = 0.299 * r + 0.587 * g + 0.114 * b
+    return luminance > 0.64 ? UIColor(red: 0.05, green: 0.07, blue: 0.11, alpha: 1.0) : UIColor.white
 }
 
 struct AuraGramThemePalette {
@@ -36,60 +45,61 @@ struct AuraGramThemePalette {
     static func current() -> AuraGramThemePalette {
         let style = AuraGramAppearance.style
         let accent = AuraGramAppearance.effectiveAccent
+        let accentContrast = contrastingTextColor(for: accent)
         switch style {
         case .liquidGlass:
             return AuraGramThemePalette(
-                backgroundTop: UIColor(red: 0.086, green: 0.129, blue: 0.208, alpha: 1),
-                backgroundBottom: UIColor(red: 0.043, green: 0.063, blue: 0.106, alpha: 1),
-                card: UIColor(red: 0.078, green: 0.114, blue: 0.173, alpha: 1),
-                cardElevated: UIColor(red: 0.118, green: 0.165, blue: 0.251, alpha: 1),
-                border: UIColor(red: 0.149, green: 0.200, blue: 0.286, alpha: 1),
+                backgroundTop: UIColor(red: 0.055, green: 0.082, blue: 0.133, alpha: 1),
+                backgroundBottom: UIColor(red: 0.028, green: 0.043, blue: 0.075, alpha: 1),
+                card: UIColor(red: 0.075, green: 0.106, blue: 0.161, alpha: 0.88),
+                cardElevated: UIColor(red: 0.110, green: 0.153, blue: 0.228, alpha: 0.92),
+                border: UIColor(white: 1.0, alpha: 0.12),
                 separator: UIColor(white: 1.0, alpha: 0.08),
                 primaryText: UIColor(red: 0.949, green: 0.961, blue: 0.984, alpha: 1),
-                secondaryText: UIColor(red: 0.620, green: 0.678, blue: 0.773, alpha: 1),
+                secondaryText: UIColor(red: 0.635, green: 0.690, blue: 0.784, alpha: 1),
                 mutedText: UIColor(red: 0.467, green: 0.525, blue: 0.624, alpha: 1),
                 accent: accent,
-                activeTile: UIColor(red: 0.604, green: 0.706, blue: 0.984, alpha: 1),
-                activeTileText: UIColor(red: 0.055, green: 0.090, blue: 0.157, alpha: 1),
-                mintTile: UIColor(red: 0.741, green: 0.914, blue: 0.969, alpha: 1),
-                mintTileText: UIColor(red: 0.055, green: 0.090, blue: 0.157, alpha: 1),
-                iconBadgeBackground: UIColor(red: 0.145, green: 0.208, blue: 0.314, alpha: 1)
+                activeTile: accent,
+                activeTileText: accentContrast,
+                mintTile: accent.withAlphaComponent(0.22),
+                mintTileText: UIColor.white,
+                iconBadgeBackground: accent.withAlphaComponent(0.18)
             )
         case .material3:
             return AuraGramThemePalette(
-                backgroundTop: UIColor(red: 0.106, green: 0.090, blue: 0.165, alpha: 1),
-                backgroundBottom: UIColor(red: 0.055, green: 0.047, blue: 0.090, alpha: 1),
-                card: UIColor(red: 0.118, green: 0.102, blue: 0.176, alpha: 1),
-                cardElevated: UIColor(red: 0.169, green: 0.145, blue: 0.251, alpha: 1),
-                border: UIColor(red: 0.224, green: 0.192, blue: 0.322, alpha: 1),
+                backgroundTop: UIColor(red: 0.067, green: 0.075, blue: 0.094, alpha: 1),
+                backgroundBottom: UIColor(red: 0.039, green: 0.043, blue: 0.059, alpha: 1),
+                card: UIColor(red: 0.102, green: 0.114, blue: 0.141, alpha: 1),
+                cardElevated: UIColor(red: 0.141, green: 0.157, blue: 0.192, alpha: 1),
+                border: UIColor(white: 1.0, alpha: 0.10),
                 separator: UIColor(white: 1.0, alpha: 0.09),
-                primaryText: UIColor(red: 0.949, green: 0.941, blue: 0.984, alpha: 1),
-                secondaryText: UIColor(red: 0.714, green: 0.686, blue: 0.808, alpha: 1),
-                mutedText: UIColor(red: 0.533, green: 0.506, blue: 0.635, alpha: 1),
+                primaryText: UIColor(red: 0.953, green: 0.957, blue: 0.973, alpha: 1),
+                secondaryText: UIColor(red: 0.682, green: 0.706, blue: 0.761, alpha: 1),
+                mutedText: UIColor(red: 0.506, green: 0.533, blue: 0.596, alpha: 1),
                 accent: accent,
-                activeTile: UIColor(red: 0.690, green: 0.635, blue: 0.980, alpha: 1),
-                activeTileText: UIColor(red: 0.086, green: 0.067, blue: 0.157, alpha: 1),
-                mintTile: UIColor(red: 0.788, green: 0.761, blue: 0.980, alpha: 1),
-                mintTileText: UIColor(red: 0.086, green: 0.067, blue: 0.157, alpha: 1),
-                iconBadgeBackground: UIColor(red: 0.208, green: 0.176, blue: 0.314, alpha: 1)
+                activeTile: accent,
+                activeTileText: accentContrast,
+                mintTile: accent.withAlphaComponent(0.20),
+                mintTileText: UIColor.white,
+                iconBadgeBackground: accent.withAlphaComponent(0.18)
             )
         case .nothing:
             return AuraGramThemePalette(
-                backgroundTop: UIColor(red: 0.055, green: 0.055, blue: 0.063, alpha: 1),
-                backgroundBottom: UIColor(red: 0.012, green: 0.012, blue: 0.016, alpha: 1),
-                card: UIColor(red: 0.075, green: 0.075, blue: 0.086, alpha: 1),
-                cardElevated: UIColor(red: 0.125, green: 0.125, blue: 0.141, alpha: 1),
-                border: UIColor(white: 1.0, alpha: 0.16),
-                separator: UIColor(white: 1.0, alpha: 0.10),
-                primaryText: UIColor(white: 0.96, alpha: 1),
-                secondaryText: UIColor(white: 0.68, alpha: 1),
+                backgroundTop: UIColor.black,
+                backgroundBottom: UIColor.black,
+                card: UIColor(red: 0.043, green: 0.043, blue: 0.051, alpha: 1),
+                cardElevated: UIColor(red: 0.094, green: 0.094, blue: 0.106, alpha: 1),
+                border: UIColor(white: 1.0, alpha: 0.18),
+                separator: UIColor(white: 1.0, alpha: 0.12),
+                primaryText: UIColor.white,
+                secondaryText: UIColor(white: 0.70, alpha: 1),
                 mutedText: UIColor(white: 0.48, alpha: 1),
                 accent: accent,
                 activeTile: accent,
-                activeTileText: UIColor.white,
-                mintTile: UIColor(red: 0.92, green: 0.92, blue: 0.94, alpha: 1),
-                mintTileText: UIColor.black,
-                iconBadgeBackground: UIColor(white: 0.15, alpha: 1)
+                activeTileText: accentContrast,
+                mintTile: UIColor(white: 0.14, alpha: 1),
+                mintTileText: UIColor.white,
+                iconBadgeBackground: accent.withAlphaComponent(0.20)
             )
         }
     }
@@ -98,7 +108,23 @@ struct AuraGramThemePalette {
 enum AuraGramUI {
     static func font(_ size: CGFloat, weight: UIFont.Weight = .regular, monospaced: Bool = false) -> UIFont {
         let base = UIFont.systemFont(ofSize: size, weight: weight)
-        let design: UIFontDescriptor.SystemDesign = monospaced ? .monospaced : (AuraGramAppearance.style == .nothing ? .monospaced : .rounded)
+        let design: UIFontDescriptor.SystemDesign
+        if monospaced {
+            design = .monospaced
+        } else {
+            switch AuraGramAppearance.fontChoice {
+            case .monospaced:
+                design = .monospaced
+            case .rounded:
+                design = .rounded
+            case .serif:
+                design = .serif
+            case .system:
+                design = .default
+            case .auto:
+                design = AuraGramAppearance.style == .nothing ? .monospaced : .rounded
+            }
+        }
         if let descriptor = base.fontDescriptor.withDesign(design) {
             return UIFont(descriptor: descriptor, size: size)
         }
@@ -225,25 +251,47 @@ final class AuraGramSwitch: UIControl {
     }
 
     private func updateAppearance(animated: Bool) {
-        let motion = animated && !UIAccessibility.isReduceMotionEnabled && AuraGramAppearance.animationsEnabled && self.window != nil
-        let apply = {
-            self.track.frame = self.bounds
-            self.track.layer.cornerRadius = self.bounds.height / 2.0
+        let motion = animated && !UIAccessibility.isReduceMotionEnabled && self.window != nil
+        let targetBounds = self.bounds
+        let restingSize: CGFloat = self.isOn ? 24 : 20
+        let travel = max(0, targetBounds.width - restingSize - 8)
+        let targetX = 4 + (self.isOn ? travel : 0)
+        let targetThumbFrame = CGRect(x: targetX, y: (targetBounds.height - restingSize) / 2.0, width: restingSize, height: restingSize)
+
+        let applyFinalState = {
+            self.track.frame = targetBounds
+            self.track.layer.cornerRadius = targetBounds.height / 2.0
             self.track.backgroundColor = self.isOn ? self.onTintColor : self.offTrackColor
-            let thumbSize: CGFloat = 26
-            let travel = max(0, self.bounds.width - thumbSize - 6)
-            let x = 3 + (self.isOn ? travel : 0)
-            self.thumb.frame = CGRect(x: x, y: (self.bounds.height - thumbSize) / 2.0, width: thumbSize, height: thumbSize)
+            self.track.layer.borderWidth = self.isOn ? 0.0 : 1.0
+            self.track.layer.borderColor = UIColor(white: 1.0, alpha: 0.18).cgColor
+            self.thumb.frame = targetThumbFrame
+            self.thumb.layer.cornerRadius = restingSize / 2.0
+            self.thumb.backgroundColor = self.isOn ? .white : UIColor(white: 0.85, alpha: 1.0)
+            self.transform = .identity
         }
+
         if motion {
-            UIView.animate(withDuration: 0.28, delay: 0, usingSpringWithDamping: 0.82, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: apply)
+            let stretchWidth: CGFloat = 31
+            let midX = self.isOn
+                ? max(4, min(targetBounds.width - stretchWidth - 4, self.thumb.frame.minX + 4))
+                : max(4, min(targetBounds.width - stretchWidth - 4, targetX + 2))
+            let stretchFrame = CGRect(x: midX, y: (targetBounds.height - 22) / 2.0, width: stretchWidth, height: 22)
+
+            UIView.animate(withDuration: 0.10, delay: 0, options: [.beginFromCurrentState, .curveEaseOut, .allowUserInteraction], animations: {
+                self.transform = CGAffineTransform(scaleX: 0.96, y: 0.96)
+                self.thumb.frame = stretchFrame
+                self.thumb.layer.cornerRadius = 11
+            }, completion: { _ in
+                UIView.animate(withDuration: 0.34, delay: 0, usingSpringWithDamping: 0.68, initialSpringVelocity: 0.45, options: [.beginFromCurrentState, .allowUserInteraction], animations: applyFinalState, completion: nil)
+            })
         } else {
-            UIView.performWithoutAnimation(apply)
+            UIView.performWithoutAnimation(applyFinalState)
         }
         self.accessibilityValue = self.isOn ? "Включено" : "Выключено"
     }
 
     @objc private func tapped() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
         self.setOn(!self.isOn, animated: true)
         self.onValueChanged?(self.isOn)
         self.sendActions(for: .valueChanged)
@@ -254,6 +302,7 @@ final class AuraGramRowView: UIControl {
     var onTap: (() -> Void)?
     var onInfoTap: (() -> Void)?
     private let infoButton = UIButton(type: .system)
+    private var toggleControl: AuraGramSwitch?
 
     init(
         icon: String,
@@ -339,6 +388,7 @@ final class AuraGramRowView: UIControl {
             toggle.offTrackColor = palette.cardElevated
             toggle.setOn(switchInitial, animated: false)
             toggle.onValueChanged = onToggle
+            self.toggleControl = toggle
             trailingStack.addArrangedSubview(toggle)
         } else if showChevron {
             let chevron = UIImageView(image: AuraGramUI.iconImage("chevron.right", pointSize: 13, weight: .semibold))
@@ -384,7 +434,13 @@ final class AuraGramRowView: UIControl {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     @objc private func rowPressed() {
-        self.onTap?()
+        if let onTap = self.onTap {
+            onTap()
+        } else if let toggle = self.toggleControl {
+            toggle.setOn(!toggle.isOn, animated: true)
+            toggle.onValueChanged?(toggle.isOn)
+            toggle.sendActions(for: .valueChanged)
+        }
     }
 
     @objc private func infoPressed() {

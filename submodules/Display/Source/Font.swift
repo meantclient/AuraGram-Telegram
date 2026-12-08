@@ -158,8 +158,31 @@ public struct Font {
     }
 
     private static let cache = Cache()
-    
+
+    private static func effectiveGlobalDesign(_ requested: Design) -> Design {
+        if requested == .camera || requested == .monospace {
+            return requested
+        }
+        let overrideMode = UserDefaults.standard.string(forKey: "auragram.font.design") ?? "auto"
+        switch overrideMode {
+            case "monospaced":
+                return .monospace
+            case "rounded":
+                return .round
+            case "serif":
+                return .serif
+            case "system":
+                return requested
+            default:
+                if UserDefaults.standard.string(forKey: "auragram.appearance.style") == "nothing" {
+                    return .monospace
+                }
+                return requested
+        }
+    }
+
     public static func with(size: CGFloat, design: Design = .regular, weight: Weight = .regular, width: Width = .standard, traits: Traits = []) -> UIFont {
+        let design = self.effectiveGlobalDesign(design)
         let key = "\(size)_\(design.key)_\(weight.key)_\(width.key)_\(traits.rawValue)"
         
         if let cachedFont = self.cache.get(key) {
@@ -289,18 +312,30 @@ public struct Font {
     }
     
     public static func regular(_ size: CGFloat) -> UIFont {
+        if self.effectiveGlobalDesign(.regular) != .regular {
+            return self.with(size: size, design: .regular, weight: .regular)
+        }
         return UIFont.systemFont(ofSize: size)
     }
     
     public static func medium(_ size: CGFloat) -> UIFont {
+        if self.effectiveGlobalDesign(.regular) != .regular {
+            return self.with(size: size, design: .regular, weight: .medium)
+        }
         return UIFont.systemFont(ofSize: size, weight: UIFont.Weight.medium)
     }
     
     public static func semibold(_ size: CGFloat) -> UIFont {
+        if self.effectiveGlobalDesign(.regular) != .regular {
+            return self.with(size: size, design: .regular, weight: .semibold)
+        }
         return UIFont.systemFont(ofSize: size, weight: UIFont.Weight.semibold)
     }
     
     public static func bold(_ size: CGFloat) -> UIFont {
+        if self.effectiveGlobalDesign(.regular) != .regular {
+            return self.with(size: size, design: .regular, weight: .bold)
+        }
         if #available(iOS 8.2, *) {
             return UIFont.boldSystemFont(ofSize: size)
         } else {
@@ -313,10 +348,16 @@ public struct Font {
     }
     
     public static func light(_ size: CGFloat) -> UIFont {
+        if self.effectiveGlobalDesign(.regular) != .regular {
+            return self.with(size: size, design: .regular, weight: .light)
+        }
         return UIFont.systemFont(ofSize: size, weight: UIFont.Weight.light)
     }
     
     public static func semiboldItalic(_ size: CGFloat) -> UIFont {
+        if self.effectiveGlobalDesign(.regular) != .regular {
+            return self.with(size: size, design: .regular, weight: .semibold, traits: [.italic])
+        }
         if let descriptor = UIFont.systemFont(ofSize: size).fontDescriptor.withSymbolicTraits([.traitBold, .traitItalic]) {
             return UIFont(descriptor: descriptor, size: size)
         } else {
@@ -325,6 +366,9 @@ public struct Font {
     }
     
     public static func mediumItalic(_ size: CGFloat) -> UIFont {
+        if self.effectiveGlobalDesign(.regular) != .regular {
+            return self.with(size: size, design: .regular, weight: .medium, traits: [.italic])
+        }
         if let descriptor = UIFont.systemFont(ofSize: size, weight: .medium).fontDescriptor.withSymbolicTraits([.traitItalic]) {
             return UIFont(descriptor: descriptor, size: size)
         } else {
@@ -349,6 +393,9 @@ public struct Font {
     }
     
     public static func italic(_ size: CGFloat) -> UIFont {
+        if self.effectiveGlobalDesign(.regular) != .regular {
+            return self.with(size: size, design: .regular, weight: .regular, traits: [.italic])
+        }
         return UIFont.italicSystemFont(ofSize: size)
     }
 }

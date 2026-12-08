@@ -18,16 +18,16 @@ public enum AuraGramAppearanceStyle: String, CaseIterable {
 
     public var accent: UIColor {
         switch self {
-        case .liquidGlass: return UIColor(red: 0.16, green: 0.40, blue: 0.96, alpha: 1.0)
-        case .material3: return UIColor(red: 0.404, green: 0.314, blue: 0.643, alpha: 1.0)
-        case .nothing: return UIColor(red: 0.86, green: 0.12, blue: 0.16, alpha: 1.0)
+        case .liquidGlass: return UIColor(red: 0.35, green: 0.53, blue: 1.0, alpha: 1.0)
+        case .material3: return UIColor(red: 0.35, green: 0.53, blue: 1.0, alpha: 1.0)
+        case .nothing: return UIColor(red: 0.89, green: 0.16, blue: 0.20, alpha: 1.0)
         }
     }
 
     public var defaultAccentHex: String {
         switch self {
         case .liquidGlass: return "#5987FF"
-        case .material3: return "#B49EFF"
+        case .material3: return "#5987FF"
         case .nothing: return "#E42A34"
         }
     }
@@ -35,18 +35,43 @@ public enum AuraGramAppearanceStyle: String, CaseIterable {
     public var panel: UIColor {
         switch self {
         case .liquidGlass: return UIColor(white: 0.07, alpha: 0.76)
-        case .material3: return UIColor(red: 0.14, green: 0.12, blue: 0.19, alpha: 0.98)
-        case .nothing: return UIColor(white: 0.055, alpha: 0.98)
+        case .material3: return UIColor(red: 0.08, green: 0.10, blue: 0.15, alpha: 0.96)
+        case .nothing: return UIColor(white: 0.0, alpha: 0.98)
+        }
+    }
+}
+
+public enum AuraGramFontChoice: String, CaseIterable {
+    case auto
+    case system
+    case rounded
+    case monospaced
+    case serif
+
+    public var title: String {
+        switch self {
+        case .auto: return "По стилю (Nothing = Mono)"
+        case .system: return "Стандартный iOS"
+        case .rounded: return "Manrope / Rounded"
+        case .monospaced: return "Nothing / Mono"
+        case .serif: return "Lora / Serif"
         }
     }
 }
 
 public enum AuraGramAppearance {
     public static let changed = Notification.Name("AuraGramAppearanceChanged")
+    public static let toggleChangeKey = "isToggleOnly"
+
+    private static func postChange(isToggleOnly: Bool = false) {
+        NotificationCenter.default.post(name: self.changed, object: nil, userInfo: isToggleOnly ? [self.toggleChangeKey: true] : nil)
+    }
 
     private enum Keys {
         static let style = "auragram.appearance.style"
         static let accentHex = "auragram.appearance.accentHex"
+        static let fontDesign = "auragram.font.design"
+        static let modLanguage = "auragram.mod.language"
         static let floatingDock = "auragram.dock.enabled"
         static let showTabLabels = "auragram.dock.labels"
         static let compactDock = "auragram.dock.compact"
@@ -64,6 +89,8 @@ public enum AuraGramAppearance {
     private static let managedKeys: [String] = [
         Keys.style,
         Keys.accentHex,
+        Keys.fontDesign,
+        Keys.modLanguage,
         Keys.floatingDock,
         Keys.showTabLabels,
         Keys.compactDock,
@@ -77,11 +104,11 @@ public enum AuraGramAppearance {
     ]
 
     public static let presetAccentHexes: [String] = [
-        "#486AA6",
-        "#77A9FF",
-        "#A39BFF",
-        "#B2E5F7",
-        "#C8C5DF"
+        "#5987FF",
+        "#14B8A6",
+        "#F43F5E",
+        "#F59E0B",
+        "#E42A34"
     ]
 
     public static var style: AuraGramAppearanceStyle {
@@ -91,7 +118,29 @@ public enum AuraGramAppearance {
         set {
             guard newValue != self.style else { return }
             UserDefaults.standard.set(newValue.rawValue, forKey: Keys.style)
-            NotificationCenter.default.post(name: self.changed, object: nil)
+            self.postChange()
+        }
+    }
+
+    public static var fontChoice: AuraGramFontChoice {
+        get {
+            return UserDefaults.standard.string(forKey: Keys.fontDesign).flatMap(AuraGramFontChoice.init(rawValue:)) ?? .auto
+        }
+        set {
+            guard newValue != self.fontChoice else { return }
+            UserDefaults.standard.set(newValue.rawValue, forKey: Keys.fontDesign)
+            self.postChange()
+        }
+    }
+
+    public static var modLanguage: String {
+        get {
+            return UserDefaults.standard.string(forKey: Keys.modLanguage) ?? "ru"
+        }
+        set {
+            guard newValue != self.modLanguage else { return }
+            UserDefaults.standard.set(newValue, forKey: Keys.modLanguage)
+            self.postChange()
         }
     }
 
@@ -109,7 +158,7 @@ public enum AuraGramAppearance {
             } else {
                 UserDefaults.standard.removeObject(forKey: Keys.accentHex)
             }
-            NotificationCenter.default.post(name: self.changed, object: nil)
+            self.postChange()
         }
     }
 
@@ -135,7 +184,7 @@ public enum AuraGramAppearance {
         set {
             guard newValue != self.floatingDockEnabled else { return }
             UserDefaults.standard.set(newValue, forKey: Keys.floatingDock)
-            NotificationCenter.default.post(name: self.changed, object: nil)
+            self.postChange(isToggleOnly: true)
         }
     }
 
@@ -147,7 +196,7 @@ public enum AuraGramAppearance {
         set {
             guard newValue != self.showTabLabels else { return }
             UserDefaults.standard.set(newValue, forKey: Keys.showTabLabels)
-            NotificationCenter.default.post(name: self.changed, object: nil)
+            self.postChange(isToggleOnly: true)
         }
     }
 
@@ -156,7 +205,7 @@ public enum AuraGramAppearance {
         set {
             guard newValue != self.compactDock else { return }
             UserDefaults.standard.set(newValue, forKey: Keys.compactDock)
-            NotificationCenter.default.post(name: self.changed, object: nil)
+            self.postChange(isToggleOnly: true)
         }
     }
 
@@ -168,7 +217,7 @@ public enum AuraGramAppearance {
         set {
             guard newValue != self.animationsEnabled else { return }
             UserDefaults.standard.set(newValue, forKey: Keys.animationsEnabled)
-            NotificationCenter.default.post(name: self.changed, object: nil)
+            self.postChange(isToggleOnly: true)
         }
     }
 
@@ -180,7 +229,7 @@ public enum AuraGramAppearance {
         set {
             guard newValue != self.chatsFirstTab else { return }
             UserDefaults.standard.set(newValue, forKey: Keys.chatsFirstTab)
-            NotificationCenter.default.post(name: self.changed, object: nil)
+            self.postChange(isToggleOnly: true)
         }
     }
 
@@ -192,7 +241,7 @@ public enum AuraGramAppearance {
         set {
             guard newValue != self.chatCardsEnabled else { return }
             UserDefaults.standard.set(newValue, forKey: Keys.chatCardsEnabled)
-            NotificationCenter.default.post(name: self.changed, object: nil)
+            self.postChange(isToggleOnly: true)
         }
     }
 
@@ -204,7 +253,7 @@ public enum AuraGramAppearance {
         set {
             guard newValue != self.chatPillFoldersEnabled else { return }
             UserDefaults.standard.set(newValue, forKey: Keys.chatPillFoldersEnabled)
-            NotificationCenter.default.post(name: self.changed, object: nil)
+            self.postChange(isToggleOnly: true)
         }
     }
 
@@ -258,7 +307,7 @@ public enum AuraGramAppearance {
         let storageKey = Keys.modPrefix + key
         guard value != self.modBool(key) else { return }
         UserDefaults.standard.set(value, forKey: storageKey)
-        NotificationCenter.default.post(name: self.changed, object: nil)
+        self.postChange(isToggleOnly: true)
     }
 
     public static func resetAll() {

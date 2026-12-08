@@ -717,7 +717,7 @@ public final class ChatListFilterTabContainerNode: ASDisplayNode {
         
         if self.currentParams?.presentationData.theme !== presentationData.theme {
             let pillColor = AuraGramAppearance.chatPillFoldersEnabled
-                ? AuraGramAppearance.effectiveAccent.withAlphaComponent(0.28)
+                ? AuraGramAppearance.effectiveAccent.withAlphaComponent(0.36)
                 : presentationData.theme.chatList.itemHighlightedBackgroundColor
             self.selectedBackgroundNode.image = generateStretchableFilledCircleImage(diameter: 36.0, color: pillColor)
         }

@@ -30,6 +30,9 @@ import SettingsModel
 /// the Settings tab.
 enum SettingsDestination {
     case auragram
+    case auraAppearance
+    case auraBadges
+    case auraAdmin
     case avatar
     case edit
     case proxy
@@ -130,6 +133,12 @@ extension SettingsScreen {
         switch destination {
         case .auragram:
             self.push(auraGramSettingsController(context: context))
+        case .auraAppearance:
+            self.push(auraGramSectionSettingsController(context: context, sectionRawValue: "appearance"))
+        case .auraBadges:
+            self.push(auraGramSectionSettingsController(context: context, sectionRawValue: "badges"))
+        case .auraAdmin:
+            self.push(auraGramSectionSettingsController(context: context, sectionRawValue: "admin"))
         case .avatar:
             self.openAvatarForEditing()
         case .edit:

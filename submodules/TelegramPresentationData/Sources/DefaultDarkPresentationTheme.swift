@@ -102,11 +102,20 @@ public func customizeDefaultDarkPresentationTheme(theme: PresentationTheme, edit
             navigationSearchBar: rootController.navigationSearchBar.withUpdated(accentColor: accentColor)
         )
         list = list.withUpdated(
+            blocksBackgroundColor: AuraGramAppearance.style == .nothing ? UIColor(rgb: 0x000000) : nil,
+            modalBlocksBackgroundColor: AuraGramAppearance.style == .nothing ? UIColor(rgb: 0x050506) : nil,
+            plainBackgroundColor: AuraGramAppearance.style == .nothing ? UIColor(rgb: 0x000000) : nil,
             itemAccentColor: accentColor,
+            itemBlocksBackgroundColor: AuraGramAppearance.style == .nothing ? UIColor(rgb: 0x0A0A0C) : nil,
+            itemModalBlocksBackgroundColor: AuraGramAppearance.style == .nothing ? UIColor(rgb: 0x101014) : nil,
+            itemSwitchColors: list.itemSwitchColors.withUpdated(contentColor: accentColor),
             itemCheckColors: list.itemCheckColors.withUpdated(fillColor: accentColor, foregroundColor: secondaryBadgeTextColor),
             itemBarChart: list.itemBarChart.withUpdated(color1: accentColor)
         )
         chatList = chatList.withUpdated(
+            backgroundColor: AuraGramAppearance.style == .nothing ? UIColor(rgb: 0x000000) : nil,
+            itemBackgroundColor: AuraGramAppearance.style == .nothing ? UIColor(rgb: 0x000000) : nil,
+            pinnedItemBackgroundColor: AuraGramAppearance.style == .nothing ? UIColor(rgb: 0x09090B) : nil,
             checkmarkColor: accentColor,
             unreadBadgeActiveBackgroundColor: accentColor,
             unreadBadgeActiveTextColor: secondaryBadgeTextColor,

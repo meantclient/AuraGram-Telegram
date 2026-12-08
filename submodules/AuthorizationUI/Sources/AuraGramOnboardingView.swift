@@ -307,11 +307,12 @@ final class AuraGramOnboardingView: UIView {
         let accent = AuraGramAppearance.color(fromHex: self.selectedAccentHex) ?? UIColor(red: 0.44, green: 0.62, blue: 0.98, alpha: 1.0)
         let darkAccent = accent.withAlphaComponent(0.75)
 
-        let bgColor = light ? UIColor(red: 0.95, green: 0.96, blue: 0.99, alpha: 1) : UIColor(red: 0.059, green: 0.075, blue: 0.110, alpha: 1)
-        let cardColor = light ? UIColor(white: 1.0, alpha: 0.92) : UIColor(red: 0.102, green: 0.125, blue: 0.176, alpha: 1)
-        let elevatedColor = light ? UIColor(red: 0.89, green: 0.92, blue: 0.98, alpha: 1) : UIColor(red: 0.145, green: 0.180, blue: 0.255, alpha: 1)
-        let primaryText = light ? UIColor(red: 0.07, green: 0.09, blue: 0.14, alpha: 1) : UIColor(red: 0.95, green: 0.96, blue: 0.99, alpha: 1)
-        let secondaryText = light ? UIColor(red: 0.34, green: 0.39, blue: 0.48, alpha: 1) : UIColor(red: 0.66, green: 0.72, blue: 0.82, alpha: 1)
+        let isNothing = AuraGramAppearance.style == .nothing && self.step >= 2
+        let bgColor = isNothing ? UIColor.black : (light ? UIColor(red: 0.95, green: 0.96, blue: 0.99, alpha: 1) : UIColor(red: 0.059, green: 0.075, blue: 0.110, alpha: 1))
+        let cardColor = isNothing ? UIColor(red: 0.045, green: 0.045, blue: 0.055, alpha: 1) : (light ? UIColor(white: 1.0, alpha: 0.92) : UIColor(red: 0.102, green: 0.125, blue: 0.176, alpha: 1))
+        let elevatedColor = isNothing ? UIColor(red: 0.10, green: 0.10, blue: 0.12, alpha: 1) : (light ? UIColor(red: 0.89, green: 0.92, blue: 0.98, alpha: 1) : UIColor(red: 0.145, green: 0.180, blue: 0.255, alpha: 1))
+        let primaryText = isNothing ? UIColor.white : (light ? UIColor(red: 0.07, green: 0.09, blue: 0.14, alpha: 1) : UIColor(red: 0.95, green: 0.96, blue: 0.99, alpha: 1))
+        let secondaryText = isNothing ? UIColor(white: 0.68, alpha: 1) : (light ? UIColor(red: 0.34, green: 0.39, blue: 0.48, alpha: 1) : UIColor(red: 0.66, green: 0.72, blue: 0.82, alpha: 1))
         let pillBg = light ? accent : accent.withAlphaComponent(0.88)
         let pillText = UIColor.white
 
@@ -740,7 +741,8 @@ final class AuraGramOnboardingView: UIView {
 
     private static func roundedFont(_ size: CGFloat, weight: UIFont.Weight) -> UIFont {
         let base = UIFont.systemFont(ofSize: size, weight: weight)
-        if let desc = base.fontDescriptor.withDesign(.rounded) {
+        let design: UIFontDescriptor.SystemDesign = AuraGramAppearance.style == .nothing ? .monospaced : .rounded
+        if let desc = base.fontDescriptor.withDesign(design) {
             return UIFont(descriptor: desc, size: size)
         }
         return base

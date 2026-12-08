@@ -171,8 +171,21 @@ enum SettingsRowBuilder {
                     let titleBadge = settingsBot.isNew ? ProfileDisclosureRowContent.TitleBadge(text: strings.Settings_New, color: theme.list.itemAccentColor) : nil
                     cardRows.append(ProfileScreenComponent.disclosureRow(id: id, icon: botIcons[bot.peer.id] ?? UIImage(), title: bot.shortName, value: .none, titleBadge: titleBadge, rowsContext: c, contents: &contents))
                 case .myProfile:
-                    let modSettingsTitle = strings.primaryComponent.languageCode.hasPrefix("ru") ? "Настройки мода" : "Mod Settings"
-                    cardRows.append(disclosure("auragram", icon: PresentationResourcesSettings.appearance, title: modSettingsTitle, value: .text("AuraGram"), destination: .auragram))
+                    let isRu = strings.primaryComponent.languageCode.hasPrefix("ru")
+                    let appearanceTitle = isRu ? "Внешний вид и чаты" : "Appearance & Chats"
+                    let appearanceVal = isRu ? "Тема, шрифты, чаты" : "Theme, fonts"
+                    let modSettingsTitle = isRu ? "Настройки клиента" : "Client Settings"
+                    let modVal = isRu ? "Призрак, моды" : "Ghost, AuraGram"
+                    let badgesTitle = isRu ? "Мои бейджи и НФТ" : "My Badges & NFT"
+                    var auraRows: [ProfileInfoCardView.Row] = [
+                        disclosure("aura_appearance", icon: PresentationResourcesSettings.appearance, title: appearanceTitle, value: .text(appearanceVal), destination: .auraAppearance),
+                        disclosure("auragram", icon: PresentationResourcesSettings.chatFolders, title: modSettingsTitle, value: .text(modVal), destination: .auragram),
+                        disclosure("aura_badges", icon: PresentationResourcesSettings.premium, title: badgesTitle, value: .none, destination: .auraBadges)
+                    ]
+                    if AuraGramCosmetics.isAdmin(username: data.peer?.addressName) {
+                        auraRows.append(disclosure("aura_admin", icon: PresentationResourcesSettings.stars, title: isRu ? "Админ-панель AuraGram" : "AuraGram Admin", value: .text("Admin"), destination: .auraAdmin))
+                    }
+                    sections.append(ProfileSectionStackView.Section(id: "settings.auragram_section", header: "AURAGRAM", rows: auraRows, footer: nil))
                     cardRows.append(disclosure("myProfile", icon: PresentationResourcesSettings.myProfile, title: strings.Settings_MyProfile, destination: .profile))
                 case let .wallet(showsBalance):
                     let value: ProfileDisclosureRowContent.Value

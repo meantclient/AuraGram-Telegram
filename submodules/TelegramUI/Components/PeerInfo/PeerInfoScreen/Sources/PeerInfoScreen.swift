@@ -171,6 +171,9 @@ enum PeerInfoContextSubject {
 
 enum PeerInfoSettingsSection {
     case auragram
+    case auraAppearance
+    case auraBadges
+    case auraAdmin
     case avatar
     case edit
     case proxy

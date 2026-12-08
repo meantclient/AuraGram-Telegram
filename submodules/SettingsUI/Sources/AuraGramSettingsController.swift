@@ -32,8 +32,8 @@ private func applyAuraGramTheme(context: AccountContext) {
     let _ = (updatePresentationThemeSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
         var updated = current
         let reference: PresentationThemeReference = style == .nothing ? .builtin(.night) : .builtin(.nightAccent)
-        let background: UInt32 = style == .material3 ? 0x15121B : (style == .nothing ? 0x000000 : 0x101827)
-        let bubbles: [UInt32] = style == .material3 ? [0x564578, 0x69528D] : (style == .nothing ? [0x242424] : [0x315FC2, 0x5577E8])
+        let background: UInt32 = style == .nothing ? 0x000000 : 0x0D111A
+        let bubbles: [UInt32] = style == .nothing ? [0x1C1C1F, 0x161618] : [accent, accent]
         updated.currentModeTheme = reference
         updated.currentModeAutomaticThemeSwitchSetting = AutomaticThemeSwitchSetting(force: false, trigger: .explicitNone, theme: reference)
         updated.themeSpecificAccentColors[reference.index] = PresentationThemeAccentColor(
@@ -52,12 +52,14 @@ private func makeEnvironment(
     for controller: ViewController,
     context: AccountContext,
     userDisplayName: String,
+    username: String?,
     languageName: String,
     openSection: @escaping (AuraGramDestinationID) -> Void
 ) -> AuraGramSettingsEnvironment {
     let isPersonalTest = Bundle.main.object(forInfoDictionaryKey: "AuraGramPersonalTest") as? Bool == true
     return AuraGramSettingsEnvironment(
         userDisplayName: userDisplayName,
+        username: username,
         languageName: languageName,
         isPersonalTest: isPersonalTest,
         onClose: { [weak controller] in
@@ -75,32 +77,6 @@ private func makeEnvironment(
             }
         },
         onOpenSection: openSection,
-        onOpenNativeAppearance: { [weak controller] in
-            (controller?.navigationController as? NavigationController)?.pushViewController(themeSettingsController(context: context))
-        },
-        onOpenNativeStorage: { [weak controller] in
-            (controller?.navigationController as? NavigationController)?.pushViewController(dataAndStorageController(context: context))
-        },
-        onOpenNativeLanguage: { [weak controller] in
-            (controller?.navigationController as? NavigationController)?.pushViewController(LocalizationListController(context: context))
-        },
-        onOpenNativePrivacy: { [weak controller] in
-            (controller?.navigationController as? NavigationController)?.pushViewController(privacyAndSecurityController(context: context))
-        },
-        onOpenNativeFolders: { [weak controller] in
-            let filterController = context.sharedContext.makeFilterSettingsController(context: context, modal: false, scrollToTags: false, dismissed: nil)
-            (controller?.navigationController as? NavigationController)?.pushViewController(filterController)
-        },
-        onOpenNativeNotifications: { [weak controller] in
-            (controller?.navigationController as? NavigationController)?.pushViewController(notificationsAndSoundsController(context: context, exceptionsList: nil))
-        },
-        onOpenSavedMessages: { [weak controller] in
-            let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId))
-            |> deliverOnMainQueue).startStandalone(next: { peer in
-                guard let peer, let nav = controller?.navigationController as? NavigationController else { return }
-                context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: nav, context: context, chatLocation: .peer(peer)))
-            })
-        },
         onOpenURL: { [weak controller] url in
             let presentationData = context.sharedContext.currentPresentationData.with { $0 }
             let nav = controller?.navigationController as? NavigationController
@@ -134,6 +110,7 @@ private final class AuraGramModRootController: ViewController {
     private let context: AccountContext
     private var hubView: AuraGramHubView?
     private var userDisplayName: String = "AuraGram"
+    private var username: String?
     private var languageName: String
     private var disposables = DisposableSet()
 
@@ -153,8 +130,14 @@ private final class AuraGramModRootController: ViewController {
         }))
         self.disposables.add((context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId))
         |> deliverOnMainQueue).start(next: { [weak self] peer in
-            guard let self, let peer, !peer.debugDisplayTitle.isEmpty else { return }
-            self.userDisplayName = peer.debugDisplayTitle
+            guard let self, let peer else { return }
+            if !peer.debugDisplayTitle.isEmpty {
+                self.userDisplayName = peer.debugDisplayTitle
+            }
+            self.username = peer.addressName
+            if let uname = peer.addressName {
+                AuraGramCosmetics.activeUsername = uname
+            }
             self.refreshEnvironment()
         }))
     }
@@ -188,6 +171,7 @@ private final class AuraGramModRootController: ViewController {
             for: self,
             context: self.context,
             userDisplayName: self.userDisplayName,
+            username: self.username,
             languageName: self.languageName,
             openSection: { [weak self] section in
                 guard let self else { return }
@@ -195,6 +179,7 @@ private final class AuraGramModRootController: ViewController {
                     context: self.context,
                     section: section,
                     userDisplayName: self.userDisplayName,
+                    username: self.username,
                     languageName: self.languageName
                 )
                 (self.navigationController as? NavigationController)?.pushViewController(sectionController)
@@ -212,30 +197,46 @@ private final class AuraGramSectionController: ViewController {
     private let section: AuraGramDestinationID
     private var pageView: AuraGramSectionPageView?
     private var userDisplayName: String
+    private var username: String?
     private var languageName: String
-    private var presentationDisposable: Disposable?
+    private var disposables = DisposableSet()
 
-    init(context: AccountContext, section: AuraGramDestinationID, userDisplayName: String, languageName: String) {
+    init(context: AccountContext, section: AuraGramDestinationID, userDisplayName: String, username: String?, languageName: String) {
         self.context = context
         self.section = section
         self.userDisplayName = userDisplayName
+        self.username = username
         self.languageName = languageName
         super.init(navigationBarPresentationData: nil)
         self.statusBar.statusBarStyle = .White
         self.navigationPresentation = .default
         self.supportedOrientations = ViewControllerSupportedOrientations(regularSize: .all, compactSize: .portrait)
 
-        self.presentationDisposable = (context.sharedContext.presentationData |> deliverOnMainQueue).start(next: { [weak self] data in
+        self.disposables.add((context.sharedContext.presentationData |> deliverOnMainQueue).start(next: { [weak self] data in
             guard let self else { return }
             self.languageName = data.strings.primaryComponent.localizedName
             self.pageView?.updateEnvironment(self.currentEnvironment())
-        })
+        }))
+        if username == nil {
+            self.disposables.add((context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId))
+            |> deliverOnMainQueue).start(next: { [weak self] peer in
+                guard let self, let peer else { return }
+                if !peer.debugDisplayTitle.isEmpty {
+                    self.userDisplayName = peer.debugDisplayTitle
+                }
+                self.username = peer.addressName
+                if let uname = peer.addressName {
+                    AuraGramCosmetics.activeUsername = uname
+                }
+                self.pageView?.updateEnvironment(self.currentEnvironment())
+            }))
+        }
     }
 
     required init(coder aDecoder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     deinit {
-        self.presentationDisposable?.dispose()
+        self.disposables.dispose()
     }
 
     override func loadDisplayNode() {
@@ -261,6 +262,7 @@ private final class AuraGramSectionController: ViewController {
             for: self,
             context: self.context,
             userDisplayName: self.userDisplayName,
+            username: self.username,
             languageName: self.languageName,
             openSection: { [weak self] nextSection in
                 guard let self else { return }
@@ -268,6 +270,7 @@ private final class AuraGramSectionController: ViewController {
                     context: self.context,
                     section: nextSection,
                     userDisplayName: self.userDisplayName,
+                    username: self.username,
                     languageName: self.languageName
                 )
                 (self.navigationController as? NavigationController)?.pushViewController(nextController)
@@ -279,4 +282,9 @@ private final class AuraGramSectionController: ViewController {
 /// Native entry point for AuraGram Bento settings and photo-styled sub-pages.
 public func auraGramSettingsController(context: AccountContext) -> ViewController {
     return AuraGramModRootController(context: context)
+}
+
+public func auraGramSectionSettingsController(context: AccountContext, sectionRawValue: String) -> ViewController {
+    let section = AuraGramDestinationID(rawValue: sectionRawValue) ?? .appearance
+    return AuraGramSectionController(context: context, section: section, userDisplayName: "AuraGram", username: nil, languageName: "Русский")
 }

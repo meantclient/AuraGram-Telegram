@@ -5953,8 +5953,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         strongSelf.separatorNode.isHidden = true
                         strongSelf.backgroundNode.cornerRadius = 18.0
                         strongSelf.backgroundNode.layer.cornerCurve = .continuous
-                        strongSelf.backgroundNode.layer.borderWidth = 0.5
-                        strongSelf.backgroundNode.layer.borderColor = (item.presentationData.theme.overallDarkAppearance ? UIColor(white: 1.0, alpha: 0.08) : UIColor(white: 0.0, alpha: 0.06)).cgColor
+                        strongSelf.backgroundNode.layer.borderWidth = 0.75
+                        strongSelf.backgroundNode.layer.borderColor = (item.presentationData.theme.overallDarkAppearance ? UIColor(white: 1.0, alpha: 0.11) : UIColor(white: 0.0, alpha: 0.07)).cgColor
                     } else {
                         strongSelf.backgroundNode.cornerRadius = 0.0
                         strongSelf.backgroundNode.layer.borderWidth = 0.0
@@ -5963,7 +5963,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     strongSelf.updateSideListSeparatorVisibility()
                     
                     let cardFrame = isAuraCard
-                        ? CGRect(origin: CGPoint(x: 10.0, y: 3.0), size: CGSize(width: max(0.0, layout.contentSize.width - 20.0), height: max(0.0, itemHeight - 6.0)))
+                        ? CGRect(origin: CGPoint(x: 10.0, y: 3.5), size: CGSize(width: max(0.0, layout.contentSize.width - 20.0), height: max(0.0, itemHeight - 7.0)))
                         : CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: layout.contentSize.width, height: itemHeight))
                     transition.updateFrame(node: strongSelf.backgroundNode, frame: cardFrame)
                     let backgroundColor: UIColor
@@ -5976,14 +5976,20 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                             backgroundColor = groupReferenceData.appearsPinned ? theme.pinnedItemBackgroundColor : theme.itemBackgroundColor
                             highlightedBackgroundColor = groupReferenceData.appearsPinned ? theme.pinnedItemHighlightedBackgroundColor : theme.itemHighlightedBackgroundColor
                         } else {
-                            backgroundColor = theme.pinnedItemBackgroundColor
+                            backgroundColor = isAuraCard && item.presentationData.theme.overallDarkAppearance
+                                ? (AuraGramAppearance.style == .nothing ? UIColor(rgb: 0x101014) : UIColor(rgb: 0x1B212E))
+                                : theme.pinnedItemBackgroundColor
                             highlightedBackgroundColor = theme.pinnedItemHighlightedBackgroundColor
                         }
                     } else {
                         if case let .peer(peerData) = item.content, peerData.customMessageListData != nil {
                             backgroundColor = .clear
                         } else if isAuraCard {
-                            backgroundColor = item.presentationData.theme.overallDarkAppearance ? UIColor(white: 1.0, alpha: 0.055) : UIColor(white: 0.0, alpha: 0.04)
+                            if item.presentationData.theme.overallDarkAppearance {
+                                backgroundColor = AuraGramAppearance.style == .nothing ? UIColor(rgb: 0x0B0B0D) : UIColor(rgb: 0x141821)
+                            } else {
+                                backgroundColor = UIColor(white: 0.0, alpha: 0.045)
+                            }
                         } else {
                             backgroundColor = .clear
                             //backgroundColor = theme.itemBackgroundColor

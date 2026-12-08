@@ -36,25 +36,19 @@ final class SettingsPreviewScene: UIResponder, UIWindowSceneDelegate {
 private func previewEnvironment(for controller: UIViewController) -> AuraGramSettingsEnvironment {
     return AuraGramSettingsEnvironment(
         userDisplayName: "yuanqi",
+        username: "itz_yuanqi",
         languageName: "Русский",
         isPersonalTest: true,
         onClose: { [weak controller] in
-            controller?.navigationController?.popViewController(animated: false)
+            _ = controller?.navigationController?.popViewController(animated: false)
         },
         onPop: { [weak controller] in
-            controller?.navigationController?.popViewController(animated: false)
+            _ = controller?.navigationController?.popViewController(animated: false)
         },
         onOpenSection: { [weak controller] section in
             let next = PreviewSectionController(section: section)
             controller?.navigationController?.pushViewController(next, animated: false)
         },
-        onOpenNativeAppearance: {},
-        onOpenNativeStorage: {},
-        onOpenNativeLanguage: {},
-        onOpenNativePrivacy: {},
-        onOpenNativeFolders: {},
-        onOpenNativeNotifications: {},
-        onOpenSavedMessages: {},
         onOpenURL: { _ in },
         onThemeChanged: {},
         onPresent: { [weak controller] modal in

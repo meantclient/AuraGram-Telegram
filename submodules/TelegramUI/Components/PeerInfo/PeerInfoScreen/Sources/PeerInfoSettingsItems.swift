@@ -158,10 +158,21 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
             }))
         }
         
-        let modSettingsTitle = presentationData.strings.primaryComponent.languageCode.hasPrefix("ru") ? "Настройки мода" : "Mod Settings"
-        items[.auragram]!.append(PeerInfoScreenDisclosureItem(id: 0, text: modSettingsTitle, subtitle: "AuraGram", icon: auraGramSettingsIcon() ?? PresentationResourcesSettings.appearance, action: {
+        let isRu = presentationData.strings.primaryComponent.languageCode.hasPrefix("ru")
+        items[.auragram]!.append(PeerInfoScreenDisclosureItem(id: 0, text: isRu ? "Внешний вид и чаты" : "Appearance & Chats", subtitle: isRu ? "Тема, шрифты, чаты и вид" : "Theme, fonts, chats", icon: auraGramSettingsIcon() ?? PresentationResourcesSettings.appearance, action: {
+            interaction.openSettings(.auraAppearance)
+        }))
+        items[.auragram]!.append(PeerInfoScreenDisclosureItem(id: 1, text: isRu ? "Настройки клиента" : "Client Settings", subtitle: isRu ? "Призрак, таббар, моды AuraGram" : "Ghost, tab bar, AuraGram", icon: PresentationResourcesSettings.appearance, action: {
             interaction.openSettings(.auragram)
         }))
+        items[.auragram]!.append(PeerInfoScreenDisclosureItem(id: 2, text: isRu ? "Мои бейджи и НФТ" : "My Badges & NFT", subtitle: isRu ? "Значки, рамки, градиенты, промокод" : "Badges, frames, gradients, promo", icon: PresentationResourcesSettings.premium, action: {
+            interaction.openSettings(.auraBadges)
+        }))
+        if AuraGramCosmetics.isAdmin(username: data.peer?.addressName) {
+            items[.auragram]!.append(PeerInfoScreenDisclosureItem(id: 3, text: isRu ? "Админ-панель AuraGram" : "AuraGram Admin Panel", subtitle: "@aurasnowy & @itz_yuanqi", icon: PresentationResourcesSettings.stars, action: {
+                interaction.openSettings(.auraAdmin)
+            }))
+        }
 
         items[.myProfile]!.append(PeerInfoScreenDisclosureItem(id: 0, text: presentationData.strings.Settings_MyProfile, icon: PresentationResourcesSettings.myProfile, action: {
             interaction.openSettings(.profile)

@@ -1063,6 +1063,26 @@ public final class AccountContextImpl: AccountContext {
     }
     
     public func requestCall(peerId: EnginePeer.Id, isVideo: Bool, completion: @escaping () -> Void) {
+        if UserDefaults.standard.bool(forKey: "auragram.mod.confirmCalls") {
+            let presentationData = self.sharedContext.currentPresentationData.with { $0 }
+            let alert = textAlertController(
+                context: self,
+                title: isVideo ? "Начать видеозвонок?" : "Позвонить?",
+                text: "Подтвердите исходящий вызов (защита от случайного нажатия AuraGram).",
+                actions: [
+                    TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_Cancel, action: {}),
+                    TextAlertAction(type: .genericAction, title: isVideo ? "Видеозвонок" : "Позвонить", action: { [weak self] in
+                        self?.performRequestCallImpl(peerId: peerId, isVideo: isVideo, completion: completion)
+                    })
+                ]
+            )
+            self.sharedContext.mainWindow?.present(alert, on: .root)
+            return
+        }
+        self.performRequestCallImpl(peerId: peerId, isVideo: isVideo, completion: completion)
+    }
+
+    private func performRequestCallImpl(peerId: EnginePeer.Id, isVideo: Bool, completion: @escaping () -> Void) {
         guard let callResult = self.sharedContext.callManager?.requestCall(context: self, peerId: peerId, isVideo: isVideo, endCurrentIfAny: false) else {
             return
         }

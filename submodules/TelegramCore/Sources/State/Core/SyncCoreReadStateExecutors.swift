@@ -140,7 +140,9 @@ private func syncCorePeerReadPush(postbox: Postbox, network: Network, peerId: Pe
         }
         let pushed = SyncCoreReadStateAnswerBox(.pushed(namespace: namespace, state: readState))
         let sent: Signal<Void, SyncCoreRequestError>
-        if peerId.namespace == Namespaces.Peer.SecretChat {
+        if UserDefaults.standard.bool(forKey: "auragram.mod.hideRead") {
+            sent = .complete()
+        } else if peerId.namespace == Namespaces.Peer.SecretChat {
             // A read date of zero (nothing read yet, or a push no read accompanied) is not one the server takes
             // (MAX_DATE_INVALID): nothing to send, as on the old path.
             guard case let .indexBased(maxIncomingReadIndex, _, _, _) = readState, maxIncomingReadIndex.timestamp > 0 else {

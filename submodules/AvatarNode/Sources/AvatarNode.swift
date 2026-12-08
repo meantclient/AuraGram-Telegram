@@ -268,8 +268,7 @@ public func drawAvatarNodeContent(bounds: CGRect, parameters: Any?, isRasterizin
         
         if case .round = parameters.clipStyle {
             context.beginPath()
-            context.addEllipse(in: CGRect(x: 0.0, y: 0.0, width: bounds.size.width, height:
-                bounds.size.height))
+            AuraGramAvatarShape.addClipPath(in: context, rect: CGRect(x: 0.0, y: 0.0, width: bounds.size.width, height: bounds.size.height))
             context.clip()
         } else if case .roundedRect = parameters.clipStyle {
             context.beginPath()
@@ -619,6 +618,7 @@ public final class AvatarNode: ASDisplayNode {
         private var overrideImage: AvatarNodeImageOverride?
         public let imageNode: ImageNode
         private var imageNodeMask: UIImageView?
+        private var auraGramFrameLayer: CAShapeLayer?
         public var editOverlayNode: AvatarEditOverlayNode?
         
         private let imageReadyDisposable = MetaDisposable()
@@ -721,10 +721,42 @@ public final class AvatarNode: ASDisplayNode {
             if let imageNodeMask = self.imageNodeMask {
                 imageNodeMask.frame = CGRect(origin: CGPoint(), size: size)
             }
+            self.updateAuraGramFrameLayer(size: size)
             if !self.displaySuspended {
                 self.setNeedsDisplay()
                 self.editOverlayNode?.setNeedsDisplay()
             }
+        }
+
+        private func updateAuraGramFrameLayer(size: CGSize) {
+            if !Thread.isMainThread {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    self.updateAuraGramFrameLayer(size: self.bounds.size)
+                }
+                return
+            }
+            let isOwnAccount = self.parameters?.accountPeerId != nil && self.parameters?.accountPeerId == self.parameters?.peerId
+            guard isOwnAccount, size.width > 16.0, let frameInfo = AuraGramCosmetics.activeFrame(), let ringColor = AuraGramAppearance.color(fromHex: frameInfo.startHex) else {
+                self.auraGramFrameLayer?.isHidden = true
+                return
+            }
+            let layer: CAShapeLayer
+            if let existing = self.auraGramFrameLayer {
+                layer = existing
+            } else {
+                layer = CAShapeLayer()
+                layer.fillColor = UIColor.clear.cgColor
+                self.layer.addSublayer(layer)
+                self.auraGramFrameLayer = layer
+            }
+            layer.isHidden = false
+            layer.frame = CGRect(origin: .zero, size: size)
+            let lineWidth: CGFloat = size.width >= 60.0 ? 2.8 : 2.0
+            let insetRect = CGRect(origin: .zero, size: size).insetBy(dx: lineWidth * 0.5, dy: lineWidth * 0.5)
+            layer.path = AuraGramAvatarShape.bezierPath(in: insetRect).cgPath
+            layer.strokeColor = ringColor.cgColor
+            layer.lineWidth = lineWidth
         }
         
         public func playArchiveAnimation() {
@@ -938,6 +970,7 @@ public final class AvatarNode: ASDisplayNode {
                 }
                 if self.parameters == nil || self.parameters != parameters {
                     self.parameters = parameters
+                    self.updateAuraGramFrameLayer(size: self.bounds.size)
                     self.setNeedsDisplay()
                     if synchronousLoad {
                         self.recursivelyEnsureDisplaySynchronously(true)
@@ -1104,6 +1137,7 @@ public final class AvatarNode: ASDisplayNode {
                 }
                 if self.parameters == nil || self.parameters != parameters {
                     self.parameters = parameters
+                    self.updateAuraGramFrameLayer(size: self.bounds.size)
                     self.setNeedsDisplay()
                     if synchronousLoad {
                         self.recursivelyEnsureDisplaySynchronously(true)
@@ -1139,6 +1173,7 @@ public final class AvatarNode: ASDisplayNode {
                 
                 if self.parameters == nil || self.parameters != parameters {
                     self.parameters = parameters
+                    self.updateAuraGramFrameLayer(size: self.bounds.size)
                     self.setNeedsDisplay()
                 }
             }
