@@ -1522,7 +1522,7 @@ final class AuraGramSectionPageView: UIView {
                                 }
                             })
                         }
-                        actions.append((title: "Отмена", isPrimary: false, isDestructive: false, handler: nil))
+                        actions.append((title: "Отмена", isPrimary: false, isDestructive: false, handler: {}))
                         self.env.onPresent(AuraGramModalAlertController(title: "Рамка аватара", message: "Доступные рамки на аккаунте", actions: actions))
                     }
                 ),
@@ -1541,7 +1541,7 @@ final class AuraGramSectionPageView: UIView {
                                 }
                             })
                         }
-                        actions.append((title: "Отмена", isPrimary: false, isDestructive: false, handler: nil))
+                        actions.append((title: "Отмена", isPrimary: false, isDestructive: false, handler: {}))
                         self.env.onPresent(AuraGramModalAlertController(title: "Градиент ника", message: "Выбери градиент для отображения имени", actions: actions))
                     }
                 ),
@@ -1939,7 +1939,7 @@ final class AuraGramSectionPageView: UIView {
                                 showInfoSheet(title: "Бейдж выдан", message: "«\(badge.title)» выдан пользователю @\(targetUser).", env: self.env)
                             })
                         }
-                        actions.append((title: "Отмена", isPrimary: false, isDestructive: false, handler: nil))
+                        actions.append((title: "Отмена", isPrimary: false, isDestructive: false, handler: {}))
                         self.env.onPresent(AuraGramModalAlertController(title: "Выбор бейджа", message: "Получатель: @\(targetUser)", actions: actions))
                     }
                 }
@@ -1961,7 +1961,7 @@ final class AuraGramSectionPageView: UIView {
                                 showInfoSheet(title: "Рамка выдана", message: "Рамка «\(frame.title)» выдана @\(targetUser).", env: self.env)
                             })
                         }
-                        actions.append((title: "Отмена", isPrimary: false, isDestructive: false, handler: nil))
+                        actions.append((title: "Отмена", isPrimary: false, isDestructive: false, handler: {}))
                         self.env.onPresent(AuraGramModalAlertController(title: "Выбор рамки", message: "Получатель: @\(targetUser)", actions: actions))
                     }
                 }
@@ -1983,7 +1983,7 @@ final class AuraGramSectionPageView: UIView {
                                 showInfoSheet(title: "Градиент выдан", message: "Градиент «\(grad.title)» выдан @\(targetUser).", env: self.env)
                             })
                         }
-                        actions.append((title: "Отмена", isPrimary: false, isDestructive: false, handler: nil))
+                        actions.append((title: "Отмена", isPrimary: false, isDestructive: false, handler: {}))
                         self.env.onPresent(AuraGramModalAlertController(title: "Выбор градиента", message: "Получатель: @\(targetUser)", actions: actions))
                     }
                 }
@@ -2017,7 +2017,7 @@ final class AuraGramSectionPageView: UIView {
                         actions.append((title: "Создать свой NFT...", isPrimary: true, isDestructive: false, handler: {
                             self.presentCustomNFTCreator(for: targetUser, palette: palette)
                         }))
-                        actions.append((title: "Отмена", isPrimary: false, isDestructive: false, handler: nil))
+                        actions.append((title: "Отмена", isPrimary: false, isDestructive: false, handler: {}))
                         self.env.onPresent(AuraGramModalAlertController(title: "Выбор визуального NFT", message: "Только клиенты AuraGram · @\(targetUser)", actions: actions))
                     }
                 }
@@ -2108,7 +2108,7 @@ final class AuraGramSectionPageView: UIView {
                             AuraGramCosmetics.updateProfile(for: self.env.username) { $0.particlesEffect = fx }
                         })
                     }
-                    actions.append((title: "Отмена", isPrimary: false, isDestructive: false, handler: nil))
+                    actions.append((title: "Отмена", isPrimary: false, isDestructive: false, handler: {}))
                     self.env.onPresent(AuraGramModalAlertController(title: "Частицы вокруг профиля", message: "Видно только клиентам AuraGram", actions: actions))
                 }
             ),
@@ -2163,7 +2163,7 @@ final class AuraGramSectionPageView: UIView {
                     actions.append((title: "Отключить", isPrimary: false, isDestructive: true, handler: {
                         AuraGramCosmetics.updateProfile(for: self.env.username) { $0.fakeStarsDisplay = nil }
                     }))
-                    actions.append((title: "Отмена", isPrimary: false, isDestructive: false, handler: nil))
+                    actions.append((title: "Отмена", isPrimary: false, isDestructive: false, handler: {}))
                     self.env.onPresent(AuraGramModalAlertController(title: "Визуальные Stars", message: "Шуточный баланс Stars (только визуал).", actions: actions))
                 }
             )
