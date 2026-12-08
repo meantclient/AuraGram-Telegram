@@ -1415,7 +1415,7 @@ final class AuraGramSectionPageView: UIView {
                     subtitle: "переключить значок в карточке предпросмотра выше",
                     infoText: "Выбирает значок превью в этом разделе: AuraGram, Dev, Glass или Nothing.",
                     palette: palette,
-                    onTap: { [weak self] in
+                    onTap: {
                         let order = ["auragram", "dev", "glass", "nothing"]
                         let idx = order.firstIndex(of: AuraGramAppearance.selectedBadgeId) ?? 0
                         AuraGramAppearance.selectedBadgeId = order[(idx + 1) % order.count]

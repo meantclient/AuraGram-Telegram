@@ -62,14 +62,14 @@ private func makeEnvironment(
         isPersonalTest: isPersonalTest,
         onClose: { [weak controller] in
             if let nav = controller?.navigationController as? NavigationController {
-                nav.popViewController(animated: true)
+                _ = nav.popViewController(animated: true)
             } else {
                 controller?.dismiss(completion: nil)
             }
         },
         onPop: { [weak controller] in
             if let nav = controller?.navigationController as? NavigationController {
-                nav.popViewController(animated: true)
+                _ = nav.popViewController(animated: true)
             } else {
                 controller?.dismiss(completion: nil)
             }
