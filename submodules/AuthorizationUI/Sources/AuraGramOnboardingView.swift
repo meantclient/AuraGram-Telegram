@@ -164,6 +164,7 @@ final class AuraGramOnboardingView: UIView {
     }
 
     private let backgroundBlob = UIView()
+    private let cornerDecoration = AuraGramScallopBadgeView(frame: .zero)
     private let waveProgress = AuraGramWaveLineView()
     private let skipButton = UIButton(type: .system)
     private let scrollView = UIScrollView()
@@ -208,11 +209,26 @@ final class AuraGramOnboardingView: UIView {
         self.onComplete = handler
     }
 
+    #if AURAGRAM_PREVIEW
+    func previewAdvance() { self.nextTapped() }
+    func previewBack() { self.backTapped() }
+    func previewAssertGeometry() {
+        self.layoutIfNeeded()
+        precondition(self.nextButton.bounds.height >= 44 && self.nextButton.bounds.width > 150)
+        precondition(self.nextButton.frame.maxX <= self.bottomBar.bounds.width + 1)
+        if !self.backButton.isHidden { precondition(self.backButton.frame.maxX + 8 < self.nextButton.frame.minX) }
+    }
+    #endif
+
     private func setupHierarchy() {
         self.backgroundBlob.isUserInteractionEnabled = false
         self.backgroundBlob.layer.cornerRadius = 180
         self.backgroundBlob.translatesAutoresizingMaskIntoConstraints = false
         self.addSubview(self.backgroundBlob)
+        self.cornerDecoration.translatesAutoresizingMaskIntoConstraints = false
+        self.cornerDecoration.alpha = 0.18
+        self.cornerDecoration.configure(systemImage: "sparkles", logo: nil, color: AuraGramAppearance.effectiveAccent)
+        self.insertSubview(self.cornerDecoration, aboveSubview: self.backgroundBlob)
 
         self.waveProgress.translatesAutoresizingMaskIntoConstraints = false
         self.addSubview(self.waveProgress)
@@ -254,6 +270,10 @@ final class AuraGramOnboardingView: UIView {
 
         let safe = self.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
+            self.cornerDecoration.widthAnchor.constraint(equalToConstant: 190),
+            self.cornerDecoration.heightAnchor.constraint(equalToConstant: 190),
+            self.cornerDecoration.leadingAnchor.constraint(equalTo: self.leadingAnchor, constant: -65),
+            self.cornerDecoration.topAnchor.constraint(equalTo: self.topAnchor, constant: -45),
             self.backgroundBlob.widthAnchor.constraint(equalToConstant: 360),
             self.backgroundBlob.heightAnchor.constraint(equalToConstant: 360),
             self.backgroundBlob.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: 120),
@@ -337,8 +357,26 @@ final class AuraGramOnboardingView: UIView {
 
         self.nextButton.backgroundColor = pillBg
         self.nextButton.setTitleColor(pillText, for: .normal)
-        let nextTitle = self.step == 3 ? "→  Войти в аккаунт" : "→  Далее"
-        self.nextButton.setTitle(nextTitle, for: .normal)
+        let nextTitle = self.step == 3 ? "Войти в аккаунт" : "Далее"
+        var configuration = UIButton.Configuration.filled()
+        configuration.title = nextTitle
+        configuration.image = UIImage(systemName: "arrow.right")
+        configuration.imagePlacement = .trailing
+        configuration.imagePadding = 10
+        configuration.cornerStyle = .capsule
+        configuration.baseBackgroundColor = pillBg
+        configuration.baseForegroundColor = pillText
+        configuration.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
+        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            var result = attributes
+            result.font = Self.roundedFont(16, weight: .bold)
+            return result
+        }
+        UIView.performWithoutAnimation { self.nextButton.configuration = configuration }
+        self.nextButton.titleLabel?.adjustsFontSizeToFitWidth = true
+        self.nextButton.titleLabel?.minimumScaleFactor = 0.85
+        self.nextButton.contentHorizontalAlignment = .center
+        self.nextButton.contentVerticalAlignment = .center
         self.nextButton.titleLabel?.font = Self.roundedFont(16, weight: .bold)
 
         self.contentStack.arrangedSubviews.forEach {
@@ -725,18 +763,52 @@ final class AuraGramOnboardingView: UIView {
     @objc private func backTapped() {
         if self.step > 0 {
             self.step -= 1
-            self.rebuild()
+            self.transitionPage(direction: -1)
         }
     }
 
     @objc private func nextTapped() {
         if self.step < 3 {
             self.step += 1
-            self.rebuild()
+            self.transitionPage(direction: 1)
         } else {
             AuraGramAppearance.onboardingCompleted = true
             self.onComplete(self.selectedLangCode)
         }
+    }
+
+    private func transitionPage(direction: CGFloat) {
+        let animate = !UIAccessibility.isReduceMotionEnabled && AuraGramAppearance.animationsEnabled
+        let snapshot = animate ? self.scrollView.snapshotView(afterScreenUpdates: false) : nil
+        if let snapshot {
+            snapshot.frame = self.scrollView.frame
+            self.addSubview(snapshot)
+        }
+        self.rebuild()
+        self.scrollView.setContentOffset(.zero, animated: false)
+        // Text gets its final bounds before the position/opacity animation starts.
+        self.layoutIfNeeded()
+        guard animate else {
+            self.cornerDecoration.transform = CGAffineTransform(rotationAngle: CGFloat(self.step) * .pi / 4)
+            self.backgroundBlob.transform = CGAffineTransform(translationX: CGFloat(self.step % 2) * -35, y: CGFloat(self.step) * 12)
+            return
+        }
+        self.scrollView.alpha = 0
+        self.scrollView.transform = CGAffineTransform(translationX: direction * 24, y: 0)
+        self.nextButton.isUserInteractionEnabled = false
+        self.backButton.isUserInteractionEnabled = false
+        UIView.animate(withDuration: 0.36, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: {
+            self.scrollView.alpha = 1
+            self.scrollView.transform = .identity
+            snapshot?.alpha = 0
+            snapshot?.transform = CGAffineTransform(translationX: -direction * 20, y: 0)
+            self.cornerDecoration.transform = CGAffineTransform(rotationAngle: CGFloat(self.step) * .pi / 4)
+            self.backgroundBlob.transform = CGAffineTransform(translationX: CGFloat(self.step % 2) * -35, y: CGFloat(self.step) * 12)
+        }, completion: { _ in
+            snapshot?.removeFromSuperview()
+            self.nextButton.isUserInteractionEnabled = true
+            self.backButton.isUserInteractionEnabled = true
+        })
     }
 
     private static func roundedFont(_ size: CGFloat, weight: UIFont.Weight) -> UIFont {

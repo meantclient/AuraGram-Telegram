@@ -6,6 +6,24 @@ import UIKit
 @main
 final class SettingsPreviewApp: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        let buyer = "auragram_fixture_buyer"
+        do {
+            try AuraGramMarket.grant(200, to: buyer, by: "yuanqisup")
+            try AuraGramMarket.purchase("aurora", for: buyer)
+            precondition(AuraGramMarket.wallet(for: buyer).balance == 165)
+            do { try AuraGramMarket.purchase("aurora", for: buyer); preconditionFailure("Double purchase") } catch {}
+            let promo = try AuraGramMarket.createPromo(amount: 50, recipient: buyer, by: "aurasnowy")
+            try AuraGramMarket.redeem(promo, for: buyer)
+            do { try AuraGramMarket.redeem(promo, for: buyer); preconditionFailure("Double redemption") } catch {}
+            try AuraGramMarket.purchase("aura-premium", for: buyer)
+            precondition(AuraGramMarket.wallet(for: buyer).balance == 65)
+            precondition(AuraGramCosmetics.profile(for: buyer).fakePremium)
+            precondition(AuraGramCosmetics.profile(for: buyer).visualNFTs.count == 1)
+            do { try AuraGramMarket.purchase("heart", for: buyer); preconditionFailure("Negative balance") } catch {}
+            do { try AuraGramMarket.grant(10, to: buyer, by: buyer); preconditionFailure("Unauthorized grant") } catch {}
+            precondition(AuraGramMarket.wallet(for: buyer).balance == 65)
+        } catch { preconditionFailure("Local market regression: \(error)") }
+        AuraGramCosmetics.activeUsername = "itz_yuanqi"
         return true
     }
 
@@ -99,7 +117,13 @@ private final class PreviewHubController: UIViewController {
                         self.navigationController?.pushViewController(privacy, animated: false)
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                             self.capture(name: "section-privacy.png", to: docs)
-                            try? "done".write(to: docs.appendingPathComponent("settings-done.txt"), atomically: true, encoding: .utf8)
+                            let market = PreviewSectionController(section: .market)
+                            self.navigationController?.pushViewController(market, animated: false)
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                                self.capture(name: "section-market.png", to: docs)
+                                let onboarding = PreviewOnboardingController()
+                                self.navigationController?.pushViewController(onboarding, animated: false)
+                            }
                         }
                     }
                 }
@@ -147,5 +171,44 @@ private final class PreviewSectionController: UIViewController {
         page.frame = self.view.bounds
         page.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         self.view.addSubview(page)
+    }
+}
+
+private final class PreviewOnboardingController: UIViewController {
+    private var onboarding: AuraGramOnboardingView!
+    private var started = false
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        self.onboarding = AuraGramOnboardingView(initialLanguageCode: "ru", startAtLoginStep: false, onComplete: { _ in })
+        self.onboarding.frame = self.view.bounds
+        self.onboarding.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        self.view.addSubview(self.onboarding)
+    }
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard !self.started else { return }
+        self.started = true
+        self.captureStep(0)
+    }
+    private func captureStep(_ step: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            self.onboarding.previewAssertGeometry()
+            let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            if let window = self.view.window {
+                let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+                try? image.pngData()?.write(to: docs.appendingPathComponent("onboarding-\(step).png"))
+            }
+            if step < 3 {
+                self.onboarding.previewAdvance()
+                self.captureStep(step + 1)
+            } else {
+                AuraGramAppearance.animationsEnabled = false
+                self.onboarding.previewBack()
+                self.onboarding.previewAssertGeometry()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    try? "done".write(to: docs.appendingPathComponent("settings-done.txt"), atomically: true, encoding: .utf8)
+                }
+            }
+        }
     }
 }

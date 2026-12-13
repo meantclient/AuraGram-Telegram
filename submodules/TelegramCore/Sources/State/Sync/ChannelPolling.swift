@@ -504,6 +504,8 @@ func applyChannelDifference(accountPeerId: PeerId, postbox: Postbox, network: Ne
                 let peerId = peer.id
                 if !UserDefaults.standard.bool(forKey: "auragram.mod.antiDelete") {
                     updatedState.deleteMessages(updateDeleteChannelMessagesData.messages.map({ MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: $0) }))
+                } else {
+                    AuraGramDeletedMessages.mark(account: accountPeerId, messages: updateDeleteChannelMessagesData.messages.map { MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: $0) })
                 }
             case let .updateEditChannelMessage(updateEditChannelMessageData):
                 let apiMessage = updateEditChannelMessageData.message

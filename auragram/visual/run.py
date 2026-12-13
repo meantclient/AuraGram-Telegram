@@ -23,6 +23,7 @@ run('xcrun', '--sdk', 'iphonesimulator', 'swiftc', '-D', 'AURAGRAM_PREVIEW', '-s
     '-target', 'arm64-apple-ios18.0-simulator', '-sdk', sdk,
     ROOT / 'submodules/TelegramPresentationData/Sources/AuraGramAppearance.swift',
     ROOT / 'submodules/TelegramPresentationData/Sources/AuraGramCosmetics.swift',
+    ROOT / 'submodules/TelegramPresentationData/Sources/AuraGramMarket.swift',
     ROOT / 'submodules/TabBarUI/Sources/AuraGramDockView.swift',
     ROOT / 'auragram/visual/Preview.swift', '-o', APP / 'AuraGramPreview')
 with (APP / 'Info.plist').open('wb') as f:

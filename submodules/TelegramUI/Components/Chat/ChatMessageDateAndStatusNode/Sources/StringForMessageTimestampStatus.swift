@@ -258,5 +258,9 @@ public func stringForMessageTimestampStatus(
         }
     }
     
+    if AuraGramDeletedMessages.contains(account: context.account.peerId, message: message.id) {
+        let deleted = strings.primaryComponent.languageCode.hasPrefix("ru") ? "Удалено" : "Deleted"
+        dateText = "🗑 \(deleted) · \(dateText)"
+    }
     return dateText
 }

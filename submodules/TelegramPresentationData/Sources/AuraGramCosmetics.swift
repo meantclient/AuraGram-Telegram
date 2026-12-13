@@ -147,7 +147,7 @@ public struct AuraGramUserCosmeticsProfile: Codable, Equatable {
 }
 
 public enum AuraGramCosmetics {
-    public static let adminUsernames: Set<String> = ["aurasnowy", "itz_yuanqi"]
+    public static let adminUsernames = AuraGramMarket.creators
 
     private enum Keys {
         static let activeUsername = "auragram.active.username"
@@ -237,16 +237,22 @@ public enum AuraGramCosmetics {
     public static func profile(for username: String? = nil) -> AuraGramUserCosmeticsProfile {
         let key = self.normalizeUsername(username) ?? self.activeUsername
         let all = self.loadAllProfiles()
-        if let existing = all[key] {
-            return existing
-        }
-        var starter = AuraGramUserCosmeticsProfile()
+        var starter = all[key] ?? AuraGramUserCosmeticsProfile()
         if self.adminUsernames.contains(key) {
             starter.unlockedBadges = self.badges.map { $0.id }
             starter.activeBadgeId = "developer"
             starter.unlockedFrames = self.frames.map { $0.id }
             starter.unlockedGradients = self.gradients.map { $0.id }
             starter.fakePremium = true
+        }
+        let wallet = AuraGramMarket.wallet(for: key)
+        for nft in wallet.ownedNFTs.values where !starter.visualNFTs.contains(where: { $0.id == nft.id }) {
+            starter.visualNFTs.append(nft)
+        }
+        if wallet.premium {
+            starter.fakePremium = true
+            starter.unlockedFrames = self.frames.map { $0.id }
+            starter.unlockedGradients = self.gradients.map { $0.id }
         }
         return starter
     }

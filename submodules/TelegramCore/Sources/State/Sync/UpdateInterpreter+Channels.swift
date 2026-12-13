@@ -63,6 +63,8 @@ extension UpdateInterpreter {
             } else if previousState.pts + ptsCount == pts {
                 if !UserDefaults.standard.bool(forKey: "auragram.mod.antiDelete") {
                     updatedState.deleteMessages(messages.map({ MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: $0) }))
+                } else {
+                    AuraGramDeletedMessages.mark(account: accountPeerId, messages: messages.map { MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: $0) })
                 }
                 updatedState.updateChannelState(peerId, pts: pts)
             } else {

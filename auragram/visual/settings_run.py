@@ -25,6 +25,7 @@ run(
     '-target', 'arm64-apple-ios18.0-simulator', '-sdk', sdk,
     ROOT / 'submodules/TelegramPresentationData/Sources/AuraGramAppearance.swift',
     ROOT / 'submodules/TelegramPresentationData/Sources/AuraGramCosmetics.swift',
+    ROOT / 'submodules/TelegramPresentationData/Sources/AuraGramMarket.swift',
     ROOT / 'submodules/SettingsUI/Sources/AuraGramSettingsTheme.swift',
     ROOT / 'submodules/SettingsUI/Sources/AuraGramNFTView.swift',
     ROOT / 'submodules/SettingsUI/Sources/AuraGramSettingsViews.swift',
@@ -86,7 +87,7 @@ try:
         if time.monotonic() > deadline:
             raise RuntimeError('Settings preview did not finish capturing screens')
         time.sleep(0.25)
-    for name in ['hub-top.png', 'hub-bottom.png', 'section-appearance.png', 'section-badges.png', 'section-privacy.png']:
+    for name in ['hub-top.png', 'hub-bottom.png', 'section-appearance.png', 'section-badges.png', 'section-privacy.png', 'section-market.png', 'onboarding-0.png', 'onboarding-1.png', 'onboarding-2.png', 'onboarding-3.png']:
         src = documents / name
         assert src.exists(), f'Missing screenshot {name}'
         shutil.copyfile(src, OUT / name)

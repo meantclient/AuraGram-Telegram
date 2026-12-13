@@ -293,6 +293,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     var isRefreshingWalletAvailability = false
     let messageIndexDisposable = MetaDisposable()
     var networkStateDisposable: Disposable?
+    private var auraDeletedObserver: NSObjectProtocol?
 
     let wallpaperReady = Promise<Bool>()
     let presentationReady = Promise<Bool>()
@@ -6963,6 +6964,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     }
 
     deinit {
+        if let observer = self.auraDeletedObserver { NotificationCenter.default.removeObserver(observer) }
         self.isOnScreenPromise.set(false)
         let _ = ChatControllerCount.modify { value in
             return value - 1
@@ -7575,6 +7577,18 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     
     override public func loadDisplayNode() {
         self.loadDisplayNodeImpl()
+        self.auraDeletedObserver = NotificationCenter.default.addObserver(forName: AuraGramDeletedMessages.changed, object: nil, queue: .main) { [weak self] notification in
+            guard let self, self.isNodeLoaded,
+                  notification.userInfo?["account"] as? Int64 == self.context.account.peerId.toInt64() else { return }
+            for id in notification.userInfo?["messages"] as? [MessageId] ?? [] {
+                self.chatDisplayNode.historyNode.requestMessageUpdate(id)
+            }
+            if let peerId = self.chatLocation.peerId, peerId.namespace != Namespaces.Peer.CloudChannel {
+                for id in notification.userInfo?["globalIds"] as? [Int32] ?? [] {
+                    self.chatDisplayNode.historyNode.requestMessageUpdate(MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id))
+                }
+            }
+        }
         self.galleryPresentationContext.view = self.view
         self.galleryPresentationContext.controllersUpdated = { [weak self] _ in
             guard let self else {

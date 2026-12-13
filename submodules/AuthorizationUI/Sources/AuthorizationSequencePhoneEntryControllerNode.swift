@@ -38,52 +38,24 @@ private final class PhoneAndCountryNode: ASDisplayNode {
         self.strings = strings
         self.theme = theme
         
-        let inset: CGFloat = 24.0
-        
-        let countryButtonBackground = generateImage(CGSize(width: 136.0, height: 67.0), rotatedContext: { size, context in
-            let arrowSize: CGFloat = 10.0
-            let lineWidth = UIScreenPixel
-            context.clear(CGRect(origin: CGPoint(), size: size))
-            context.setStrokeColor(theme.list.itemPlainSeparatorColor.cgColor)
-            context.setLineWidth(lineWidth)
-            context.move(to: CGPoint(x: inset, y: lineWidth / 2.0))
-            context.addLine(to: CGPoint(x: size.width - inset, y: lineWidth / 2.0))
-            context.strokePath()
-            
-            context.move(to: CGPoint(x: size.width - inset, y: size.height - arrowSize - lineWidth / 2.0))
-            context.addLine(to: CGPoint(x: 69.0, y: size.height - arrowSize - lineWidth / 2.0))
-            context.addLine(to: CGPoint(x: 69.0 - arrowSize, y: size.height - lineWidth / 2.0))
-            context.addLine(to: CGPoint(x: 69.0 - arrowSize - arrowSize, y: size.height - arrowSize - lineWidth / 2.0))
-            context.addLine(to: CGPoint(x: inset, y: size.height - arrowSize - lineWidth / 2.0))
-            context.strokePath()
-        })?.stretchableImage(withLeftCapWidth: 69, topCapHeight: 1)
-        
-        let countryButtonHighlightedBackground = generateImage(CGSize(width: 70.0, height: 67.0), rotatedContext: { size, context in
-            let arrowSize: CGFloat = 10.0
-            context.clear(CGRect(origin: CGPoint(), size: size))
-            context.setFillColor(theme.list.itemHighlightedBackgroundColor.cgColor)
-            context.fill(CGRect(origin: CGPoint(), size: CGSize(width: size.width, height: size.height - arrowSize)))
-            context.move(to: CGPoint(x: size.width, y: size.height - arrowSize))
-            context.addLine(to: CGPoint(x: size.width - 1.0, y: size.height - arrowSize))
-            context.addLine(to: CGPoint(x: size.width - 1.0 - arrowSize, y: size.height))
-            context.addLine(to: CGPoint(x: size.width - 1.0 - arrowSize - arrowSize, y: size.height - arrowSize))
-            context.closePath()
-            context.fillPath()
-        })?.stretchableImage(withLeftCapWidth: 69, topCapHeight: 2)
-        
-        let phoneInputBackground = generateImage(CGSize(width: 96.0, height: 57.0), rotatedContext: { size, context in
-            let lineWidth = UIScreenPixel
-            context.clear(CGRect(origin: CGPoint(), size: size))
-            context.setStrokeColor(theme.list.itemPlainSeparatorColor.cgColor)
-            context.setLineWidth(lineWidth)
-            context.move(to: CGPoint(x: inset, y: size.height - lineWidth / 2.0))
-            context.addLine(to: CGPoint(x: size.width, y: size.height - lineWidth / 2.0))
-            context.strokePath()
-            context.move(to: CGPoint(x: size.width - 2.0 + lineWidth / 2.0, y: size.height - 9.0))
-            context.addLine(to: CGPoint(x: size.width - 2.0 + lineWidth / 2.0, y: 8.0))
-            context.strokePath()
-        })?.stretchableImage(withLeftCapWidth: 95, topCapHeight: 2)
-        
+        func auraCard(_ size: CGSize, highlighted: Bool = false) -> UIImage? {
+            return generateImage(size, rotatedContext: { size, context in
+                context.clear(CGRect(origin: .zero, size: size))
+                let rect = CGRect(origin: .zero, size: size).insetBy(dx: 1, dy: 1)
+                let path = UIBezierPath(roundedRect: rect, cornerRadius: 18)
+                context.setFillColor(AuraGramAppearance.effectiveAccent.withAlphaComponent(highlighted ? 0.18 : 0.07).cgColor)
+                context.addPath(path.cgPath)
+                context.fillPath()
+                context.setStrokeColor(AuraGramAppearance.effectiveAccent.withAlphaComponent(0.24).cgColor)
+                context.setLineWidth(1)
+                context.addPath(path.cgPath)
+                context.strokePath()
+            })?.stretchableImage(withLeftCapWidth: 24, topCapHeight: 24)
+        }
+        let countryButtonBackground = auraCard(CGSize(width: 136, height: 67))
+        let countryButtonHighlightedBackground = auraCard(CGSize(width: 136, height: 67), highlighted: true)
+        let phoneInputBackground = auraCard(CGSize(width: 96, height: 57))
+
         self.countryButton = CountryButtonNode()
         self.countryButton.displaysAsynchronously = false
         self.countryButton.setBackgroundImage(countryButtonBackground, for: [])
@@ -315,6 +287,7 @@ final class AuthorizationSequencePhoneEntryControllerNode: ASDisplayNode {
     private let animationNode: AnimatedStickerNode
     private let managedAnimationNode: ManagedPhoneAnimationNode
     private let titleNode: ASTextNode
+    private let auraBackdrop = ASDisplayNode()
     private let titleActivateAreaNode: AccessibilityAreaNode
     private let noticeNode: ImmediateTextNode
     private let noticeActivateAreaNode: AccessibilityAreaNode
@@ -406,7 +379,7 @@ final class AuthorizationSequencePhoneEntryControllerNode: ASDisplayNode {
         self.titleNode = ASTextNode()
         self.titleNode.isUserInteractionEnabled = true
         self.titleNode.displaysAsynchronously = false
-        self.titleNode.attributedText = NSAttributedString(string: account == nil ? strings.Login_NewNumber : strings.Login_PhoneTitle, font: Font.light(30.0), textColor: theme.list.itemPrimaryTextColor)
+        self.titleNode.attributedText = NSAttributedString(string: account == nil ? strings.Login_NewNumber : strings.Login_PhoneTitle, font: Font.semibold(28.0), textColor: theme.list.itemPrimaryTextColor)
         
         self.titleActivateAreaNode = AccessibilityAreaNode()
         self.titleActivateAreaNode.accessibilityTraits = [.staticText, .header]
@@ -426,7 +399,7 @@ final class AuthorizationSequencePhoneEntryControllerNode: ASDisplayNode {
         
         self.phoneAndCountryNode = PhoneAndCountryNode(strings: strings, theme: theme)
         
-        self.proceedNode = SolidRoundedButtonNode(title: self.strings.Login_Continue, theme: SolidRoundedButtonTheme(theme: self.theme), glass: false, height: 50.0, cornerRadius: 50 * 0.5)
+        self.proceedNode = SolidRoundedButtonNode(title: self.strings.Login_Continue, theme: SolidRoundedButtonTheme(theme: self.theme), glass: false, height: 54.0, cornerRadius: 18.0)
         self.proceedNode.progressType = .embedded
         self.proceedNode.isEnabled = false
         self.proceedNode.accessibilityIdentifier = "Auth.PhoneEntry.ContinueButton"
@@ -438,6 +411,10 @@ final class AuthorizationSequencePhoneEntryControllerNode: ASDisplayNode {
         })
         
         self.backgroundColor = theme.list.plainBackgroundColor
+        self.auraBackdrop.backgroundColor = AuraGramAppearance.effectiveAccent.withAlphaComponent(0.08)
+        self.auraBackdrop.cornerRadius = 140
+        self.auraBackdrop.isUserInteractionEnabled = false
+        self.addSubnode(self.auraBackdrop)
         
         self.addSubnode(self.titleNode)
         self.addSubnode(self.noticeNode)
@@ -601,6 +578,7 @@ final class AuthorizationSequencePhoneEntryControllerNode: ASDisplayNode {
     }
     
     func containerLayoutUpdated(_ layout: ContainerViewLayout, navigationBarHeight: CGFloat, transition: ContainedViewLayoutTransition) {
+        self.auraBackdrop.frame = CGRect(x: -90, y: -70, width: 280, height: 280)
         var insets = layout.insets(options: [])
         insets.top = layout.statusBarHeight ?? 20.0
         if let inputHeight = layout.inputHeight, !inputHeight.isZero {
@@ -610,7 +588,7 @@ final class AuthorizationSequencePhoneEntryControllerNode: ASDisplayNode {
         let titleInset: CGFloat = layout.size.width > 320.0 ? 18.0 : 0.0
         let additionalBottomInset: CGFloat = layout.size.width > 320.0 ? 80.0 : 10.0
         
-        self.titleNode.attributedText = NSAttributedString(string: self.account == nil ? self.strings.Login_NewNumber : self.strings.Login_PhoneTitle, font: Font.bold(28.0), textColor: self.theme.list.itemPrimaryTextColor)
+        self.titleNode.attributedText = NSAttributedString(string: self.account == nil ? (self.strings.primaryComponent.languageCode.hasPrefix("ru") ? "Вход в AuraGram" : "Sign in to AuraGram") : self.strings.Login_PhoneTitle, font: Font.bold(28.0), textColor: self.theme.list.itemPrimaryTextColor)
         self.titleActivateAreaNode.accessibilityLabel = self.titleNode.attributedText?.string ?? ""
         
         // iPhone Duo: beside a side strip the content keeps to the band between the side insets; on the unfolded screen it

@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-3.0-only
+name: AuraGram sync regression
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sync:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/Library/Caches/AuraGram/bazel
+          key: auragram-bazel-${{ runner.os }}-${{ hashFiles('versions.json', 'MODULE.bazel.lock') }}-sync-${{ github.run_id }}
+          restore-keys: |
+            auragram-bazel-${{ runner.os }}-${{ hashFiles('versions.json', 'MODULE.bazel.lock') }}-
+      - name: Prepare no-login configuration
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path('auragram/configuration.example.json').read_text())
+          config.update(api_id='0', api_hash='0' * 32, team_id='0000000000')
+          Path('auragram/.build').mkdir(exist_ok=True)
+          Path('auragram/.build/configuration.sync.json').write_text(json.dumps(config))
+          PY
+      - name: Run required State synchronization suite
+        run: python3 build-system/Make/Make.py --cacheDir ~/Library/Caches/AuraGram/bazel test --configurationPath auragram/.build/configuration.sync.json --xcodeManagedCodesigning --suite sync
