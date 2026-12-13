@@ -109,7 +109,18 @@ def doctor(require_macos=False, skip_submodules=False):
     return result
 
 
-def personal_test_config():
+def personal_test_config(own_api=False):
+    if own_api:
+        # CI secrets take precedence, but incomplete env values must never fall back.
+        config = json.loads((AREA / 'configuration.example.json').read_text())
+        if 'AURAGRAM_API_ID' in os.environ or 'AURAGRAM_API_HASH' in os.environ:
+            config.update(api_id=os.getenv('AURAGRAM_API_ID', ''), api_hash=os.getenv('AURAGRAM_API_HASH', ''))
+        elif LOCAL.exists():
+            config.update(json.loads(LOCAL.read_text(encoding='utf-8')))
+        validate_config(config)
+        config.update(team_id='0000000000', bundle_id='fun.auragram.client.personaltest',
+                      enable_siri=False, enable_icloud=False)
+        return config
     # Only the official sample, never credentials belonging to another client.
     sample = json.loads((ROOT / 'build-system/appstore-configuration.json').read_text())
     if str(sample['api_id']) != '8' or not re.fullmatch('[a-fA-F0-9]{32}', sample['api_hash']):
@@ -130,7 +141,9 @@ def unsigned_device_rule_patch(reverse=False, check=False):
     return command(args, check=not check).returncode == 0
 
 
-def build(target, compile_only=False, build_number=1, personal_test=False, startup_smoke=False):
+def build(target, compile_only=False, build_number=1, personal_test=False, startup_smoke=False, own_api=False):
+    if own_api and not personal_test:
+        raise ValueError('Own API sideload mode requires --personal-test.')
     if startup_smoke and (target != 'simulator' or not compile_only or personal_test):
         raise ValueError('Startup smoke requires a no-login compile-only simulator build.')
     if personal_test and (target != 'device' or compile_only):
@@ -142,8 +155,8 @@ def build(target, compile_only=False, build_number=1, personal_test=False, start
     output.mkdir(exist_ok=True)
     if personal_test:
         config_path = output / 'configuration.personal-test.json'
-        config_path.write_text(json.dumps(personal_test_config(), indent=2) + '\n', encoding='utf-8')
-        print('Personal test only: limited official sample API; unsigned iPhone build for local signing, not a public release.')
+        config_path.write_text(json.dumps(personal_test_config(own_api), indent=2) + '\n', encoding='utf-8')
+        print('Unsigned personal iPhone build with ' + ('own API credentials.' if own_api else 'limited official sample API; not a public release.'))
     elif compile_only:
         if target != 'simulator':
             raise ValueError('Compile-only mode is allowed only for a simulator build, never a device IPA.')
@@ -194,6 +207,7 @@ def main():
     compile.add_argument('--target', choices=['simulator', 'device'], default='simulator')
     compile.add_argument('--compile-only', action='store_true')
     compile.add_argument('--personal-test', action='store_true')
+    compile.add_argument('--own-api', action='store_true')
     compile.add_argument('--startup-smoke', action='store_true')
     compile.add_argument('--build-number', type=int, default=1)
     args = parser.parse_args()
@@ -209,7 +223,7 @@ def main():
                 args.report.parent.mkdir(parents=True, exist_ok=True)
                 args.report.write_text(text + '\n', encoding='utf-8')
             return 1 if report['errors'] else 0
-        return build(args.target, args.compile_only, args.build_number, args.personal_test, args.startup_smoke)
+        return build(args.target, args.compile_only, args.build_number, args.personal_test, args.startup_smoke, args.own_api)
     except (ValueError, RuntimeError) as error:
         print(str(error), file=sys.stderr)
         return 2

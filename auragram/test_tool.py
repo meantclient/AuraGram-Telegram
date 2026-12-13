@@ -78,6 +78,23 @@ class ConfigurationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 tool.build(target, compile_only=compile_only, personal_test=True)
 
+    def test_own_api_uses_secrets_without_overwriting_local_config(self):
+        with patch.object(tool.os, 'environ', {'AURAGRAM_API_ID': '123456789', 'AURAGRAM_API_HASH': '0123456789abcdef0123456789abcdef'}):
+            config = tool.personal_test_config(own_api=True)
+        self.assertEqual(config['api_id'], '123456789')
+        self.assertEqual(config['team_id'], '0000000000')
+        self.assertFalse(config['enable_icloud'])
+        self.assertEqual(config['bundle_id'], 'fun.auragram.client.personaltest')
+
+    def test_incomplete_own_api_secrets_never_use_sample_or_local_values(self):
+        with patch.object(tool.os, 'environ', {'AURAGRAM_API_ID': '123456789', 'AURAGRAM_API_HASH': ''}):
+            with self.assertRaises(ValueError):
+                tool.personal_test_config(own_api=True)
+
+    def test_own_api_sideload_requires_explicit_personal_mode(self):
+        with self.assertRaises(ValueError):
+            tool.build('device', own_api=True)
+
     def test_startup_smoke_cannot_enable_login_or_target_a_device(self):
         for target, compile_only, personal_test in [('device', True, False), ('simulator', False, False), ('simulator', True, True)]:
             with self.assertRaises(ValueError):

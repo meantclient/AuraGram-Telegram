@@ -1,5 +1,14 @@
 # Personal iPhone test
 
+For the owner's own API credentials, use `--personal-test --own-api`. Values
+come from `AURAGRAM_API_ID` / `AURAGRAM_API_HASH`, or the gitignored local config.
+Incomplete environment credentials fail instead of silently using the sample.
+The workflow's `api_source=own` reads repository Actions secrets and uploads only
+the encrypted IPA. It never saves the compiler cache from a credentialed build,
+because generated configuration and object files can contain API values.
+This remains a personal sideload build with extensions disabled and private-storage
+fallback enabled. It is not a signed distribution release.
+
 The simulator IPA cannot be installed on an iPhone. Re-signing does not change its platform.
 
 `python3 auragram/tool.py build --target device --personal-test` builds the full app
