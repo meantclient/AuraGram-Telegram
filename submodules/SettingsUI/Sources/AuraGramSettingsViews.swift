@@ -911,6 +911,7 @@ final class AuraGramSectionPageView: UIView {
     private let stack = UIStackView()
     private var env: AuraGramSettingsEnvironment
     private var selectedBadgeTab: Int = 0
+    private var marketSnapshot: AuraGramMarketView.Snapshot?
     private var appearanceObserver: NSObjectProtocol?
 
     init(section: AuraGramDestinationID, environment: AuraGramSettingsEnvironment) {
@@ -1017,6 +1018,9 @@ final class AuraGramSectionPageView: UIView {
     func rebuild() {
         let palette = AuraGramThemePalette.current()
         self.backdrop.applyPalette(palette)
+        if let market = self.stack.arrangedSubviews.compactMap({ $0 as? AuraGramMarketView }).first {
+            self.marketSnapshot = market.snapshot
+        }
         self.stack.arrangedSubviews.forEach {
             self.stack.removeArrangedSubview($0)
             $0.removeFromSuperview()
@@ -1095,7 +1099,7 @@ final class AuraGramSectionPageView: UIView {
         promo.addAction(UIAction { [weak self] _ in self?.presentAuraRewardInput(username: username) }, for: .touchUpInside)
         balanceRow.addArrangedSubview(promo)
         self.stack.addArrangedSubview(balanceRow)
-        self.stack.addArrangedSubview(AuraGramMarketView(environment: self.env, palette: palette))
+        self.stack.addArrangedSubview(AuraGramMarketView(environment: self.env, palette: palette, snapshot: self.marketSnapshot))
         if AuraGramCosmetics.isAdmin(username: username) {
             self.addSectionHeader("Создателям", palette: palette)
             self.stack.addArrangedSubview(makeGroupedCard(rows: [

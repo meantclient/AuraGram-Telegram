@@ -6,6 +6,16 @@ import TelegramPresentationData
 
 /// Local Aura gift catalogue and resale view, following the native gift-store hierarchy.
 final class AuraGramMarketView: UIView {
+    struct Snapshot {
+        var collection: String?
+        var model: String?
+        var backdrop: String?
+        var pattern: String?
+        var sort: Int
+        var tab: Int
+        var query: String?
+    }
+    var snapshot: Snapshot { Snapshot(collection: self.collection, model: self.model, backdrop: self.backdrop, pattern: self.pattern, sort: self.sort, tab: self.tabs.selectedSegmentIndex, query: self.search.text) }
     private let env: AuraGramSettingsEnvironment
     private let palette: AuraGramThemePalette
     private let username: String
@@ -21,11 +31,16 @@ final class AuraGramMarketView: UIView {
     private var pattern: String?
     private var sort = 0
 
-    init(environment: AuraGramSettingsEnvironment, palette: AuraGramThemePalette) {
+    init(environment: AuraGramSettingsEnvironment, palette: AuraGramThemePalette, snapshot: Snapshot? = nil) {
         self.env = environment
         self.palette = palette
         self.username = environment.username ?? AuraGramCosmetics.activeUsername
         super.init(frame: .zero)
+        if let snapshot {
+            self.collection = snapshot.collection; self.model = snapshot.model
+            self.backdrop = snapshot.backdrop; self.pattern = snapshot.pattern; self.sort = snapshot.sort
+            self.search.text = snapshot.query
+        }
         self.content.axis = .vertical
         self.content.spacing = 10
         self.content.translatesAutoresizingMaskIntoConstraints = false
@@ -46,7 +61,7 @@ final class AuraGramMarketView: UIView {
         self.search.backgroundColor = palette.card
         self.search.heightAnchor.constraint(equalToConstant: 42).isActive = true
         self.search.addAction(UIAction { [weak self] _ in self?.reloadGrid() }, for: .editingChanged)
-        self.tabs.selectedSegmentIndex = 0
+        self.tabs.selectedSegmentIndex = snapshot?.tab ?? 0
         self.tabs.addAction(UIAction { [weak self] _ in self?.reloadGrid() }, for: .valueChanged)
         self.countLabel.font = AuraGramUI.font(13, weight: .regular)
         self.countLabel.textColor = palette.secondaryText
