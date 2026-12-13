@@ -116,7 +116,9 @@ private final class PreviewHubController: UIViewController {
     }
 
     private func capture(name: String, to docs: URL) {
-        guard let window = self.view.window else { return }
+        // The hub's own view is detached once a section is pushed; capture the
+        // navigation window, which continues to own the currently visible page.
+        guard let window = self.navigationController?.view.window ?? self.view.window else { return }
         let renderer = UIGraphicsImageRenderer(bounds: window.bounds)
         let image = renderer.image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
