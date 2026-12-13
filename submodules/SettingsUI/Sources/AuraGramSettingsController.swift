@@ -119,6 +119,7 @@ private final class AuraGramModRootController: ViewController {
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         self.languageName = presentationData.strings.primaryComponent.localizedName
         super.init(navigationBarPresentationData: nil)
+        AuraGramCosmetics.activeUsername = "account_\(context.account.peerId.toInt64())"
         self.statusBar.statusBarStyle = .White
         self.navigationPresentation = .default
         self.supportedOrientations = ViewControllerSupportedOrientations(regularSize: .all, compactSize: .portrait)
@@ -135,9 +136,7 @@ private final class AuraGramModRootController: ViewController {
                 self.userDisplayName = peer.debugDisplayTitle
             }
             self.username = peer.addressName
-            if let uname = peer.addressName {
-                AuraGramCosmetics.activeUsername = uname
-            }
+            AuraGramCosmetics.activeUsername = peer.addressName ?? "account_\(self.context.account.peerId.toInt64())"
             self.refreshEnvironment()
         }))
     }
@@ -208,6 +207,7 @@ private final class AuraGramSectionController: ViewController {
         self.username = username
         self.languageName = languageName
         super.init(navigationBarPresentationData: nil)
+        AuraGramCosmetics.activeUsername = username ?? "account_\(context.account.peerId.toInt64())"
         self.statusBar.statusBarStyle = .White
         self.navigationPresentation = .default
         self.supportedOrientations = ViewControllerSupportedOrientations(regularSize: .all, compactSize: .portrait)
@@ -225,9 +225,7 @@ private final class AuraGramSectionController: ViewController {
                     self.userDisplayName = peer.debugDisplayTitle
                 }
                 self.username = peer.addressName
-                if let uname = peer.addressName {
-                    AuraGramCosmetics.activeUsername = uname
-                }
+                AuraGramCosmetics.activeUsername = peer.addressName ?? "account_\(self.context.account.peerId.toInt64())"
                 self.pageView?.updateEnvironment(self.currentEnvironment())
             }))
         }
