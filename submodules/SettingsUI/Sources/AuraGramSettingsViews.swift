@@ -18,6 +18,7 @@ struct AuraGramSettingsEnvironment {
     var onThemeChanged: () -> Void
     var onPresent: (UIViewController) -> Void
     var onShareText: (String, UIView) -> Void
+    var onOpenCloudGifts: () -> Void = {}
 }
 
 private struct AuraGramSearchEntry {
@@ -241,6 +242,7 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
         // 1. Product brand header and the cosmetics passport
         self.bentoStack.addArrangedSubview(self.makeBrandHeader(palette: palette))
         self.bentoStack.addArrangedSubview(self.makePassportCard(palette: palette))
+        self.bentoStack.addArrangedSubview(self.makeNavTile(icon: "gift.fill", title: "Подарки в профиле AuraGram", palette: palette, action: { [weak self] in self?.env.onOpenCloudGifts() }))
         self.bentoStack.addArrangedSubview(self.makeNavTile(icon: "bag.fill", title: "Рынок Аура · подарки и коллекции", palette: palette, action: { [weak self] in self?.env.onOpenSection(.market) }))
 
         // 2. Quick 3-column row: Канал / Создатели / О моде
@@ -873,6 +875,7 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
             AuraGramSearchEntry(icon: "lock.shield.fill", title: "Приватность (Режим призрака)", subtitle: "Скрыть онлайн, прочтение, печатает, антиудаление", keywords: "приватность призрак онлайн чтение печатает истории антиудаление звонки", action: { [weak self] in self?.env.onOpenSection(.privacy) }),
             AuraGramSearchEntry(icon: "bubble.left.and.bubble.right.fill", title: "Чаты и папки", subtitle: "Карточки чатов, капсулы, порядок вкладок, секунды", keywords: "чаты папки карточки секунды каналы истории", action: { [weak self] in self?.env.onOpenSection(.chats) }),
             AuraGramSearchEntry(icon: "photo.on.rectangle.angled", title: "Медиа и анимации", subtitle: "HD фото, автозапуск GIF, спойлеры, кэш", keywords: "медиа кэш фото видео gif стикеры", action: { [weak self] in self?.env.onOpenSection(.media) }),
+            AuraGramSearchEntry(icon: "gift.fill", title: "Подарки в профиле AuraGram", subtitle: "Подключение и выдача по ссылке", keywords: "облако подарки nft нфт профиль бот", action: { [weak self] in self?.env.onOpenCloudGifts() }),
             AuraGramSearchEntry(icon: "rosette", title: "Мои бейджи, рамки и NFT", subtitle: "Значки, градиент ника, НФТ и промокод", keywords: "аккаунт бейджи значки рамка градиент ника nft нфт промокод", action: { [weak self] in self?.env.onOpenSection(.badges) }),
             AuraGramSearchEntry(icon: "slider.horizontal.3", title: "Дополнительно и о моде", subtitle: "Экспорт настроек, сброс, первый вход, создатели", keywords: "дополнительно сброс экспорт версия создатели лицензия вход", action: { [weak self] in self?.env.onOpenSection(.advanced) })
         ]

@@ -1090,6 +1090,7 @@ private final class GiftViewSheetContent: CombinedComponent {
         }
 
         func updateSavedToProfile(_ added: Bool) {
+            guard !AuraGramCloudGifts.isVisual(self.subject.arguments?.gift) else { return }
             guard let controller = self.getController() as? GiftViewScreen, let arguments = self.subject.arguments else {
                 return
             }
@@ -1472,6 +1473,7 @@ private final class GiftViewSheetContent: CombinedComponent {
         
         private var isOpeningValue = false
         func openValue() {
+            guard !AuraGramCloudGifts.isVisual(self.subject.arguments?.gift) else { return }
             guard let controller = self.getController(), let gift = self.subject.arguments?.gift, case let .unique(uniqueGift) = gift, !self.isOpeningValue else {
                 return
             }
@@ -1528,6 +1530,7 @@ private final class GiftViewSheetContent: CombinedComponent {
         }
         
         func shareGift() {
+            guard !AuraGramCloudGifts.isVisual(self.subject.arguments?.gift) else { return }
             guard let arguments = self.subject.arguments, case let .unique(gift) = arguments.gift, let controller = self.getController() as? GiftViewScreen else {
                 return
             }
@@ -1762,6 +1765,7 @@ private final class GiftViewSheetContent: CombinedComponent {
         }
         
         func craftGift() {
+            guard !AuraGramCloudGifts.isVisual(self.subject.arguments?.gift) else { return }
             guard let arguments = self.subject.arguments, let controller = self.getController() as? GiftViewScreen, case let .unique(gift) = arguments.gift else {
                 return
             }
@@ -1929,6 +1933,7 @@ private final class GiftViewSheetContent: CombinedComponent {
         }
         
         func transferGift() {
+            guard !AuraGramCloudGifts.isVisual(self.subject.arguments?.gift) else { return }
             // A listed lot is unlisted first: a fixed sale holds the NFT in its contract, and `isMyWalletGift` counts
             // such a lot as the wallet's own, so this is checked before the wallet's transfer.
             if let arguments = self.subject.arguments, case let .unique(gift) = arguments.gift, self.isMyListedOnchainSale(gift) {
@@ -2010,6 +2015,7 @@ private final class GiftViewSheetContent: CombinedComponent {
         }
         
         func resellGift(update: Bool = false) {
+            guard !AuraGramCloudGifts.isVisual(self.subject.arguments?.gift) else { return }
             guard let arguments = self.subject.arguments, case let .unique(gift) = arguments.gift, let controller = self.getController() as? GiftViewScreen else {
                 return
             }
@@ -2481,6 +2487,7 @@ private final class GiftViewSheetContent: CombinedComponent {
         }
         
         func openMore() {
+            guard !AuraGramCloudGifts.isVisual(self.subject.arguments?.gift) else { return }
             guard let controller = self.getController() as? GiftViewScreen else {
                 return
             }
@@ -2691,11 +2698,13 @@ private final class GiftViewSheetContent: CombinedComponent {
         }
         
         func requestWearPreview() {
+            guard !AuraGramCloudGifts.isVisual(self.subject.arguments?.gift) else { return }
             self.inWearPreview = true
             self.updated(transition: .spring(duration: 0.4))
         }
         
         func commitWear(_ uniqueGift: StarGift.UniqueGift) {
+            guard !AuraGramCloudGifts.isVisual(self.subject.arguments?.gift) else { return }
             self.pendingWear = true
             self.pendingTakeOff = false
             self.inWearPreview = false
@@ -3840,7 +3849,8 @@ private final class GiftViewSheetContent: CombinedComponent {
             }
                                     
             var originY: CGFloat = 0.0
-            let displaysHeaderButtons = isMyOwnedUniqueGift || isMyHostedUniqueGift || isMyWalletGift || isChannelGift
+            let isAura = AuraGramCloudGifts.isVisual(subject.arguments?.gift)
+            let displaysHeaderButtons = !isAura && (isMyOwnedUniqueGift || isMyHostedUniqueGift || isMyWalletGift || isChannelGift)
             let headerButtonHeight: CGFloat = 58.0
             let headerButtonsBottomInset: CGFloat = 16.0
                         
@@ -4664,6 +4674,10 @@ private final class GiftViewSheetContent: CombinedComponent {
                     }
                 }
                 
+                if isAura {
+                    descriptionText = "AuraGram · " + descriptionText
+                    hasDescriptionButton = false
+                }
                 var useDescriptionTint = false
                 if !descriptionText.isEmpty {
                     var linkColor = theme.actionSheet.controlAccentColor
@@ -5102,7 +5116,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                                 }
                                 tableItems.append(.init(
                                     id: "owner",
-                                    title: strings.Gift_Unique_Owner,
+                                    title: isAura ? "Профиль" : strings.Gift_Unique_Owner,
                                     component: ownerComponent
                                 ))
                             }
@@ -5924,7 +5938,7 @@ private final class GiftViewSheetContent: CombinedComponent {
             if let uniqueGift, state.isMyListedOnchainSale(uniqueGift), state.onchainProfileDisplayState(uniqueGift) == nil {
                 isMyUndisplayedOnchainSale = true
             }
-            if ((incoming && !converted && !upgraded) || exported || selling || isChatTheme) && (!showUpgradePreview && !showWearPreview && !isDismantled) && !isMyUndisplayedOnchainSale {
+            if (isAura || (incoming && !converted && !upgraded) || exported || selling || isChatTheme) && (!showUpgradePreview && !showWearPreview && !isDismantled) && !isMyUndisplayedOnchainSale {
                 let textFont = Font.regular(13.0)
                 let textColor = theme.list.itemSecondaryTextColor
                 let linkColor = theme.actionSheet.controlAccentColor
@@ -5939,7 +5953,9 @@ private final class GiftViewSheetContent: CombinedComponent {
                 var addressToOpen: String?
                 var toggledSavedToProfile = !savedToProfile
                 var descriptionText: String
-                if isChatTheme {
+                if isAura {
+                    descriptionText = "Визуальный подарок AuraGram. Не подтверждает владение NFT в Telegram или TON."
+                } else if isChatTheme {
                     descriptionText = strings.Gift_View_OpenChatTheme
                 } else if let uniqueGift, selling {
                     descriptionText = strings.Gift_View_SellingGiftInfo(uniqueGiftSellerName(uniqueGift, peerMap: state.peerMap)).string
@@ -6035,7 +6051,38 @@ private final class GiftViewSheetContent: CombinedComponent {
                         
             let buttonComponent: ButtonComponent
             var buttonTransition = context.transition
-            if let controller = controller() as? GiftViewScreen, let customAction = controller.customAction {
+            if isAura, let uniqueGift {
+                let canHide = isMyOwnedUniqueGift && subject.arguments?.reference == nil
+                let label = canHide ? (savedToProfile ? "Скрыть из профиля" : "Показать в профиле") : strings.Common_Close
+                let accountId = component.context.account.peerId.id._internalGetInt64Value()
+                let grantId = uniqueGift.id - Int64.min
+                buttonComponent = ButtonComponent(
+                    background: buttonBackground,
+                    content: AnyComponentWithIdentity(
+                        id: AnyHashable(label),
+                        component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: label, font: Font.semibold(17.0), textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center))))
+                    ),
+                    isEnabled: !state.inProgress,
+                    displaysProgress: state.inProgress,
+                    action: { [weak state] in
+                        guard let state else { return }
+                        guard canHide else { state.dismiss(animated: true); return }
+                        state.inProgress = true
+                        state.updated()
+                        AuraGramCloudGifts.update(accountId: accountId, grantId: grantId, visibility: !savedToProfile) { [weak state] result in
+                            guard let state else { return }
+                            state.inProgress = false
+                            state.updated()
+                            switch result {
+                            case .success: state.dismiss(animated: true)
+                            case .failure:
+                                let alert = UIAlertController(title: "AuraGram", message: "Не удалось изменить видимость подарка. Проверь подключение и повтори.", preferredStyle: .alert)
+                                alert.addAction(UIAlertAction(title: "OK", style: .default))
+                                controller()?.present(alert, animated: true, completion: nil)
+                            }
+                        }
+                    })
+            } else if let controller = controller() as? GiftViewScreen, let customAction = controller.customAction {
                 buttonComponent = ButtonComponent(
                         background: buttonBackground,
                         content: AnyComponentWithIdentity(
@@ -6596,7 +6643,7 @@ private final class GiftViewSheetContent: CombinedComponent {
             ))
             
             var rightControlItems: [GlassControlGroupComponent.Item] = []
-            if uniqueGift != nil && !showWearPreview && !isDismantled {
+            if !isAura && uniqueGift != nil && !showWearPreview && !isDismantled {
                 if let _ = component.subject.arguments?.canCraftDate {
                     rightControlItems.append(GlassControlGroupComponent.Item(
                         id: AnyHashable("craft"),
@@ -7563,6 +7610,7 @@ public class GiftViewScreen: ViewControllerComponentContainer {
     private static func pagerItemId(subject: GiftViewScreen.Subject, index: Int) -> AnyHashable {
         switch subject {
         case let .profileGift(_, starGift):
+            if AuraGramCloudGifts.isAura(starGift), case let .unique(gift) = starGift.gift { return gift.slug }
             if let reference = starGift.reference {
                 return reference.stringValue
             }

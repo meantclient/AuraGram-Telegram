@@ -102,6 +102,11 @@ private func makeEnvironment(
             share.popoverPresentationController?.sourceView = sourceView
             share.popoverPresentationController?.sourceRect = sourceView.bounds
             controller?.present(share, animated: true, completion: nil)
+        },
+        onOpenCloudGifts: { [weak controller] in
+            let page = AuraGramCloudGiftsController(context: context)
+            let animated = !UIAccessibility.isReduceMotionEnabled && AuraGramAppearance.animationsEnabled
+            controller?.present(UINavigationController(rootViewController: page), animated: animated, completion: nil)
         }
     )
 }

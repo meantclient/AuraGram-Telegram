@@ -3440,9 +3440,10 @@ public final class ProfileGiftsContext {
     
     private let queue: Queue = .mainQueue()
     private let impl: QueueLocalObject<ProfileGiftsContextImpl>
+    private let auraGramAccount: Account
     
     public var state: Signal<ProfileGiftsContext.State, NoError> {
-        return Signal { subscriber in
+        let native: Signal<ProfileGiftsContext.State, NoError> = Signal { subscriber in
             let disposable = MetaDisposable()
             
             self.impl.with { impl in
@@ -3453,6 +3454,9 @@ public final class ProfileGiftsContext {
             
             return disposable
         }
+        guard self.collectionId == nil else { return native }
+        return combineLatest(native, AuraGramCloudGifts.items(account: self.auraGramAccount, peerId: self.peerId))
+        |> map { native, items in AuraGramCloudGifts.merge(native, items: items) }
     }
     
     public let peerId: EnginePeer.Id
@@ -3468,6 +3472,7 @@ public final class ProfileGiftsContext {
     ) {
         self.peerId = peerId
         self.collectionId = collectionId
+        self.auraGramAccount = account
         
         let queue = self.queue
         self.impl = QueueLocalObject(queue: queue, generate: {
@@ -3661,6 +3666,9 @@ public final class ProfileGiftsContext {
         var state: ProfileGiftsContext.State?
         self.impl.syncWith { impl in
             state = impl._state
+        }
+        if self.collectionId == nil, let native = state {
+            return AuraGramCloudGifts.merge(native, items: AuraGramCloudGifts.cachedItems(account: self.auraGramAccount, peerId: self.peerId))
         }
         return state
     }

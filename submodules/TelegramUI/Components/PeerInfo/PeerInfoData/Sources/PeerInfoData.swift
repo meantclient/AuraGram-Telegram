@@ -645,7 +645,7 @@ private func peerInfoAvailableMediaPanes(context: AccountContext, peerId: Engine
         }
     }
     let loadedOnce = Atomic<Bool>(value: false)
-    return combineLatest(queue: .mainQueue(), tags.map { tagAndKey -> Signal<(PeerInfoPaneKey, PeerInfoPaneLoadState), NoError> in
+    let native: Signal<[PeerInfoPaneKey]?, NoError> = combineLatest(queue: .mainQueue(), tags.map { tagAndKey -> Signal<(PeerInfoPaneKey, PeerInfoPaneLoadState), NoError> in
         let (tag, key) = tagAndKey
         let location = context.chatLocationInput(for: chatLocation, contextHolder: chatLocationContextHolder)
         return context.account.viewTracker.aroundMessageHistoryViewForLocation(location, index: .upperBound, anchorIndex: .upperBound, count: 20, clipHoles: false, fixedCombinedReadStates: nil, tag: .tag(tag))
@@ -668,6 +668,13 @@ private func peerInfoAvailableMediaPanes(context: AccountContext, peerId: Engine
             let _ = loadedOnce.swap(true)
         }
         return result
+    }
+    |> distinctUntilChanged
+    return combineLatest(native, AuraGramCloudGifts.items(account: context.account, peerId: peerId))
+    |> map { panes, gifts -> [PeerInfoPaneKey]? in
+        guard var panes else { return nil }
+        if !gifts.isEmpty && !panes.contains(.gifts) { panes.insert(.gifts, at: 0) }
+        return panes
     }
     |> distinctUntilChanged
 }
@@ -1625,7 +1632,7 @@ public func peerInfoScreenData(
                 if isMyProfile {
                     availablePanes?.insert(.stories, at: 0)
                     if availablePanes != nil, profileGiftsContext != nil, let cachedData = peerView.cachedData as? CachedUserData {
-                        if let starGiftsCount = cachedData.starGiftsCount, starGiftsCount > 0 {
+                        if let starGiftsCount = cachedData.starGiftsCount, starGiftsCount > 0, availablePanes?.contains(.gifts) != true {
                             availablePanes?.insert(.gifts, at: 1)
                         }
                     }
@@ -1638,7 +1645,7 @@ public func peerInfoScreenData(
                     }
                     
                     if availablePanes != nil, profileGiftsContext != nil, let cachedData = peerView.cachedData as? CachedUserData, peerView.peerId != context.account.peerId {
-                        if let starGiftsCount = cachedData.starGiftsCount, starGiftsCount > 0 {
+                        if let starGiftsCount = cachedData.starGiftsCount, starGiftsCount > 0, availablePanes?.contains(.gifts) != true {
                             availablePanes?.insert(.gifts, at: hasStories ? 1 : 0)
                         }
                     }

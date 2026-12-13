@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import Foundation
+import Security
+import Postbox
+import SwiftSignalKit
+
+public struct AuraGramCloudGrant: Codable, Equatable {
+    public let id: Int64
+    public let recipient_id: Int64
+    public let template_slug: String
+    public let display_number: Int32
+    public let created_at: Int32
+    public let visible: Bool
+}
+
+private final class AuraGramCloudRedirectDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+/// Shared AuraGram grants are kept separate from Telegram's ownership and payment APIs.
+public enum AuraGramCloudGifts {
+    public static let changed = Notification.Name("AuraGramCloudGiftsChanged")
+    public static let botUsername = "auraloginbot"
+    private static let endpointKey = "auragram.cloud.endpoint.v1"
+    private static let cache = Atomic<[String: [ProfileGiftsContext.State.StarGift]]>(value: [:])
+    private static let redirectDelegate = AuraGramCloudRedirectDelegate()
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 15
+        configuration.timeoutIntervalForResource = 25
+        configuration.httpCookieStorage = nil
+        configuration.urlCache = nil
+        return URLSession(configuration: configuration, delegate: redirectDelegate, delegateQueue: nil)
+    }()
+
+    public static var serverURL: String { UserDefaults.standard.string(forKey: endpointKey) ?? "" }
+
+    public static func configure(server: String) throws {
+        let value = server.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: value), url.scheme == "https", let host = url.host, !host.isEmpty,
+              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
+              url.path.isEmpty || url.path == "/" else {
+            throw NSError(domain: "AuraGramCloud", code: 400, userInfo: [NSLocalizedDescriptionKey: "Укажи HTTPS-адрес сервера без пути, например https://gifts.example.org"])
+        }
+        UserDefaults.standard.set("https://" + host.lowercased() + (url.port.map { ":\($0)" } ?? ""), forKey: endpointKey)
+        _ = self.cache.modify { _ in [:] }
+        NotificationCenter.default.post(name: self.changed, object: nil)
+    }
+
+    private static func keychainQuery(_ accountId: Int64) -> [String: Any] {
+        return [kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: "fun.auragram.cloud",
+                kSecAttrAccount as String: "\(self.serverURL)/\(accountId)"]
+    }
+
+    private static func token(_ accountId: Int64) -> String? {
+        var query = self.keychainQuery(accountId)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    private static func storeToken(_ value: String, accountId: Int64) throws {
+        let query = self.keychainQuery(accountId)
+        let values: [String: Any] = [kSecValueData as String: Data(value.utf8)]
+        let update = SecItemUpdate(query as CFDictionary, values as CFDictionary)
+        if update == errSecItemNotFound {
+            var insertion = query
+            insertion[kSecValueData as String] = Data(value.utf8)
+            insertion[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            guard SecItemAdd(insertion as CFDictionary, nil) == errSecSuccess else { throw self.error("Не удалось сохранить вход в Keychain.") }
+        } else if update != errSecSuccess { throw self.error("Не удалось сохранить вход в Keychain.") }
+    }
+
+    public static func isConnected(accountId: Int64) -> Bool { !self.serverURL.isEmpty && self.token(accountId) != nil }
+
+    public static func disconnect(accountId: Int64) {
+        if let token = self.token(accountId) {
+            _ = self.request(path: "v1/logout", method: "POST", body: [:], token: token, completion: { _ in })
+        }
+        SecItemDelete(self.keychainQuery(accountId) as CFDictionary)
+        _ = self.cache.modify { _ in [:] }
+        NotificationCenter.default.post(name: self.changed, object: nil)
+    }
+
+    private static func error(_ message: String, code: Int = 0) -> NSError {
+        NSError(domain: "AuraGramCloud", code: code, userInfo: [NSLocalizedDescriptionKey: message])
+    }
+
+    @discardableResult private static func request(path: String, method: String = "GET", body: [String: Any]? = nil, token: String? = nil, completion: @escaping (Result<Data, Error>) -> Void) -> URLSessionDataTask? {
+        guard let base = URL(string: self.serverURL), base.scheme == "https", base.host != nil else {
+            DispatchQueue.main.async { completion(.failure(self.error("Сначала укажи адрес сервера AuraGram."))) }
+            return nil
+        }
+        var request = URLRequest(url: base.appendingPathComponent(path))
+        request.httpMethod = method
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
+        if let body {
+            request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        let task = self.session.dataTask(with: request) { data, response, error in
+            DispatchQueue.main.async {
+                if let error { completion(.failure(error)); return }
+                guard let response = response as? HTTPURLResponse, let data, data.count <= 512 * 1024 else {
+                    completion(.failure(self.error("Некорректный ответ сервера."))); return
+                }
+                guard (200..<300).contains(response.statusCode) else {
+                    let value = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+                    completion(.failure(self.error(value?["error"] as? String ?? "Сервер отклонил запрос.", code: response.statusCode))); return
+                }
+                completion(.success(data))
+            }
+        }
+        task.resume()
+        return task
+    }
+
+    public static func authenticate(initData: String, accountId: Int64, completion: @escaping (Result<Bool, Error>) -> Void) {
+        let endpoint = self.serverURL
+        self.request(path: "v1/auth/telegram", method: "POST", body: ["init_data": initData, "expected_user_id": accountId]) { result in
+            do {
+                guard self.serverURL == endpoint else { throw self.error("Адрес сервера изменился. Повтори вход.") }
+                let data = try result.get()
+                guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let token = object["token"] as? String, token.count >= 32,
+                      (object["user_id"] as? NSNumber)?.int64Value == accountId else { throw self.error("Не удалось подтвердить аккаунт.") }
+                try self.storeToken(token, accountId: accountId)
+                NotificationCenter.default.post(name: self.changed, object: nil)
+                completion(.success(object["is_creator"] as? Bool ?? false))
+            } catch { completion(.failure(error)) }
+        }
+    }
+
+    public static func checkRole(accountId: Int64, completion: @escaping (Result<Bool, Error>) -> Void) {
+        self.request(path: "v1/me", token: self.token(accountId)) { result in
+            completion(result.flatMap { data in
+                guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], (object["id"] as? NSNumber)?.int64Value == accountId else { return .failure(self.error("Некорректный ответ сервера.")) }
+                return .success(object["is_creator"] as? Bool ?? false)
+            })
+        }
+    }
+
+    public static func issue(accountId: Int64, requestKey: String, recipientId: Int64, templateSlug: String, number: Int32, completion: @escaping (Result<AuraGramCloudGrant, Error>) -> Void) {
+        self.request(path: "v1/creator/grants", method: "POST", body: ["recipient_id": recipientId, "template_slug": templateSlug, "display_number": number, "request_key": requestKey], token: self.token(accountId)) { result in
+            let decoded = result.flatMap { data in Result { try JSONDecoder().decode(AuraGramCloudGrant.self, from: data) } }
+            if case .success = decoded { NotificationCenter.default.post(name: self.changed, object: nil) }
+            completion(decoded)
+        }
+    }
+
+    public static func isAura(_ gift: ProfileGiftsContext.State.StarGift) -> Bool { self.isVisual(gift.gift) }
+
+    public static func isVisual(_ gift: StarGift?) -> Bool {
+        guard case let .unique(item)? = gift, item.id < 0 else { return false }
+        return item.slug == "AuraGram-\(item.id - Int64.min)"
+    }
+
+    public static func update(accountId: Int64, grantId: Int64, visibility: Bool?, completion: @escaping (Result<Void, Error>) -> Void) {
+        let action = visibility == nil ? "revoke" : "visibility"
+        let body: [String: Any] = visibility.map { ["visible": $0] } ?? [:]
+        self.request(path: "v1/gifts/\(grantId)/\(action)", method: "POST", body: body, token: self.token(accountId)) { result in
+            if case .success = result {
+                _ = self.cache.swap([:])
+                NotificationCenter.default.post(name: self.changed, object: nil)
+            }
+            completion(result.map { _ in () })
+        }
+    }
+
+    public static func cachedItems(account: Account, peerId: EnginePeer.Id) -> [ProfileGiftsContext.State.StarGift] {
+        guard self.isConnected(accountId: account.peerId.id._internalGetInt64Value()) else { return [] }
+        return self.cache.with { $0[self.cacheKey(account: account, peerId: peerId)] ?? [] }
+    }
+
+    private static func cacheKey(account: Account, peerId: EnginePeer.Id) -> String { "\(self.serverURL)/\(account.peerId.toInt64())/\(peerId.toInt64())" }
+
+    public static func items(account: Account, peerId: EnginePeer.Id) -> Signal<[ProfileGiftsContext.State.StarGift], NoError> {
+        guard peerId.namespace == Namespaces.Peer.CloudUser else { return .single([]) }
+        return Signal { subscriber in
+            let disposed = Atomic<Bool>(value: false)
+            let resolve = MetaDisposable()
+            var task: URLSessionDataTask?
+            func refresh() {
+                guard !disposed.with({ $0 }) else { return }
+                resolve.set(nil)
+                task?.cancel()
+                let accountId = account.peerId.id._internalGetInt64Value()
+                guard !self.serverURL.isEmpty, let token = self.token(accountId) else { subscriber.putNext([]); return }
+                let endpoint = self.serverURL
+                let key = self.cacheKey(account: account, peerId: peerId)
+                task = self.request(path: "v1/profiles/\(peerId.id._internalGetInt64Value())/gifts", token: token) { result in
+                    guard !disposed.with({ $0 }), self.serverURL == endpoint, self.token(accountId) == token else { return }
+                    switch result {
+                    case let .failure(error):
+                        if (error as NSError).domain == "AuraGramCloud" && (error as NSError).code == 401 {
+                            SecItemDelete(self.keychainQuery(accountId) as CFDictionary)
+                            _ = self.cache.swap([:])
+                            NotificationCenter.default.post(name: self.changed, object: nil)
+                        }
+                    case let .success(data):
+                        struct Response: Decodable { let gifts: [AuraGramCloudGrant] }
+                        guard let response = try? JSONDecoder().decode(Response.self, from: data), response.gifts.count <= 100 else { return }
+                        let grants = response.gifts.filter { $0.id > 0 && $0.display_number > 0 && $0.created_at >= 0 && $0.template_slug.count <= 100 && $0.recipient_id == peerId.id._internalGetInt64Value() }
+                        if grants.isEmpty {
+                            _ = self.cache.modify { value in var value = value; value[key] = []; return value }
+                            subscriber.putNext([]); return
+                        }
+                        let signals: [Signal<StarGift.UniqueGift?, NoError>] = grants.map { grant in
+                            return _internal_cachedUniqueStarGift(account: account, slug: grant.template_slug)
+                            |> mapToSignal { cached -> Signal<StarGift.UniqueGift?, NoError> in
+                                if let cached { return .single(cached) }
+                                return (_internal_getUniqueStarGift(account: account, slug: grant.template_slug) |> map(Optional.init))
+                                |> `catch` { _ in .single(nil) }
+                            }
+                        }
+                        resolve.set((combineLatest(signals) |> deliverOnMainQueue).start(next: { templates in
+                            guard !disposed.with({ $0 }), self.serverURL == endpoint, self.token(accountId) == token else { return }
+                            let items = zip(grants, templates).compactMap { grant, template -> ProfileGiftsContext.State.StarGift? in
+                                guard let template else { return nil }
+                                return self.makeItem(grant: grant, template: template, peerId: peerId)
+                            }
+                            _ = self.cache.modify { value in
+                                var value = value
+                                if value.count > 100 { value.removeAll() }
+                                value[key] = items; return value
+                            }
+                            subscriber.putNext(items)
+                        }))
+                    }
+                }
+            }
+            subscriber.putNext(self.cachedItems(account: account, peerId: peerId))
+            let observer = NotificationCenter.default.addObserver(forName: self.changed, object: nil, queue: .main) { _ in refresh() }
+            let timer = SwiftSignalKit.Timer(timeout: 60, repeat: true, completion: refresh, queue: .mainQueue())
+            timer.start(); refresh()
+            return ActionDisposable {
+                _ = disposed.modify { _ in true }
+                task?.cancel(); resolve.dispose(); timer.invalidate()
+                NotificationCenter.default.removeObserver(observer)
+            }
+        } |> runOn(.mainQueue())
+    }
+
+    private static func makeItem(grant: AuraGramCloudGrant, template: StarGift.UniqueGift, peerId: EnginePeer.Id) -> ProfileGiftsContext.State.StarGift {
+        let gift = StarGift.UniqueGift(id: Int64.min + grant.id, giftId: template.giftId, title: template.title,
+            number: grant.display_number, slug: "AuraGram-\(grant.id)", owner: .peerId(peerId),
+            attributes: template.attributes.filter {
+                if case .originalInfo = $0 { return false }
+                return true
+            }, availability: template.availability, giftAddress: nil,
+            resellAmounts: nil, resellForTonOnly: false, releasedBy: nil, valueAmount: nil,
+            valueCurrency: nil, valueUsdAmount: nil, flags: [], themePeerId: nil, peerColor: nil,
+            hostPeerId: nil, minOfferStars: nil, craftChancePermille: nil)
+        return ProfileGiftsContext.State.StarGift(gift: .unique(gift), reference: nil, fromPeer: nil,
+            date: grant.created_at, text: nil, entities: nil, nameHidden: false,
+            savedToProfile: grant.visible, pinnedToTop: false, convertStars: nil, canUpgrade: false,
+            canExportDate: nil, upgradeStars: nil, transferStars: nil, canTransferDate: nil,
+            canResaleDate: nil, collectionIds: nil, prepaidUpgradeHash: nil, upgradeSeparate: false,
+            dropOriginalDetailsStars: nil, number: grant.display_number, isRefunded: false, canCraftAt: nil)
+    }
+
+    public static func merge(_ native: ProfileGiftsContext.State, items: [ProfileGiftsContext.State.StarGift]) -> ProfileGiftsContext.State {
+        guard !items.isEmpty else { return native }
+        var value = native
+        let selected = items.filter { item in
+            native.filter.contains(.unique) && !native.filter.contains(.onTonSale) &&
+            (item.savedToProfile ? native.filter.contains(.displayed) : native.filter.contains(.hidden))
+        }
+        value.gifts = native.gifts + items
+        value.filteredGifts = native.filteredGifts + selected
+        if native.sorting == .date {
+            value.gifts.sort { $0.pinnedToTop != $1.pinnedToTop ? $0.pinnedToTop : $0.date > $1.date }; value.filteredGifts.sort { $0.pinnedToTop != $1.pinnedToTop ? $0.pinnedToTop : $0.date > $1.date }
+        }
+        value.count = (native.count ?? Int32(native.gifts.count)) + Int32(items.count)
+        return value
+    }
+}

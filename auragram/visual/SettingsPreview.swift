@@ -135,6 +135,23 @@ private final class PreviewHubController: UIViewController {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
             self.capture(name: "hub-top.png", to: docs)
+            let gifts = AuraGramCloudGiftsController()
+            self.present(UINavigationController(rootViewController: gifts), animated: true) {
+                self.capture(name: "cloud-connect.png", to: docs)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    gifts.previewCreator()
+                    gifts.view.layoutIfNeeded()
+                    self.capture(name: "cloud-creator.png", to: docs)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                        gifts.dismiss(animated: true) { self.captureRemaining(docs) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func captureRemaining(_ docs: URL) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             if let scroll = self.findScrollView(in: self.view) {
                 let targetY = max(0, scroll.contentSize.height - scroll.bounds.height)
                 scroll.setContentOffset(CGPoint(x: 0, y: targetY), animated: false)

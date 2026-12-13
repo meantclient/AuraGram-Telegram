@@ -596,6 +596,13 @@ final class GiftsListView: UIView {
                     }
                 }
                 
+                let isAura = AuraGramCloudGifts.isAura(product)
+                if isAura {
+                    ribbonText = "AuraGram"
+                    ribbonFont = .generic
+                    ribbonColor = .blue
+                    resellAmount = nil
+                }
                 let itemReferenceId = product.reference?.stringValue ?? ""
                 
                 var isAdded = false
@@ -625,14 +632,14 @@ final class GiftsListView: UIView {
                             isSelected: self.selectedItemIds.contains(itemReferenceId),
                             isPinned: !self.canSelect && product.pinnedToTop,
                             isEditing: self.isReordering && !self.isCollection,
-                            mode: self.canSelect && !isAdded ? .select : .profile,
+                            mode: self.canSelect && !isAdded && !isAura ? .select : .profile,
                             tintsColors: self.tintsColors,
                             baseTheme: self.tintsColors ? self.baseTheme?() : nil,
                             // v2 (its look switch is on only there): glass tiles, as iOS 27's coloured glass buttons (the user,
                             // 2026-11-16).
                             glassBackground: self.tintsColors,
                             action: { [weak self] in
-                                guard let self, !isAdded, let presentationData = self.currentParams?.presentationData else {
+                                guard let self, !isAdded, !(isAura && (self.canSelect || self.isReordering)), let presentationData = self.currentParams?.presentationData else {
                                     return
                                 }
                                 if self.canSelect {
@@ -787,7 +794,7 @@ final class GiftsListView: UIView {
                                     self.parentController?.push(controller)
                                 }
                             },
-                            contextAction: self.isReordering || self.canSelect ? nil : { [weak self] view, gesture in
+                            contextAction: isAura || self.isReordering || self.canSelect ? nil : { [weak self] view, gesture in
                                 guard let self else {
                                     return
                                 }
