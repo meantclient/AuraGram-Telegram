@@ -25,7 +25,8 @@ height. The passport must show its avatar, nickname, badge and NFT status withou
 clipping or overlapping the next card. The collectible grid must remain inside
 the screen and allow vertical scrolling. The bottom page content must remain
 reachable. Confirm that the final recording contains app screens and not just
-SpringBoard, and assess the timestamped frames alongside the eleven screenshots.
+SpringBoard, and assess the timestamped frames alongside the thirteen screenshots,
+including the filtered collection and the gift details modal.
 
 The fixture does not test authenticated account behavior, entitlement enforcement,
 or actual privacy/network operations. Those require separate device checks.
