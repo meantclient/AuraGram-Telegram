@@ -1055,7 +1055,7 @@ final class AuraGramSectionPageView: UIView {
             subtitleLabel.leadingAnchor.constraint(equalTo: subWrap.leadingAnchor, constant: 4),
             subtitleLabel.trailingAnchor.constraint(equalTo: subWrap.trailingAnchor)
         ])
-        self.stack.addArrangedSubview(subWrap)
+        if self.section != .market { self.stack.addArrangedSubview(subWrap) }
 
         switch self.section {
         case .appearance:
@@ -1085,12 +1085,16 @@ final class AuraGramSectionPageView: UIView {
     private func buildMarketPage(palette: AuraGramThemePalette) {
         let username = self.env.username ?? AuraGramCosmetics.activeUsername
         let wallet = AuraGramMarket.wallet(for: username)
-        self.stack.addArrangedSubview(makeGroupedCard(rows: [
-            AuraGramRowView(icon: "star.circle.fill", title: "Баланс Аура", subtitle: "Внутренняя валюта AuraGram", rightText: "\(wallet.balance) ✦", palette: palette),
-            AuraGramRowView(icon: "gift.fill", title: "Активировать промокод", subtitle: "Получить награду от создателей", palette: palette, onTap: { [weak self] in
-                self?.presentAuraRewardInput(username: username)
-            })
-        ], palette: palette))
+        let balanceRow = UIStackView()
+        balanceRow.axis = .horizontal
+        balanceRow.spacing = 12
+        balanceRow.addArrangedSubview(AuraGramUI.label("✦ \(wallet.balance) Аура", size: 15, weight: .semibold, color: palette.primaryText))
+        let promo = UIButton(type: .system)
+        promo.setTitle("Промокод", for: .normal)
+        promo.heightAnchor.constraint(equalToConstant: 36).isActive = true
+        promo.addAction(UIAction { [weak self] _ in self?.presentAuraRewardInput(username: username) }, for: .touchUpInside)
+        balanceRow.addArrangedSubview(promo)
+        self.stack.addArrangedSubview(balanceRow)
         self.stack.addArrangedSubview(AuraGramMarketView(environment: self.env, palette: palette))
         if AuraGramCosmetics.isAdmin(username: username) {
             self.addSectionHeader("Создателям", palette: palette)
