@@ -6,6 +6,9 @@ import TelegramPresentationData
 
 /// Local Aura gift catalogue and resale view, following the native gift-store hierarchy.
 final class AuraGramMarketView: UIView {
+    var onCollectionChanged: ((String?) -> Void)?
+    var collectionTitle: String? { self.collection.flatMap { value in AuraGramMarket.offers.first(where: { $0.collection == value })?.title } }
+    func openCatalogue() { self.collection = nil; self.model = nil; self.backdrop = nil; self.pattern = nil; self.search.text = ""; self.build() }
     struct Snapshot {
         var collection: String?
         var model: String?
@@ -99,15 +102,6 @@ final class AuraGramMarketView: UIView {
             self.content.addArrangedSubview(premium)
             self.content.addArrangedSubview(self.label("Отправить подарок", size: 20, weight: .semibold))
             self.content.addArrangedSubview(self.label("Подарки Аура можно хранить в профиле, дарить и выставлять на локальном рынке.", size: 14))
-        } else {
-            let back = UIButton(type: .system)
-            back.setTitle("‹ Все подарки", for: .normal)
-            back.contentHorizontalAlignment = .left
-            back.addAction(UIAction { [weak self] _ in
-                self?.collection = nil; self?.model = nil; self?.backdrop = nil; self?.pattern = nil
-                self?.build()
-            }, for: .touchUpInside)
-            self.content.addArrangedSubview(back)
         }
         if self.collection == nil {
             self.content.addArrangedSubview(self.tabs)
@@ -119,6 +113,7 @@ final class AuraGramMarketView: UIView {
         self.content.addArrangedSubview(self.grid)
         self.updateFilters()
         self.reloadGrid()
+        self.onCollectionChanged?(self.collectionTitle)
     }
 
     private func filterButton(title: String, values: [String], selected: String?, action: @escaping (String?) -> Void) -> UIButton {
@@ -297,6 +292,14 @@ final class AuraGramMarketView: UIView {
 
     #if AURAGRAM_PREVIEW
     func previewCollection(_ value: String) { self.collection = value; self.build() }
+    func previewVerifyFilters() {
+        self.model = "Neon"; self.backdrop = "Golden"; self.pattern = "Stars"
+        precondition(self.items().count == 1)
+        self.search.text = "missing-gift-xyz"
+        precondition(self.items().isEmpty)
+        self.search.text = ""; self.updateFilters(); self.reloadGrid()
+    }
+    func previewDetail() { if let item = self.items().first { self.presentItem(item) } }
     #endif
 }
 

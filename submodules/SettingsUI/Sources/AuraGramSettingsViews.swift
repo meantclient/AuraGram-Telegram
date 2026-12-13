@@ -912,6 +912,7 @@ final class AuraGramSectionPageView: UIView {
     private var env: AuraGramSettingsEnvironment
     private var selectedBadgeTab: Int = 0
     private var marketSnapshot: AuraGramMarketView.Snapshot?
+    private weak var marketHeaderTitle: UILabel?
     private var appearanceObserver: NSObjectProtocol?
 
     init(section: AuraGramDestinationID, environment: AuraGramSettingsEnvironment) {
@@ -1031,8 +1032,14 @@ final class AuraGramSectionPageView: UIView {
         let headerRow = UIView()
         headerRow.translatesAutoresizingMaskIntoConstraints = false
         let backBtn = AuraGramUI.circleButton(systemName: "arrow.left", palette: palette, accessibilityLabel: "Назад")
-        backBtn.addAction(UIAction { [weak self] _ in self?.env.onPop() }, for: .touchUpInside)
+        backBtn.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            if let market = self.stack.arrangedSubviews.compactMap({ $0 as? AuraGramMarketView }).first, market.snapshot.collection != nil {
+                market.openCatalogue()
+            } else { self.env.onPop() }
+        }, for: .touchUpInside)
         let titleLabel = AuraGramUI.label(meta.title, size: 28, weight: .bold, color: palette.primaryText, lines: 1)
+        if self.section == .market { self.marketHeaderTitle = titleLabel }
         titleLabel.adjustsFontSizeToFitWidth = true
         titleLabel.minimumScaleFactor = 0.8
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -1099,7 +1106,15 @@ final class AuraGramSectionPageView: UIView {
         promo.addAction(UIAction { [weak self] _ in self?.presentAuraRewardInput(username: username) }, for: .touchUpInside)
         balanceRow.addArrangedSubview(promo)
         self.stack.addArrangedSubview(balanceRow)
-        self.stack.addArrangedSubview(AuraGramMarketView(environment: self.env, palette: palette, snapshot: self.marketSnapshot))
+        let market = AuraGramMarketView(environment: self.env, palette: palette, snapshot: self.marketSnapshot)
+        balanceRow.isHidden = market.collectionTitle != nil
+        self.marketHeaderTitle?.text = market.collectionTitle ?? "Аура"
+        market.onCollectionChanged = { [weak self, weak balanceRow] title in
+            self?.marketHeaderTitle?.text = title ?? "Аура"
+            balanceRow?.isHidden = title != nil
+            self?.scrollView.setContentOffset(.zero, animated: false)
+        }
+        self.stack.addArrangedSubview(market)
         if AuraGramCosmetics.isAdmin(username: username) {
             self.addSectionHeader("Создателям", palette: palette)
             self.stack.addArrangedSubview(makeGroupedCard(rows: [

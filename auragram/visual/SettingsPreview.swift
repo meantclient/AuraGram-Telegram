@@ -54,6 +54,13 @@ final class SettingsPreviewApp: UIResponder, UIApplicationDelegate {
             precondition(AuraGramMarket.wallet(for: buyer).balance == 325)
         } catch { preconditionFailure("Local market regression: \(error)") }
         AuraGramCosmetics.activeUsername = "itz_yuanqi"
+        do {
+            try AuraGramMarket.grant(1000, to: "itz_yuanqi", by: "yuanqisup")
+            try AuraGramMarket.purchase("candle", for: "itz_yuanqi")
+            try AuraGramMarket.purchase("candle:gold:bg1:pt1", for: "itz_yuanqi")
+            let nft = AuraGramMarket.wallet(for: "itz_yuanqi").ownedNFTs["candle:gold:bg1:pt1"]!
+            try AuraGramMarket.list(nftId: nft.id, price: 120, by: "itz_yuanqi")
+        } catch { preconditionFailure("Preview market seed: \(error)") }
         return true
     }
 
@@ -154,8 +161,17 @@ private final class PreviewHubController: UIViewController {
                                 market.previewCollection()
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                                     self.capture(name: "market-collection.png", to: docs)
-                                    let onboarding = PreviewOnboardingController()
-                                    self.navigationController?.pushViewController(onboarding, animated: false)
+                                    market.previewFilters()
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                                        self.capture(name: "market-filtered.png", to: docs)
+                                        market.previewDetail()
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                                            self.capture(name: "market-detail.png", to: docs)
+                                            market.presentedViewController?.dismiss(animated: false)
+                                            let onboarding = PreviewOnboardingController()
+                                            self.navigationController?.pushViewController(onboarding, animated: false)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -207,14 +223,17 @@ private final class PreviewSectionController: UIViewController {
         self.view.addSubview(page)
     }
 
-    func previewCollection() {
+    private func marketView() -> AuraGramMarketView? {
         func find(_ root: UIView) -> AuraGramMarketView? {
             if let view = root as? AuraGramMarketView { return view }
             for child in root.subviews { if let view = find(child) { return view } }
             return nil
         }
-        find(self.view)?.previewCollection("candle")
+        return find(self.view)
     }
+    func previewCollection() { self.marketView()?.previewCollection("candle") }
+    func previewFilters() { self.marketView()?.previewVerifyFilters() }
+    func previewDetail() { self.marketView()?.previewDetail() }
 }
 
 private final class PreviewOnboardingController: UIViewController {
