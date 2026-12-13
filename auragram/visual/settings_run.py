@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import plistlib
+import signal
 import shutil
 import subprocess
 import time
@@ -65,12 +66,20 @@ if device_type is None:
 
 udid = run('xcrun', 'simctl', 'create', 'AuraGram settings visual check', device_type, runtime, capture=True).stdout.strip()
 launcher = None
+recorder = None
 try:
     run('xcrun', 'simctl', 'boot', udid)
     run('xcrun', 'simctl', 'bootstatus', udid, '-b')
     run('xcrun', 'simctl', 'install', udid, APP)
     data_container = Path(run('xcrun', 'simctl', 'get_app_container', udid, 'fun.auragram.settingspreview', 'data', capture=True).stdout.strip())
     documents = data_container / 'Documents'
+    with (OUT / 'record.log').open('w') as log:
+        recorder = subprocess.Popen(['xcrun', 'simctl', 'io', udid, 'recordVideo', '--codec=h264', '--force', str(OUT / 'settings.mp4')], stdout=log, stderr=log)
+        deadline = time.monotonic() + 30
+        while 'Recording started' not in (OUT / 'record.log').read_text():
+            if recorder.poll() is not None or time.monotonic() > deadline:
+                raise RuntimeError('Settings recorder failed to start')
+            time.sleep(0.1)
     launcher = subprocess.Popen(['xcrun', 'simctl', 'launch', udid, 'fun.auragram.settingspreview'])
     deadline = time.monotonic() + 60
     while not (documents / 'settings-done.txt').exists():
@@ -81,7 +90,14 @@ try:
         src = documents / name
         assert src.exists(), f'Missing screenshot {name}'
         shutil.copyfile(src, OUT / name)
+    time.sleep(0.5)
+    recorder.send_signal(signal.SIGINT)
+    recorder.wait(timeout=30)
+    recorder = None
 finally:
+    if recorder is not None and recorder.poll() is None:
+        recorder.send_signal(signal.SIGINT)
+        recorder.wait(timeout=30)
     if launcher is not None and launcher.poll() is None:
         launcher.terminate()
         launcher.wait(timeout=15)

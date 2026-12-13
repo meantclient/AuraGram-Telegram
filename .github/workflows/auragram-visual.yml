@@ -38,4 +38,6 @@ jobs:
             auragram/.build/visual/*.log
             auragram/.build/visual/*.json
             auragram/.build/settings-visual/*.png
+            auragram/.build/settings-visual/*.mp4
+            auragram/.build/settings-visual/*.log
           retention-days: 7
