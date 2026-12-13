@@ -31,6 +31,9 @@ public final class AuthorizationSequenceSplashController: ViewController {
     
     private let startButton: SolidRoundedButtonNode
     private var onboardingView: AuraGramOnboardingView?
+    #if DEBUG
+    private var didRunPhonePreview = false
+    #endif
     
     init(accountManager: AccountManager<TelegramAccountManagerTypes>, account: UnauthorizedAccount, theme: PresentationTheme) {
         self.accountManager = accountManager
@@ -178,6 +181,15 @@ public final class AuthorizationSequenceSplashController: ViewController {
     
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        #if DEBUG
+        // Deterministic preview on a fresh isolated simulator; never submits a number.
+        if ProcessInfo.processInfo.arguments.contains("--auragram-preview-phone"), !self.didRunPhonePreview {
+            self.didRunPhonePreview = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) { [weak self] in
+                self?.activateLocalization("en")
+            }
+        }
+        #endif
     }
     
     public override func viewWillDisappear(_ animated: Bool) {

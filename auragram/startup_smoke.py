@@ -46,7 +46,7 @@ try:
                 raise RuntimeError('Simulator recording failed to start')
             time.sleep(0.1)
         environment = dict(os.environ, SIMCTL_CHILD_AURAGRAM_FORCE_PRIVATE_STORAGE='1')
-        launcher = subprocess.Popen(['xcrun', 'simctl', 'launch', '--console', udid, identity['bundle_id']], env=environment, stdout=app_log, stderr=subprocess.STDOUT)
+        launcher = subprocess.Popen(['xcrun', 'simctl', 'launch', '--console', udid, identity['bundle_id'], '--auragram-preview-phone'], env=environment, stdout=app_log, stderr=subprocess.STDOUT)
         diagnostic = container / 'Documents/auragram-startup.json'
         required = {'private-storage', 'storage-ready', 'scene-attached', 'authorization-presented'}
         deadline = time.monotonic() + 120
@@ -59,8 +59,16 @@ try:
             if launcher.poll() is not None or time.monotonic() > deadline:
                 raise RuntimeError('Full app did not reach authorization: ' + str(stages))
             time.sleep(0.25)
-        time.sleep(3)
+        time.sleep(0.5)
         run('xcrun', 'simctl', 'io', udid, 'screenshot', OUT / 'authorization.png')
+        phone_ready = container / 'Documents/auragram-phone-preview-ready.txt'
+        deadline = time.monotonic() + 60
+        while not phone_ready.exists():
+            if launcher.poll() is not None or time.monotonic() > deadline:
+                raise RuntimeError('Native phone entry preview did not appear')
+            time.sleep(0.25)
+        time.sleep(1)
+        run('xcrun', 'simctl', 'io', udid, 'screenshot', OUT / 'phone-entry.png')
         shutil.copyfile(diagnostic, OUT / 'startup.json')
         recorder.send_signal(signal.SIGINT)
         recorder.wait(timeout=30)

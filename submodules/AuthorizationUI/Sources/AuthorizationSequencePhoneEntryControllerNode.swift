@@ -483,6 +483,12 @@ final class AuthorizationSequencePhoneEntryControllerNode: ASDisplayNode {
     
     override func didLoad() {
         super.didLoad()
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--auragram-preview-phone") {
+            let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            try? "ready".write(to: documents.appendingPathComponent("auragram-phone-preview-ready.txt"), atomically: true, encoding: .utf8)
+        }
+        #endif
         
         self.titleNode.view.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.debugTap(_:))))
         #if DEBUG && false
