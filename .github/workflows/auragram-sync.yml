@@ -15,7 +15,8 @@ jobs:
         with:
           persist-credentials: false
           submodules: recursive
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        id: sync-cache
         with:
           path: ~/Library/Caches/AuraGram/bazel
           key: auragram-bazel-${{ runner.os }}-${{ hashFiles('versions.json', 'MODULE.bazel.lock') }}-sync-${{ github.run_id }}
@@ -31,5 +32,39 @@ jobs:
           Path('auragram/.build').mkdir(exist_ok=True)
           Path('auragram/.build/configuration.sync.json').write_text(json.dumps(config))
           PY
+      - name: Select an installed iOS runtime for the isolated test runner
+        run: |
+          python3 - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          runtimes = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'runtimes', '-j']))['runtimes']
+          available = [r for r in runtimes if r.get('isAvailable') and '.iOS-' in r['identifier']]
+          assert available, 'No installed iOS simulator runtime'
+          runtime = next((r for r in available if r['version'] == '27.1'), available[0])
+          path = Path('submodules/TelegramCore/BUILD')
+          source = path.read_text()
+          assert source.count('os_version = "26.5"') == 1, 'Review the upstream runner definition'
+          path.write_text(source.replace('os_version = "26.5"', 'os_version = "' + runtime['version'] + '"'))
+          print('Isolated CI runner uses iOS ' + runtime['version'])
+          PY
       - name: Run required State synchronization suite
         run: python3 build-system/Make/Make.py --cacheDir ~/Library/Caches/AuraGram/bazel test --configurationPath auragram/.build/configuration.sync.json --xcodeManagedCodesigning --suite sync
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: auragram-sync-results-${{ github.run_number }}
+          path: |
+            bazel-testlogs/**/test.log
+            bazel-testlogs/**/test.xml
+          retention-days: 7
+      - name: Free intermediates while retaining the no-login compiler cache
+        if: always()
+        run: |
+          if [ -x build-input/bazel-9.2.0-darwin-arm64 ]; then
+            build-input/bazel-9.2.0-darwin-arm64 clean --expunge
+          fi
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: always() && !cancelled()
+        with:
+          path: ~/Library/Caches/AuraGram/bazel
+          key: ${{ steps.sync-cache.outputs.cache-primary-key }}

@@ -52,9 +52,9 @@ private final class PhoneAndCountryNode: ASDisplayNode {
                 context.strokePath()
             })?.stretchableImage(withLeftCapWidth: 24, topCapHeight: 24)
         }
-        let countryButtonBackground = auraCard(CGSize(width: 136, height: 67))
-        let countryButtonHighlightedBackground = auraCard(CGSize(width: 136, height: 67), highlighted: true)
-        let phoneInputBackground = auraCard(CGSize(width: 96, height: 57))
+        let countryButtonBackground = auraCard(CGSize(width: 136, height: 52))
+        let countryButtonHighlightedBackground = auraCard(CGSize(width: 136, height: 52), highlighted: true)
+        let phoneInputBackground = auraCard(CGSize(width: 96, height: 52))
 
         self.countryButton = CountryButtonNode()
         self.countryButton.displaysAsynchronously = false
@@ -99,7 +99,7 @@ private final class PhoneAndCountryNode: ASDisplayNode {
         self.phoneInputNode.countryCodeField.textField.disableAutomaticKeyboardHandling = [.forward]
         self.phoneInputNode.numberField.textField.disableAutomaticKeyboardHandling = [.forward]
         
-        self.countryButton.contentEdgeInsets = UIEdgeInsets(top: 0.0, left: 24.0 + 16.0, bottom: 10.0, right: 0.0)
+        self.countryButton.contentEdgeInsets = UIEdgeInsets(top: 0.0, left: 24.0 + 16.0, bottom: 0.0, right: 0.0)
         self.countryButton.contentHorizontalAlignment = .left
         
         self.countryButton.addTarget(self, action: #selector(self.countryPressed), forControlEvents: .touchUpInside)
@@ -219,15 +219,15 @@ private final class PhoneAndCountryNode: ASDisplayNode {
         let size = self.bounds.size
         let inset: CGFloat = 24.0
         
-        self.countryButton.frame = CGRect(origin: CGPoint(), size: CGSize(width: size.width, height: 67.0))
-        self.phoneBackground.frame = CGRect(origin: CGPoint(x: 0.0, y: size.height - 57.0), size: CGSize(width: size.width - inset, height: 57.0))
+        self.countryButton.frame = CGRect(origin: CGPoint(), size: CGSize(width: size.width, height: 52.0))
+        self.phoneBackground.frame = CGRect(origin: CGPoint(x: 0.0, y: size.height - 52.0), size: CGSize(width: size.width, height: 52.0))
         
         if let image = self.countryButtonArrow.image {
             self.countryButtonArrow.frame = CGRect(origin: CGPoint(x: size.width - image.size.width - 24.0 - 3.0, y: 16.0 + UIScreenPixel), size: image.size)
         }
         
-        let countryCodeFrame = CGRect(origin: CGPoint(x: 18.0, y: size.height - 58.0), size: CGSize(width: 71.0, height: 57.0))
-        let numberFrame = CGRect(origin: CGPoint(x: 107.0, y: size.height - 58.0), size: CGSize(width: size.width - 96.0 - 8.0 - 24.0, height: 57.0))
+        let countryCodeFrame = CGRect(origin: CGPoint(x: 18.0, y: size.height - 52.0), size: CGSize(width: 71.0, height: 52.0))
+        let numberFrame = CGRect(origin: CGPoint(x: 107.0, y: size.height - 52.0), size: CGSize(width: size.width - 96.0 - 8.0 - inset, height: 52.0))
         let placeholderFrame = numberFrame.offsetBy(dx: 0.0, dy: 17.0 - UIScreenPixel)
         
         let phoneInputFrame = countryCodeFrame.union(numberFrame)
