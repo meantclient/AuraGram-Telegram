@@ -27,7 +27,7 @@ final class AuraGramMarketView: UIView {
         self.username = environment.username ?? AuraGramCosmetics.activeUsername
         super.init(frame: .zero)
         self.content.axis = .vertical
-        self.content.spacing = 16
+        self.content.spacing = 10
         self.content.translatesAutoresizingMaskIntoConstraints = false
         self.addSubview(self.content)
         NSLayoutConstraint.activate([
@@ -94,10 +94,13 @@ final class AuraGramMarketView: UIView {
             }, for: .touchUpInside)
             self.content.addArrangedSubview(back)
         }
-        self.content.addArrangedSubview(self.search)
-        if self.collection == nil { self.content.addArrangedSubview(self.tabs) }
-        self.content.addArrangedSubview(self.countLabel)
-        self.content.addArrangedSubview(self.filters)
+        if self.collection == nil {
+            self.content.addArrangedSubview(self.tabs)
+        } else {
+            self.content.addArrangedSubview(self.search)
+            self.content.addArrangedSubview(self.countLabel)
+            self.content.addArrangedSubview(self.filters)
+        }
         self.content.addArrangedSubview(self.grid)
         self.updateFilters()
         self.reloadGrid()
