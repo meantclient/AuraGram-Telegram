@@ -240,7 +240,7 @@ public enum AuraGramCosmetics {
         var starter = all[key] ?? AuraGramUserCosmeticsProfile()
         if self.adminUsernames.contains(key) {
             starter.unlockedBadges = self.badges.map { $0.id }
-            starter.activeBadgeId = "developer"
+            if starter.activeBadgeId == nil { starter.activeBadgeId = "developer" }
             starter.unlockedFrames = self.frames.map { $0.id }
             starter.unlockedGradients = self.gradients.map { $0.id }
             starter.fakePremium = true

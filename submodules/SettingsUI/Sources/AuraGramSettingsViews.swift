@@ -255,7 +255,7 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
             guard let self else { return }
             showInfoSheet(
                 title: "Создатели AuraGram",
-                message: "янки — @itz_yuanqi\nснежный -w- — @aurasnowy\n\nКанал проекта: @auragrammod",
+                message: "@yuanqisup\nянки — @itz_yuanqi\nснежный -w- — @aurasnowy\n\nКанал проекта: @auragrammod",
                 env: self.env
             )
         }
@@ -421,6 +421,9 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
             self?.env.onOpenURL("https://t.me/aurasnowy")
         })
         self.bentoStack.addArrangedSubview(creatorsRow)
+        self.bentoStack.addArrangedSubview(self.makeCreatorCard(name: "Создатель", handle: "@yuanqisup", palette: palette) { [weak self] in
+            self?.env.onOpenURL("https://t.me/yuanqisup")
+        })
 
         let footer = AuraGramUI.label("AuraGram 1.0 · Telegram iOS 13.5 · GPLv3", size: 12, weight: .medium, color: palette.mutedText, lines: 0, align: .center)
         self.bentoStack.addArrangedSubview(footer)
@@ -1120,7 +1123,7 @@ final class AuraGramSectionPageView: UIView {
                 let nft = wallet.ownedNFTs[offer.id] ?? AuraGramVisualNFT(id: "preview-" + offer.id, name: offer.title, number: 0, symbolName: offer.symbol, backdropHex: "#151C30", accentHex: offer.color, rarity: offer.premium ? "Aura Premium" : "Aura Collection")
                 let card = AuraGramNFTView(nft: nft, palette: palette)
                 column.addArrangedSubview(card)
-                let owned = offer.premium ? wallet.premium : wallet.ownedNFTs[offer.id] != nil
+                let owned = offer.premium ? (wallet.premium || AuraGramCosmetics.profile(for: username).fakePremium) : wallet.ownedNFTs[offer.id] != nil
                 let button = UIButton(type: .system)
                 button.backgroundColor = owned ? palette.cardElevated : palette.accent
                 button.tintColor = .white
@@ -1691,7 +1694,7 @@ final class AuraGramSectionPageView: UIView {
                     },
                     onInfoTap: { [weak self] in
                         guard let self else { return }
-                        showInfoSheet(title: "Подарочный код", message: "Активирует бейджи, рамки аватара, градиенты ника и визуальные NFT от @aurasnowy и @itz_yuanqi.", env: self.env)
+                        showInfoSheet(title: "Подарочный код", message: "Активирует бейджи, рамки аватара, градиенты ника и визуальные NFT от @yuanqisup, @aurasnowy и @itz_yuanqi.", env: self.env)
                     }
                 )
             ], palette: palette))
@@ -1748,7 +1751,7 @@ final class AuraGramSectionPageView: UIView {
             ], palette: palette))
         }
 
-        let footer = AuraGramUI.label("AuraGram 1.0 · Telegram iOS 13.5\nСоздатели: @itz_yuanqi и @aurasnowy · GPLv3", size: 12, weight: .semibold, color: palette.mutedText, lines: 0, align: .center)
+        let footer = AuraGramUI.label("AuraGram 1.0 · Telegram iOS 13.5\nСоздатели: @yuanqisup, @itz_yuanqi и @aurasnowy · GPLv3", size: 12, weight: .semibold, color: palette.mutedText, lines: 0, align: .center)
         self.stack.addArrangedSubview(footer)
     }
 
@@ -1813,7 +1816,7 @@ final class AuraGramSectionPageView: UIView {
 
         let modal = AuraGramModalAlertController(
             title: "Активация промокода",
-            message: "Введи код от администраторов @aurasnowy или @itz_yuanqi.",
+            message: "Введи код от @yuanqisup, @aurasnowy или @itz_yuanqi.",
             bodyView: field,
             actions: [
                 (title: "Активировать", isPrimary: true, isDestructive: false, handler: { [weak self] in
