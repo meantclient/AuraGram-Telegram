@@ -246,10 +246,17 @@ public enum AuraGramCosmetics {
             starter.fakePremium = true
         }
         let wallet = AuraGramMarket.wallet(for: key)
+        let ownedIds = Set(wallet.ownedNFTs.values.map { $0.id })
+        let marketIds = AuraGramMarket.managedNFTIds()
+        starter.visualNFTs.removeAll { marketIds.contains($0.id) && !ownedIds.contains($0.id) }
+        if let activeId = starter.activeNFTId, marketIds.contains(activeId), !ownedIds.contains(activeId) {
+            starter.activeNFTId = nil
+        }
         for nft in wallet.ownedNFTs.values where !starter.visualNFTs.contains(where: { $0.id == nft.id }) {
             starter.visualNFTs.append(nft)
         }
-        if wallet.premium {
+        if wallet.premium { starter.fakePremium = wallet.isPremium }
+        if wallet.isPremium {
             starter.fakePremium = true
             starter.unlockedFrames = self.frames.map { $0.id }
             starter.unlockedGradients = self.gradients.map { $0.id }
