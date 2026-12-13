@@ -7,7 +7,9 @@ It uses a fictional preview identity; it does not demonstrate server-side grants
 The recorded sequence is hub top, hub bottom after scrolling, appearance, badges,
 privacy, the local market, and all four onboarding pages. Settings fixture changes
 are intentionally immediate. Onboarding transitions must fade and move the content
-over about 0.36 seconds while the upper-left decoration rotates on the same spring.
+over about 0.36 seconds while the upper-left decoration rotates. The outgoing page
+fades for 0.12 seconds, then the new page enters for 0.24 seconds on a soft spring.
+Old and new titles must never be visible together or look doubled.
 Button icons keep their size, titles fit, and buttons stay inside the safe area.
 The final backward transition disables animations and must change immediately.
 The local wallet fixture must reject duplicate purchases, reused promo codes,

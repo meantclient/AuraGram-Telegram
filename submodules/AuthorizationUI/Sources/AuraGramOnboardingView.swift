@@ -779,35 +779,42 @@ final class AuraGramOnboardingView: UIView {
 
     private func transitionPage(direction: CGFloat) {
         let animate = !UIAccessibility.isReduceMotionEnabled && AuraGramAppearance.animationsEnabled
-        let snapshot = animate ? self.scrollView.snapshotView(afterScreenUpdates: false) : nil
-        if let snapshot {
-            snapshot.frame = self.scrollView.frame
-            self.addSubview(snapshot)
-        }
-        self.rebuild()
-        self.scrollView.setContentOffset(.zero, animated: false)
-        // Text gets its final bounds before the position/opacity animation starts.
-        self.layoutIfNeeded()
         guard animate else {
+            self.rebuild()
+            self.scrollView.setContentOffset(.zero, animated: false)
+            self.layoutIfNeeded()
             self.cornerDecoration.transform = CGAffineTransform(rotationAngle: CGFloat(self.step) * .pi / 4)
             self.backgroundBlob.transform = CGAffineTransform(translationX: CGFloat(self.step % 2) * -35, y: CGFloat(self.step) * 12)
             return
         }
-        self.scrollView.alpha = 0
-        self.scrollView.transform = CGAffineTransform(translationX: direction * 24, y: 0)
         self.nextButton.isUserInteractionEnabled = false
         self.backButton.isUserInteractionEnabled = false
+        self.skipButton.isUserInteractionEnabled = false
+        self.scrollView.isUserInteractionEnabled = false
         UIView.animate(withDuration: 0.36, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: {
-            self.scrollView.alpha = 1
-            self.scrollView.transform = .identity
-            snapshot?.alpha = 0
-            snapshot?.transform = CGAffineTransform(translationX: -direction * 20, y: 0)
             self.cornerDecoration.transform = CGAffineTransform(rotationAngle: CGFloat(self.step) * .pi / 4)
             self.backgroundBlob.transform = CGAffineTransform(translationX: CGFloat(self.step % 2) * -35, y: CGFloat(self.step) * 12)
+        })
+        // Keep only one page of text visible at a time; overlapping snapshots made
+        // titles look doubled in the simulator recording.
+        UIView.animate(withDuration: 0.12, animations: {
+            self.scrollView.alpha = 0
+            self.scrollView.transform = CGAffineTransform(translationX: -direction * 12, y: 0)
         }, completion: { _ in
-            snapshot?.removeFromSuperview()
-            self.nextButton.isUserInteractionEnabled = true
-            self.backButton.isUserInteractionEnabled = true
+            self.rebuild()
+            self.scrollView.setContentOffset(.zero, animated: false)
+            self.scrollView.transform = CGAffineTransform(translationX: direction * 24, y: 0)
+            // Text gets its final bounds before the position/opacity animation.
+            self.layoutIfNeeded()
+            UIView.animate(withDuration: 0.24, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0, options: [.beginFromCurrentState], animations: {
+                self.scrollView.alpha = 1
+                self.scrollView.transform = .identity
+            }, completion: { _ in
+                self.nextButton.isUserInteractionEnabled = true
+                self.backButton.isUserInteractionEnabled = true
+                self.skipButton.isUserInteractionEnabled = true
+                self.scrollView.isUserInteractionEnabled = true
+            })
         })
     }
 

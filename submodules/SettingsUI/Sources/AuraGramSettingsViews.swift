@@ -2407,7 +2407,7 @@ final class AuraGramSectionPageView: UIView {
 
         let modal = AuraGramModalAlertController(
             title: "Создать промокод AG",
-            message: "Коды подписаны и работают без сервера на любом клиенте мода.",
+            message: "Локальные подарочные коды работают без сервера и не имеют денежной стоимости.",
             bodyView: body,
             actions: [
                 (title: "Код: Developer + Pepe NFT", isPrimary: true, isDestructive: false, handler: {
@@ -2448,8 +2448,8 @@ final class AuraGramSectionPageView: UIView {
             ),
             AuraGramRowView(
                 icon: "person.2.fill",
-                title: "Создатели: @itz_yuanqi и @aurasnowy",
-                subtitle: "лицензия добавлений AuraGram: GNU GPLv3",
+                title: "Создатели AuraGram",
+                subtitle: "@yuanqisup · @itz_yuanqi · @aurasnowy · GNU GPLv3",
                 showChevron: false,
                 palette: palette
             )
