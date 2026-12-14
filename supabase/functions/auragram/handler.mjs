@@ -82,7 +82,7 @@ export async function handle(req, bot, rpc) {
         const path = new URL(req.url).pathname.replace(/^\/(?:functions\/v1\/)?auragram(?=\/|$)/, "")
         const route = req.method + " " + path
         if (route === "GET " || route === "GET /") {
-            return new Response("AuraGram\n\nОткройте настройки мода в AuraGram → Профиль Telegram → Подключить через @auraloginbot.\nПодключение доступно внутри клиента AuraGram.", {headers: {...headers,"content-type":"text/plain; charset=utf-8"}})
+            return new Response("AuraGram\n\nВ AuraGram откройте «Настройки мода» → «Синхронизация» → «Подключить через @auraloginbot».\nВ предыдущих версиях эта кнопка находится в разделе «Профиль Telegram».", {headers: {...headers,"content-type":"text/plain; charset=utf-8"}})
         }
         const call = async (action, data, session) => {
             const result = await rpc(action, data, session)

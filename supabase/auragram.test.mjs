@@ -31,6 +31,8 @@ test("Telegram login, private RPC, profile and grant lifecycle", async t => {
         return res.json()
     }
     const login = (data,status)=>run("auth/telegram",null,data,status)
+    const menu = await handle(new Request("https://example.test/auragram"),bot,rpc)
+    assert.match(await menu.text(),/Синхронизация/)
     const sample = proof(11,"yuanqisup")
     await login({...sample,expected_user_id:12},401)
     await login({...sample,init_data:sample.init_data.replace("yuanqisup","other")},401)
@@ -72,6 +74,14 @@ test("Telegram login, private RPC, profile and grant lifecycle", async t => {
     await run("gifts/1/revoke",admin.token,{})
     assert.deepEqual((await profile(owner)).gifts,[])
     assert.deepEqual((await run(history,admin.token)).items,[])
+    for (let i=0;i<21;i++) {
+        await run(history,admin.token,{...grant,display_number:i+1,request_key:randomUUID()})
+    }
+    const first = (await run(history,admin.token)).items
+    assert.equal(first.length,20)
+    const last = (await run(history+"?before="+first.at(-1).id,admin.token)).items
+    assert.deepEqual(last.map(item=>item.display_number),[1])
+    assert.equal(new Set([...first,...last].map(item=>item.id)).size,21)
     await run("logout",owner,{})
     await run("me",owner,null,401)
 })
