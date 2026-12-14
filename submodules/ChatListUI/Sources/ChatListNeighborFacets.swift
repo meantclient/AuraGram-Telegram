@@ -35,11 +35,13 @@ public enum ChatListSideListHighlightKey: Equatable {
 public struct ChatListItemNeighborDescriptor: Equatable, HeaderNeighborFacet, ChatListNeighborFacet {
     public let headerId: ListViewItemNode.HeaderId?
     public let headerFamily: ListViewItemHeaderFamily?
+    public let isAuraPeer: Bool
     public let isPinned: Bool
     public let hasActiveRevealControls: Bool
     public let sideListHighlightKey: ChatListSideListHighlightKey?
 
-    public init(headerId: ListViewItemNode.HeaderId?, isPinned: Bool, hasActiveRevealControls: Bool, sideListHighlightKey: ChatListSideListHighlightKey?) {
+    public init(headerId: ListViewItemNode.HeaderId?, isPinned: Bool, hasActiveRevealControls: Bool, sideListHighlightKey: ChatListSideListHighlightKey?, isAuraPeer: Bool = false) {
+        self.isAuraPeer = isAuraPeer
         self.headerId = headerId
         self.headerFamily = .chatList
         self.isPinned = isPinned

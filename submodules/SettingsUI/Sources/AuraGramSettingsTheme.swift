@@ -18,13 +18,6 @@ enum AuraGramDestinationID: String, CaseIterable {
     case advanced
 }
 
-private func contrastingTextColor(for background: UIColor) -> UIColor {
-    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-    background.getRed(&r, green: &g, blue: &b, alpha: &a)
-    let luminance = 0.299 * r + 0.587 * g + 0.114 * b
-    return luminance > 0.64 ? UIColor(red: 0.05, green: 0.07, blue: 0.11, alpha: 1.0) : UIColor.white
-}
-
 struct AuraGramThemePalette {
     let backgroundTop: UIColor
     let backgroundBottom: UIColor
@@ -45,18 +38,19 @@ struct AuraGramThemePalette {
     static func current() -> AuraGramThemePalette {
         let style = AuraGramAppearance.style
         let accent = AuraGramAppearance.effectiveAccent
-        let accentContrast = contrastingTextColor(for: accent)
+        let surfaces = AuraRowStyle(style)
+        let accentContrast = AuraRowStyle.contrastingTextColor(for: accent)
         switch style {
         case .liquidGlass:
             return AuraGramThemePalette(
-                backgroundTop: UIColor(red: 0.055, green: 0.082, blue: 0.133, alpha: 1),
-                backgroundBottom: UIColor(red: 0.028, green: 0.043, blue: 0.075, alpha: 1),
-                card: UIColor(red: 0.075, green: 0.106, blue: 0.161, alpha: 0.88),
+                backgroundTop: surfaces.backgroundTop,
+                backgroundBottom: surfaces.backgroundBottom,
+                card: surfaces.card,
                 cardElevated: UIColor(red: 0.110, green: 0.153, blue: 0.228, alpha: 0.92),
                 border: UIColor(white: 1.0, alpha: 0.12),
-                separator: UIColor(white: 1.0, alpha: 0.08),
-                primaryText: UIColor(red: 0.949, green: 0.961, blue: 0.984, alpha: 1),
-                secondaryText: UIColor(red: 0.635, green: 0.690, blue: 0.784, alpha: 1),
+                separator: surfaces.separator,
+                primaryText: surfaces.primaryText,
+                secondaryText: surfaces.secondaryText,
                 mutedText: UIColor(red: 0.467, green: 0.525, blue: 0.624, alpha: 1),
                 accent: accent,
                 activeTile: accent,
@@ -67,14 +61,14 @@ struct AuraGramThemePalette {
             )
         case .material3:
             return AuraGramThemePalette(
-                backgroundTop: UIColor(red: 0.172, green: 0.246, blue: 0.382, alpha: 1),
-                backgroundBottom: UIColor(red: 0.028, green: 0.046, blue: 0.080, alpha: 1),
-                card: UIColor(red: 0.064, green: 0.099, blue: 0.153, alpha: 1),
+                backgroundTop: surfaces.backgroundTop,
+                backgroundBottom: surfaces.backgroundBottom,
+                card: surfaces.card,
                 cardElevated: UIColor(red: 0.141, green: 0.157, blue: 0.192, alpha: 1),
                 border: UIColor(white: 1.0, alpha: 0.10),
-                separator: UIColor(white: 1.0, alpha: 0.09),
-                primaryText: UIColor(red: 0.953, green: 0.957, blue: 0.973, alpha: 1),
-                secondaryText: UIColor(red: 0.662, green: 0.738, blue: 0.724, alpha: 1),
+                separator: surfaces.separator,
+                primaryText: surfaces.primaryText,
+                secondaryText: surfaces.secondaryText,
                 mutedText: UIColor(red: 0.506, green: 0.533, blue: 0.596, alpha: 1),
                 accent: accent,
                 activeTile: accent,
@@ -85,14 +79,14 @@ struct AuraGramThemePalette {
             )
         case .nothing:
             return AuraGramThemePalette(
-                backgroundTop: UIColor.black,
-                backgroundBottom: UIColor.black,
-                card: UIColor(red: 0.043, green: 0.043, blue: 0.051, alpha: 1),
+                backgroundTop: surfaces.backgroundTop,
+                backgroundBottom: surfaces.backgroundBottom,
+                card: surfaces.card,
                 cardElevated: UIColor(red: 0.094, green: 0.094, blue: 0.106, alpha: 1),
                 border: UIColor(white: 1.0, alpha: 0.18),
-                separator: UIColor(white: 1.0, alpha: 0.12),
-                primaryText: UIColor.white,
-                secondaryText: UIColor(white: 0.70, alpha: 1),
+                separator: surfaces.separator,
+                primaryText: surfaces.primaryText,
+                secondaryText: surfaces.secondaryText,
                 mutedText: UIColor(white: 0.48, alpha: 1),
                 accent: accent,
                 activeTile: accent,
@@ -107,28 +101,7 @@ struct AuraGramThemePalette {
 
 enum AuraGramUI {
     static func font(_ size: CGFloat, weight: UIFont.Weight = .regular, monospaced: Bool = false) -> UIFont {
-        let base = UIFont.systemFont(ofSize: size, weight: weight)
-        let design: UIFontDescriptor.SystemDesign
-        if monospaced {
-            design = .monospaced
-        } else {
-            switch AuraGramAppearance.fontChoice {
-            case .monospaced:
-                design = .monospaced
-            case .rounded:
-                design = .rounded
-            case .serif:
-                design = .serif
-            case .system:
-                design = .default
-            case .auto:
-                design = AuraGramAppearance.style == .nothing ? .monospaced : .rounded
-            }
-        }
-        if let descriptor = base.fontDescriptor.withDesign(design) {
-            return UIFont(descriptor: descriptor, size: size)
-        }
-        return base
+        AuraRowStyle.font(size, weight: weight, monospaced: monospaced)
     }
 
     static func label(_ text: String, size: CGFloat, weight: UIFont.Weight = .regular, color: UIColor, lines: Int = 0, align: NSTextAlignment = .left) -> UILabel {

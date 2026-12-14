@@ -15,6 +15,7 @@ import ItemListUI
 /// One folder page: the list host and its data (design sections 7 and 8). Moves the Postbox window ahead of the user
 /// (`chatListV2WindowRequest`), from the loaded rows and from a flight's planned rest.
 final class ChatListV2PageView: UIView {
+    private let auraBackdrop = AuraListBackdrop()
     let listView: ChatListV2ListView
     let data: ChatListV2PageData
     /// Taps and highlight on the hosted rows (`ListViewImpl`'s 0.08 s highlight, a touch that stopped moving content
@@ -277,6 +278,11 @@ final class ChatListV2PageView: UIView {
     }
 
     func update(size: CGSize, insets: UIEdgeInsets, transition: CoreListTransition) {
+        let host = self.data.interactionHost
+        if case .chatList = host.location {
+            let visible = !host.isSideList && !host.isInlineMode && host.currentState.presentationData.theme.overallDarkAppearance && AuraGramAppearance.chatCardsEnabled
+            self.auraBackdrop.update(in: self.layer, size: size, visible: visible)
+        }
         self.layout = (size, insets)
         self.layoutEmptyNodes(transition: .immediate)
         self.listView.frame = CGRect(origin: CGPoint(), size: size)

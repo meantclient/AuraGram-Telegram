@@ -30,6 +30,7 @@ private final class PreviewController: UIViewController, UITableViewDataSource {
     private let table = UITableView(frame: .zero, style: .plain)
     private let heading = UILabel()
     private let note = UILabel()
+    private let backdrop = AuraListBackdrop()
     private let dock = AuraGramDockView(frame: .zero)
     private let items = [
         UITabBarItem(title: "Чаты", image: UIImage(systemName: "bubble.left.and.bubble.right.fill"), tag: 0),
@@ -47,7 +48,7 @@ private final class PreviewController: UIViewController, UITableViewDataSource {
     override func viewDidLoad() {
         super.viewDidLoad()
         self.table.dataSource = self
-        self.table.rowHeight = 66
+        self.table.rowHeight = 72
         self.table.separatorStyle = .none
         self.table.separatorInset.left = 72
         self.heading.font = .systemFont(ofSize: 32, weight: .bold)
@@ -67,8 +68,8 @@ private final class PreviewController: UIViewController, UITableViewDataSource {
         guard self.appliedSize != self.view.bounds.size || self.appliedSafeInsets != self.view.safeAreaInsets else { return }
         self.appliedSize = self.view.bounds.size
         self.appliedSafeInsets = self.view.safeAreaInsets
-        self.heading.frame = CGRect(x: 22, y: 28, width: self.view.bounds.width - 44, height: 44)
-        self.note.frame = CGRect(x: 22, y: 78, width: self.view.bounds.width - 44, height: 20)
+        self.heading.frame = CGRect(x: 22, y: 43, width: self.view.bounds.width - 44, height: 44)
+        self.note.frame = CGRect(x: 22, y: 85, width: self.view.bounds.width - 44, height: 20)
         self.table.frame = CGRect(x: 0, y: 110, width: self.view.bounds.width, height: self.view.bounds.height - 110)
         self.table.contentInset.bottom = self.view.safeAreaInsets.bottom + 86
         self.show(style: AuraGramAppearance.style, selected: self.selected, animated: false)
@@ -123,7 +124,10 @@ private final class PreviewController: UIViewController, UITableViewDataSource {
         AuraGramAppearance.style = style
         self.heading.text = self.items[selected].title
         self.view.backgroundColor = style == .nothing ? .black : UIColor(red: 0.06, green: 0.08, blue: 0.13, alpha: 1)
-        self.table.backgroundColor = self.view.backgroundColor
+        self.backdrop.update(in: self.view.layer, size: self.view.bounds.size, visible: selected == 0)
+        self.table.backgroundColor = selected == 0 ? .clear : self.view.backgroundColor
+        self.heading.font = AuraRowStyle.font(28, weight: .bold)
+        self.note.textColor = AuraRowStyle(style).secondaryText
         self.table.reloadData()
         let size = self.dock.update(items: self.items, selected: selected, maximumWidth: self.view.bounds.width - 32, animated: animated)
         let frame = CGRect(x: (self.view.bounds.width - size.width) / 2, y: self.view.bounds.height - self.view.safeAreaInsets.bottom - 12 - 62, width: size.width, height: size.height)
@@ -168,10 +172,13 @@ private final class PreviewController: UIViewController, UITableViewDataSource {
             let pinned = indexPath.row < 2
             let height = self.table.rowHeight
             let width = tableView.bounds.width
-            let side = AuraRowStyle.outerInset
-            let plate = UIView(frame:CGRect(x:side,y:1,width:width - 2 * side,height:height - 2))
-            plate.backgroundColor = AuraRowStyle.fill(style,pinned:pinned)
-            plate.layer.cornerRadius = AuraRowStyle.radius(style)
+            let palette = AuraRowStyle(style)
+            let first = indexPath.row == 0 || indexPath.row == 2
+            let last = indexPath.row == 1 || indexPath.row == tableView.numberOfRows(inSection: 0) - 1
+            let plate = UIView(frame: AuraRowStyle.frame(in: CGRect(x: 0, y: 0, width: width, height: height), first: first, last: last))
+            plate.backgroundColor = palette.card
+            plate.layer.cornerRadius = AuraRowStyle.radius
+            plate.layer.maskedCorners = AuraRowStyle.corners(first: first, last: last)
             plate.layer.cornerCurve = .continuous
             cell.contentView.addSubview(plate)
             let avatar = UILabel()
@@ -187,28 +194,48 @@ private final class PreviewController: UIViewController, UITableViewDataSource {
             avatar.font = .systemFont(ofSize:20,weight:.bold)
             cell.contentView.addSubview(avatar)
             let time = UILabel()
-            time.text = "22:19"
-            time.textColor = .white
-            time.font = .systemFont(ofSize:12,weight:.bold)
-            time.backgroundColor = UIColor(white:1,alpha:0.14)
-            time.textAlignment = .center
-            let tw = ceil(time.intrinsicContentSize.width) + 2 * AuraRowStyle.timePadding
-            time.frame = CGRect(x:width-20-tw,y:10,width:tw,height:20)
-            time.layer.cornerRadius = 10
-            time.clipsToBounds = true
+            let right = width - AuraRowStyle.avatarInset
+            let x = avatar.frame.maxX + AuraRowStyle.textGap
+            time.text = ["22:19", "21:59", "20:16", "19:32", "17:51", "14:09", "12:02", "09:56", "Вчера", "Пт"][indexPath.row % 10]
+            time.textColor = palette.secondaryText
+            time.font = AuraRowStyle.font(12, weight: .medium)
+            let tw = ceil(time.intrinsicContentSize.width)
+            time.frame = CGRect(x: right - tw, y: 16, width: tw, height: 16)
             cell.contentView.addSubview(time)
-            let trailing = UILabel(frame:time.frame.offsetBy(dx:0,dy:24))
-            trailing.textAlignment = .right
-            trailing.text = pinned ? "⚑" : (indexPath.row % 2 == 0 ? " 54 " : "")
-            trailing.textColor = .white
-            trailing.font = .systemFont(ofSize:13,weight:.bold)
-            cell.contentView.addSubview(trailing)
+            var remaining = right
+            if pinned {
+                let pin = UIImageView(image: UIImage(systemName: "pin.fill"))
+                pin.contentMode = .scaleAspectFit
+                pin.tintColor = palette.secondaryText
+                pin.frame = CGRect(x: right - 16, y: 39, width: 16, height: 16)
+                remaining = pin.frame.minX - 10
+                cell.contentView.addSubview(pin)
+            } else if indexPath.row.isMultiple(of: 2) {
+                let count = UILabel()
+                count.text = ["24", "9", "54", "3", "999+"][indexPath.row / 2 % 5]
+                count.textAlignment = .center
+                count.font = AuraRowStyle.font(12, weight: .semibold)
+                let accent = AuraGramAppearance.effectiveAccent
+                count.backgroundColor = accent
+                count.textColor = AuraRowStyle.contrastingTextColor(for: accent)
+                let diameter = max(20, ceil(count.intrinsicContentSize.width) + 10)
+                count.frame = CGRect(x: right - diameter, y: height - 34, width: diameter, height: 20)
+                count.layer.cornerRadius = 10
+                count.clipsToBounds = true
+                remaining = count.frame.minX - 10
+                cell.contentView.addSubview(count)
+            }
+            if !last {
+                let line = UIView(frame: CGRect(x: x, y: height - 0.5, width: max(0, right - x), height: 0.5))
+                line.backgroundColor = palette.separator
+                cell.contentView.addSubview(line)
+            }
             for i in 0...1 {
-                let x = avatar.frame.maxX + 12
-                let label = UILabel(frame:CGRect(x:x,y:i == 0 ? 9 : 32,width:max(0,time.frame.minX-x-12),height:21))
-                label.font = .systemFont(ofSize:i == 0 ? 16 : 14,weight:i == 0 ? .bold : .medium)
-                label.textColor = i == 0 ? .white : UIColor(white:0.91,alpha:1)
-                label.text = i == 0 ? name : ["Это лучше","Фото","Новая версия готова","Созвонимся сегодня?"][indexPath.row % 4]
+                let maxX = i == 0 ? time.frame.minX - 10 : remaining
+                let label = UILabel(frame: CGRect(x: x, y: i == 0 ? 14 : 37, width: max(0, maxX - x), height: 20))
+                label.font = AuraRowStyle.font(i == 0 ? 16 : 14, weight: i == 0 ? .semibold : .regular)
+                label.textColor = i == 0 ? palette.primaryText : palette.secondaryText
+                label.text = i == 0 ? name : ["Это лучше", "Фото", "Новая версия готова", "Созвонимся сегодня?", "Посмотри, что получилось с новой темой", "Вышло обновление"][indexPath.row % 6]
                 cell.contentView.addSubview(label)
             }
             return cell

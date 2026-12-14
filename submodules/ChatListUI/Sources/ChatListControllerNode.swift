@@ -123,6 +123,7 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
     
     private var panRecognizer: InteractiveTransitionGestureRecognizer?
     
+    private let auraBackdrop = AuraListBackdrop()
     let leftSeparatorLayer: SimpleLayer
     
     private let _ready = Promise<Bool>()
@@ -1193,6 +1194,12 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
             transition.updateBackgroundColor(node: self, color: self.presentationData.theme.chatList.backgroundColor)
         }
         
+        if case .chatList = self.location {
+            let visible = !self.isInlineMode && !self.previewing && inlineNavigationLocation == nil &&
+                self.presentationData.theme.overallDarkAppearance && AuraGramAppearance.chatCardsEnabled
+            self.auraBackdrop.update(in: self.layer, size: layout.size, visible: visible)
+        }
+
         self.panRecognizer?.isEnabled = !isEditing
         
         transition.updateFrame(layer: self.leftSeparatorLayer, frame: CGRect(origin: CGPoint(x: -UIScreenPixel, y: 0.0), size: CGSize(width: UIScreenPixel, height: layout.size.height)))

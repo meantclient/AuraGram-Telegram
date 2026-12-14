@@ -91,6 +91,30 @@ private final class PreviewHubController: UIViewController {
         hub.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         self.view.addSubview(hub)
         self.hub = hub
+        func find(_ name: String, in view: UIView) -> UIControl? {
+            if view.accessibilityIdentifier == name { return view as? UIControl }
+            for child in view.subviews {
+                if let found = find(name, in: child) { return found }
+            }
+            return nil
+        }
+        for key in ["unreadGlow", "streamer"] {
+            guard let button = find("aura.quick." + key, in: hub) else { preconditionFailure("Missing toggle") }
+            AuraGramAppearance.setModBool(key, false)
+            button.sendActions(for: .touchUpInside)
+            precondition(AuraGramAppearance.modBool(key) && button.accessibilityValue == "Включено")
+            AuraGramAppearance.setModBool(key, false)
+            precondition(button.accessibilityValue == "Выключено")
+        }
+        AuraGramAppearance.setModBool("unreadGlow", true)
+        for width in [CGFloat(320), 375, 430] {
+            let frame = CGRect(x: 0, y: 0, width: width, height: 72)
+            let top = AuraRowStyle.frame(in: frame, first: true, last: false)
+            let bottom = AuraRowStyle.frame(in: frame, first: false, last: true)
+            precondition(top.maxY == 72 && bottom.minY == 0 && top.minX == width - top.maxX)
+            precondition(AuraRowStyle.corners(first: false, last: false).isEmpty)
+            precondition(AuraRowStyle.corners(first: true, last: true).rawValue == 15)
+        }
     }
 
     override func viewDidAppear(_ animated: Bool) {

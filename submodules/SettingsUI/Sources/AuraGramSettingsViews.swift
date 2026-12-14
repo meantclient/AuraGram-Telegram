@@ -107,6 +107,7 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
     private let searchField = UITextField()
     private let searchResultsStack = UIStackView()
     private let bentoStack = UIStackView()
+    private var quickUpdates: [(Bool) -> Void] = []
     private var env: AuraGramSettingsEnvironment
     private var appearanceObserver: NSObjectProtocol?
 
@@ -117,6 +118,7 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
         self.rebuild()
         self.appearanceObserver = NotificationCenter.default.addObserver(forName: AuraGramAppearance.changed, object: nil, queue: .main) { [weak self] note in
             if note.userInfo?[AuraGramAppearance.toggleChangeKey] as? Bool == true {
+                self?.quickUpdates.forEach { $0(true) }
                 return
             }
             self?.rebuild()
@@ -213,6 +215,7 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
             self.contentStack.removeArrangedSubview($0)
             $0.removeFromSuperview()
         }
+        self.quickUpdates.removeAll()
         self.bentoStack.arrangedSubviews.forEach {
             self.bentoStack.removeArrangedSubview($0)
             $0.removeFromSuperview()
@@ -254,27 +257,45 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
             self.bentoStack.addArrangedSubview(caption)
             self.bentoStack.addArrangedSubview(makeGroupedCard(rows: rows, palette: palette))
         }
-        func link(_ icon: String, _ title: String, _ page: AuraGramDestinationID, _ subtitle: String? = nil) -> UIView {
-            return AuraGramRowView(icon: icon, title: title, subtitle: subtitle, palette: palette, onTap: { [weak self] in
-                self?.env.onOpenSection(page)
-            })
+        func heading(_ title: String) {
+            self.bentoStack.addArrangedSubview(AuraGramUI.label(title, size: 15, weight: .bold, color: palette.secondaryText))
         }
-        let admin = AuraGramCosmetics.isAdmin(username: self.env.username)
-        group("Мой профиль", [
-            AuraGramRowView(icon:"person.crop.circle.fill",title:"Мой Aura ID",subtitle:"Статус, достижения, витрина и новости",palette:palette,onTap:{ [weak self] in self?.env.onCommunity(false) }),
-            link("rosette", "Мои бейджи", .badges, "Бейджи, рамка, эффекты и промокоды"),
+        func link(_ icon: String, _ title: String, _ page: AuraGramDestinationID, small: Bool = false, tinted: Bool = false) -> UIView {
+            return self.tile(icon, title, palette, small: small, tinted: tinted) { [weak self] in self?.env.onOpenSection(page) }
+        }
+        heading("Быстрые настройки")
+        self.tiles([
+            self.tile("video.slash.fill", "Режим стримера", palette, key: "streamer"),
+            link("lock.shield.fill", "Приватность", .privacy, tinted: true)
+        ], leading: 0.56)
+        self.tiles([
+            link("bubble.left.and.bubble.right.fill", "Чаты и папки", .chats, tinted: true),
+            self.tile("sun.max.fill", "Свечение непрочитанных", palette, key: "unreadGlow")
+        ], leading: 0.44)
+        self.tiles([
+            link("photo.fill", "Медиа", .media, small: true),
+            link("textformat.size", "Шрифт", .fonts, small: true),
+            link("dock.rectangle", "Таббар", .tabBar, small: true)
+        ])
+        heading("Мой профиль")
+        self.tiles([
+            self.tile("person.crop.circle.fill", "Мой Aura ID", palette, tinted: true) { [weak self] in self?.env.onCommunity(false) },
+            link("rosette", "Мои бейджи", .badges)
+        ], leading: 0.55)
+        self.bentoStack.addArrangedSubview(makeGroupedCard(rows: [
             AuraGramRowView(icon: "icloud.fill", title: "Синхронизация", subtitle: "Подключить аккаунт и опубликовать оформление", palette: palette, onTap: { [weak self] in
                 self?.env.onOpenCloudGifts(false)
             })
-        ])
-        if admin {
-            group("Для создателей", [
-                AuraGramRowView(icon:"crown.fill",title:"Панель создателя",subtitle:"Aura ID, рекомендации, коллекции и новости",palette:palette,onTap:{ [weak self] in self?.env.onCommunity(true) }),
-                AuraGramRowView(icon: "gift.fill", title: "Выдать подарок", subtitle: "По ссылке Telegram · История и отзыв", palette: palette, onTap: { [weak self] in
-                    self?.env.onOpenCloudGifts(true)
-                }),
-                link("ticket.fill", "Промокоды и примерка", .admin, "Создать код или примерить украшения")
-            ])
+        ], palette: palette))
+        if AuraGramCosmetics.isAdmin(username: self.env.username) {
+            heading("Для создателей")
+            self.bentoStack.addArrangedSubview(makeGroupedCard(rows: [
+                AuraGramRowView(icon:"crown.fill",title:"Панель создателя",subtitle:"Aura ID, рекомендации, коллекции и новости",palette:palette,onTap:{ [weak self] in self?.env.onCommunity(true) })
+            ], palette: palette))
+            self.tiles([
+                self.tile("gift.fill", "Выдать подарок", palette, tinted: true) { [weak self] in self?.env.onOpenCloudGifts(true) },
+                link("ticket.fill", "Промокоды и примерка", .admin)
+            ], leading: 0.46)
         }
         group("Связь", [
             AuraGramRowView(icon: "network", title: "Telegram без VPN", subtitle: "Автоподбор и резервные прокси", palette: palette, onTap: { [weak self] in
@@ -287,16 +308,6 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
                 self?.env.onOpenMAX()
             })
         ])
-        group("Общение", [
-            link("bubble.left.and.bubble.right.fill", "Чаты и папки", .chats),
-            link("lock.shield.fill", "Приватность", .privacy),
-            link("photo.on.rectangle.angled", "Медиа", .media)
-        ])
-
-        self.bentoStack.addArrangedSubview(makeGroupedCard(rows: [
-            link("textformat.size", "Шрифт приложения", .fonts),
-            link("dock.rectangle", "Таббар и анимации", .tabBar)
-        ], palette: palette))
         group("AuraGram", [
             AuraGramRowView(icon:"arrow.down.circle.fill",title:"Обновления AuraStore",subtitle:"Проверить версию AuraGram",palette:palette,onTap:{ [weak self] in self?.env.onUpdates() }),
             AuraGramRowView(icon: "paperplane.fill", title: "Канал проекта", rightText: "@auragrammod", palette: palette, onTap: { [weak self] in
@@ -313,7 +324,7 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
                 actions.append((title: "Закрыть", isPrimary: false, isDestructive: false, handler: {}))
                 self.env.onPresent(AuraGramModalAlertController(title: "Создатели AuraGram", message: "Открыть профиль в Telegram", actions: actions))
             }),
-            link("info.circle", "О моде и сброс настроек", .advanced)
+            AuraGramRowView(icon: "info.circle", title: "О моде и сброс настроек", palette: palette, onTap: { [weak self] in self?.env.onOpenSection(.advanced) })
         ])
 
         let footer = AuraGramUI.label("AuraGram 0.9 Beta · GPLv3", size: 12, weight: .medium, color: palette.mutedText, lines: 0, align: .center)
@@ -322,51 +333,93 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
         self.applySearchFilter()
     }
 
-    private func makeBrandHeader(palette: AuraGramThemePalette) -> UIView {
-        let holder = UIView()
-        holder.translatesAutoresizingMaskIntoConstraints = false
-
-        let iconView = UIImageView(image: UIImage(named: "AuraGramLogo.jpg"))
-        iconView.contentMode = .scaleAspectFill
-        iconView.clipsToBounds = true
-        iconView.layer.cornerRadius = 14
-        iconView.layer.cornerCurve = .continuous
-        iconView.backgroundColor = palette.cardElevated
-        iconView.translatesAutoresizingMaskIntoConstraints = false
-        if iconView.image == nil {
-            let letter = AuraGramUI.label("A", size: 22, weight: .bold, color: palette.accent, lines: 1, align: .center)
-            letter.translatesAutoresizingMaskIntoConstraints = false
-            iconView.addSubview(letter)
-            NSLayoutConstraint.activate([
-                letter.centerXAnchor.constraint(equalTo: iconView.centerXAnchor),
-                letter.centerYAnchor.constraint(equalTo: iconView.centerYAnchor)
-            ])
+    // Each row has its own proportions. Label constraints grow the whole row on smaller phones.
+    private func tiles(_ items: [UIView], leading: CGFloat? = nil) {
+        let line = UIStackView(arrangedSubviews: items)
+        line.axis = .horizontal
+        line.spacing = 10
+        if let leading, items.count == 2 {
+            items[0].widthAnchor.constraint(equalTo: line.widthAnchor, multiplier: leading, constant: -line.spacing * leading).isActive = true
+        } else {
+            line.distribution = .fillEqually
         }
+        self.bentoStack.addArrangedSubview(line)
+    }
 
-        let nameLabel = AuraGramUI.label("AuraGram", size: 20, weight: .bold, color: palette.primaryText, lines: 1)
-        let subLabel = AuraGramUI.label("Версия 1.0 · янки и снежный -w-", size: 13, weight: .medium, color: palette.secondaryText, lines: 1)
-        subLabel.adjustsFontSizeToFitWidth = true
-        subLabel.minimumScaleFactor = 0.85
-
-        let textStack = UIStackView(arrangedSubviews: [nameLabel, subLabel])
-        textStack.axis = .vertical
-        textStack.spacing = 2
-        textStack.translatesAutoresizingMaskIntoConstraints = false
-
-        holder.addSubview(iconView)
-        holder.addSubview(textStack)
+    private func tile(_ icon: String, _ text: String, _ palette: AuraGramThemePalette, key: String? = nil,
+                      small: Bool = false, tinted: Bool = false, action: (() -> Void)? = nil) -> UIView {
+        let button = UIControl()
+        button.layer.cornerRadius = small ? 19 : 23
+        button.layer.cornerCurve = .continuous
+        button.layer.borderWidth = 0.5
+        button.layer.borderColor = palette.border.cgColor
+        button.isAccessibilityElement = true
+        button.accessibilityLabel = text
+        button.accessibilityTraits = .button
+        let image = UIImageView(image: AuraGramUI.iconImage(icon, pointSize: small ? 17 : 20))
+        image.contentMode = .scaleAspectFit
+        let label = AuraGramUI.label(text, size: small ? 13 : 15, weight: .bold, color: palette.primaryText)
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let margin: CGFloat = small ? 12 : 15
+        for child in [image, label] {
+            child.translatesAutoresizingMaskIntoConstraints = false
+            child.isUserInteractionEnabled = false
+            button.addSubview(child)
+        }
         NSLayoutConstraint.activate([
-            iconView.leadingAnchor.constraint(equalTo: holder.leadingAnchor, constant: 4),
-            iconView.topAnchor.constraint(equalTo: holder.topAnchor, constant: 4),
-            iconView.bottomAnchor.constraint(equalTo: holder.bottomAnchor, constant: -4),
-            iconView.widthAnchor.constraint(equalToConstant: 48),
-            iconView.heightAnchor.constraint(equalToConstant: 48),
-
-            textStack.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 12),
-            textStack.trailingAnchor.constraint(equalTo: holder.trailingAnchor, constant: -4),
-            textStack.centerYAnchor.constraint(equalTo: iconView.centerYAnchor)
+            button.heightAnchor.constraint(greaterThanOrEqualToConstant: small ? 82 : 102),
+            image.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: margin),
+            image.topAnchor.constraint(equalTo: button.topAnchor, constant: margin),
+            image.widthAnchor.constraint(equalToConstant: small ? 21 : 24),
+            image.heightAnchor.constraint(equalTo: image.widthAnchor),
+            label.leadingAnchor.constraint(equalTo: image.leadingAnchor),
+            label.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -margin + 3),
+            label.topAnchor.constraint(greaterThanOrEqualTo: image.bottomAnchor, constant: small ? 10 : 14),
+            label.bottomAnchor.constraint(equalTo: button.bottomAnchor, constant: -margin)
         ])
-        return holder
+        image.tintColor = palette.accent
+        button.backgroundColor = tinted ? palette.mintTile : palette.card
+        if let key {
+            let toggle = AuraGramSwitch(frame: .zero)
+            toggle.isUserInteractionEnabled = false
+            toggle.isAccessibilityElement = false
+            toggle.onTintColor = palette.activeTileText.withAlphaComponent(0.76)
+            toggle.offTrackColor = palette.cardElevated
+            button.addSubview(toggle)
+            NSLayoutConstraint.activate([
+                toggle.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -12),
+                toggle.centerYAnchor.constraint(equalTo: image.centerYAnchor)
+            ])
+            button.accessibilityIdentifier = "aura.quick." + key
+            let sync: (Bool) -> Void = { [weak button, weak toggle, weak label, weak image] animated in
+                let on = AuraGramAppearance.modBool(key)
+                toggle?.setOn(on, animated: animated)
+                button?.accessibilityValue = on ? "Включено" : "Выключено"
+                button?.backgroundColor = on ? palette.activeTile : palette.card
+                label?.textColor = on ? palette.activeTileText : palette.primaryText
+                image?.tintColor = on ? palette.activeTileText : palette.accent
+            }
+            sync(false)
+            self.quickUpdates.append(sync)
+            button.addAction(UIAction { _ in
+                AuraGramAppearance.setModBool(key, !AuraGramAppearance.modBool(key))
+            }, for: .touchUpInside)
+        } else {
+            if !small {
+                let arrow = UIImageView(image: AuraGramUI.iconImage("chevron.right", pointSize: 12))
+                arrow.tintColor = palette.secondaryText
+                arrow.translatesAutoresizingMaskIntoConstraints = false
+                button.addSubview(arrow)
+                NSLayoutConstraint.activate([
+                    arrow.centerYAnchor.constraint(equalTo: image.centerYAnchor),
+                    arrow.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -margin)
+                ])
+            }
+            button.addAction(UIAction { _ in action?() }, for: .touchUpInside)
+        }
+        button.addAction(UIAction { [weak button] _ in button?.alpha = 0.68 }, for: [.touchDown, .touchDragEnter])
+        button.addAction(UIAction { [weak button] _ in button?.alpha = 1 }, for: [.touchUpInside, .touchCancel, .touchUpOutside, .touchDragExit])
+        return button
     }
 
     private func makeAppearanceCard(palette: AuraGramThemePalette) -> UIView {
@@ -462,11 +515,13 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
 
         let palette = AuraGramThemePalette.current()
         var catalog: [AuraGramSearchEntry] = [
+            AuraGramSearchEntry(icon: "person.crop.circle.fill", title: "Мой Aura ID", subtitle: "Статус, достижения, витрина и новости", keywords: "уровень профиль", action: { [weak self] in self?.env.onCommunity(false) }),
+            AuraGramSearchEntry(icon: "arrow.down.circle.fill", title: "Обновления AuraStore", subtitle: "Проверить версию AuraGram", keywords: "версия обновить", action: { [weak self] in self?.env.onUpdates() }),
             AuraGramSearchEntry(icon: "paintpalette.fill", title: "Оформление", subtitle: "Дизайн-система, акцент, форма аватара, рамка", keywords: "оформление дизайн материал liquid glass nothing акцент форма", action: { [weak self] in self?.env.onOpenSection(.appearance) }),
             AuraGramSearchEntry(icon: "textformat.size", title: "Шрифты клиента", subtitle: AuraGramAppearance.fontChoice.title, keywords: "шрифт моноширинный nothing manrope rounded serif", action: { [weak self] in self?.env.onOpenSection(.fonts) }),
             AuraGramSearchEntry(icon: "dock.rectangle", title: "Таббар и вид", subtitle: "Плавающий таббар, подписи, компактность", keywords: "таббар панель нижняя подпись dock анимация", action: { [weak self] in self?.env.onOpenSection(.tabBar) }),
-            AuraGramSearchEntry(icon: "lock.shield.fill", title: "Приватность (Режим призрака)", subtitle: "Скрыть онлайн, прочтение, печатает, антиудаление", keywords: "приватность призрак онлайн чтение печатает истории антиудаление звонки", action: { [weak self] in self?.env.onOpenSection(.privacy) }),
-            AuraGramSearchEntry(icon: "bubble.left.and.bubble.right.fill", title: "Чаты и папки", subtitle: "Карточки чатов, капсулы, порядок вкладок, секунды", keywords: "чаты папки карточки секунды каналы истории", action: { [weak self] in self?.env.onOpenSection(.chats) }),
+            AuraGramSearchEntry(icon: "lock.shield.fill", title: "Приватность (Режим призрака)", subtitle: "Скрыть онлайн, прочтение, печатает, антиудаление", keywords: "стример стримера трансляция экран приватность призрак онлайн чтение печатает истории антиудаление звонки", action: { [weak self] in self?.env.onOpenSection(.privacy) }),
+            AuraGramSearchEntry(icon: "bubble.left.and.bubble.right.fill", title: "Чаты и папки", subtitle: "Карточки чатов, капсулы, порядок вкладок, секунды", keywords: "свечение непрочитанных чаты папки карточки секунды каналы истории", action: { [weak self] in self?.env.onOpenSection(.chats) }),
             AuraGramSearchEntry(icon: "photo.on.rectangle.angled", title: "Медиа и анимации", subtitle: "HD фото, автозапуск GIF, спойлеры, кэш", keywords: "медиа кэш фото видео gif стикеры", action: { [weak self] in self?.env.onOpenSection(.media) }),
             AuraGramSearchEntry(icon: "icloud.fill", title: "Синхронизация", subtitle: "Вход и публикация оформления", keywords: "облако подарки nft нфт профиль бот сервер", action: { [weak self] in self?.env.onOpenCloudGifts(false) }),
             AuraGramSearchEntry(icon: "network", title: "Telegram без VPN", subtitle: "Подобрать публичный прокси", keywords: "proxy прокси vpn впн подключение", action: { [weak self] in self?.env.onFindProxy() }),
@@ -476,6 +531,7 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
             AuraGramSearchEntry(icon: "slider.horizontal.3", title: "Дополнительно и о моде", subtitle: "Экспорт настроек, сброс, первый вход, создатели", keywords: "дополнительно сброс экспорт версия создатели лицензия вход", action: { [weak self] in self?.env.onOpenSection(.advanced) })
         ]
         if AuraGramCosmetics.isAdmin(username: self.env.username) {
+            catalog.append(AuraGramSearchEntry(icon: "crown.fill", title: "Панель создателя", subtitle: "Aura ID, рекомендации, коллекции и новости", keywords: "админ admin выдача", action: { [weak self] in self?.env.onCommunity(true) }))
             catalog.append(AuraGramSearchEntry(icon: "gift.fill", title: "Выдать подарок", subtitle: "По ссылке Telegram · История и отзыв", keywords: "выдача подарки nft нфт админ отзыв", action: { [weak self] in self?.env.onOpenCloudGifts(true) }))
             catalog.append(AuraGramSearchEntry(icon: "crown.fill", title: "Промокоды и примерка", subtitle: "Создать код или примерить украшение", keywords: "админ admin бейджи промокоды nft рамка", action: { [weak self] in self?.env.onOpenSection(.admin) }))
         }
@@ -1422,15 +1478,15 @@ final class AuraGramSectionPageView: UIView {
         self.stack.addArrangedSubview(makeGroupedCard(rows: [
             AuraGramRowView(
                 icon: "rectangle.grid.1x2.fill",
-                title: "Карточки чатов в списке",
-                subtitle: "скруглённые блоки с отступами в стиле AuraGram",
-                infoText: "Рисует каждый чат отдельной скруглённой карточкой с отступами и скрывает разделители.",
+                title: "Группировать чаты",
+                subtitle: "Закреплённые и остальные чаты в отдельных блоках",
+                infoText: "Объединяет чаты в блоки с тонкими разделителями.",
                 switchInitial: AuraGramAppearance.chatCardsEnabled,
                 palette: palette,
                 onToggle: { val in AuraGramAppearance.chatCardsEnabled = val },
                 onInfoTap: { [weak self] in
                     guard let self else { return }
-                    showInfoSheet(title: "Карточки чатов", message: "Оформляет список чатов отдельными скруглёнными карточками без сплошных полос-разделителей.", env: self.env)
+                    showInfoSheet(title: "Карточки чатов", message: "Закреплённые чаты собраны в отдельный блок сверху. Порядок чатов сохраняется.", env: self.env)
                 }
             ),
             AuraGramRowView(

@@ -153,15 +153,117 @@ public enum AuraContacts {
     public static func locked(_ account:Int64,_ id:Int64) -> Bool { UserDefaults.standard.bool(forKey:lockKey(account,id)) }
 }
 
-/// Metrics shared by the native row renderer and the offline UIKit layout fixture.
-public enum AuraRowStyle {
-    public static let outerInset: CGFloat = 8
-    public static let avatarInset: CGFloat = 21
-    public static let timePadding: CGFloat = 7
-    public static func radius(_ style:AuraGramAppearanceStyle) -> CGFloat { style == .nothing ? 8 : 13 }
-    public static func diameter(_ base:CGFloat) -> CGFloat { min(54,max(42,floor(base * 48 / 17))) }
-    public static func fill(_ style:AuraGramAppearanceStyle, pinned:Bool) -> UIColor {
-        if style == .nothing { return UIColor(white:pinned ? 0.14 : 0.065,alpha:1) }
-        return pinned ? UIColor(red:85/255,green:92/255,blue:108/255,alpha:1) : UIColor(red:44/255,green:48/255,blue:57/255,alpha:1)
+/// Shared by the settings cards, both chat list hosts and the simulator fixture.
+public struct AuraRowStyle {
+    public let backgroundTop: UIColor
+    public let backgroundBottom: UIColor
+    public let card: UIColor
+    public let separator: UIColor
+    public let primaryText: UIColor
+    public let secondaryText: UIColor
+
+    public init(_ style: AuraGramAppearanceStyle) {
+        switch style {
+        case .liquidGlass:
+            self.backgroundTop = UIColor(red: 0.055, green: 0.082, blue: 0.133, alpha: 1)
+            self.backgroundBottom = UIColor(red: 0.028, green: 0.043, blue: 0.075, alpha: 1)
+            self.card = UIColor(red: 0.075, green: 0.106, blue: 0.161, alpha: 0.88)
+            self.separator = UIColor(white: 1.0, alpha: 0.08)
+            self.primaryText = UIColor(red: 0.949, green: 0.961, blue: 0.984, alpha: 1)
+            self.secondaryText = UIColor(red: 0.635, green: 0.690, blue: 0.784, alpha: 1)
+        case .material3:
+            self.backgroundTop = UIColor(red: 0.172, green: 0.246, blue: 0.382, alpha: 1)
+            self.backgroundBottom = UIColor(red: 0.028, green: 0.046, blue: 0.080, alpha: 1)
+            self.card = UIColor(red: 0.064, green: 0.099, blue: 0.153, alpha: 1)
+            self.separator = UIColor(white: 1.0, alpha: 0.09)
+            self.primaryText = UIColor(red: 0.953, green: 0.957, blue: 0.973, alpha: 1)
+            self.secondaryText = UIColor(red: 0.662, green: 0.738, blue: 0.724, alpha: 1)
+        case .nothing:
+            self.backgroundTop = UIColor.black
+            self.backgroundBottom = UIColor.black
+            self.card = UIColor(red: 0.043, green: 0.043, blue: 0.051, alpha: 1)
+            self.separator = UIColor(white: 1.0, alpha: 0.12)
+            self.primaryText = UIColor.white
+            self.secondaryText = UIColor(white: 0.70, alpha: 1)
+        }
+    }
+
+    public static func font(_ size: CGFloat, weight: UIFont.Weight = .regular, monospaced: Bool = false) -> UIFont {
+        let base = UIFont.systemFont(ofSize: size, weight: weight)
+        let design: UIFontDescriptor.SystemDesign
+        if monospaced {
+            design = .monospaced
+        } else {
+            switch AuraGramAppearance.fontChoice {
+            case .monospaced:
+                design = .monospaced
+            case .rounded:
+                design = .rounded
+            case .serif:
+                design = .serif
+            case .system:
+                design = .default
+            case .auto:
+                design = AuraGramAppearance.style == .nothing ? .monospaced : .rounded
+            }
+        }
+        if let descriptor = base.fontDescriptor.withDesign(design) {
+            return UIFont(descriptor: descriptor, size: size)
+        }
+        return base
+    }
+
+    public static func contrastingTextColor(for background: UIColor) -> UIColor {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        background.getRed(&r, green: &g, blue: &b, alpha: &a)
+        let luminance = 0.299 * r + 0.587 * g + 0.114 * b
+        return luminance > 0.64 ? UIColor(red: 0.05, green: 0.07, blue: 0.11, alpha: 1.0) : UIColor.white
+    }
+
+    public static let outerInset: CGFloat = 16
+    public static let avatarInset: CGFloat = outerInset + 14
+    public static let textGap: CGFloat = 12
+    public static let groupGap: CGFloat = 6
+    public static let radius: CGFloat = 22
+
+    public static func diameter(_ base: CGFloat) -> CGFloat { min(54, max(40, floor(base * 44 / 17))) }
+
+    public static func corners(first: Bool, last: Bool) -> CACornerMask {
+        var mask: CACornerMask = []
+        if first { mask.formUnion([.layerMinXMinYCorner, .layerMaxXMinYCorner]) }
+        if last { mask.formUnion([.layerMinXMaxYCorner, .layerMaxXMaxYCorner]) }
+        return mask
+    }
+
+    public static func frame(in bounds: CGRect, first: Bool, last: Bool) -> CGRect {
+        let top = first ? groupGap : 0
+        let bottom = last ? groupGap : 0
+        return CGRect(x: bounds.minX + outerInset, y: bounds.minY + top,
+                      width: max(0, bounds.width - 2 * outerInset), height: max(0, bounds.height - top - bottom))
+    }
+}
+
+/// A single stationary background behind the list, independent of row reuse and scrolling.
+public final class AuraListBackdrop {
+    private let layer = CAGradientLayer()
+    private var applied: AuraGramAppearanceStyle?
+
+    public init() {}
+
+    public func update(in host: CALayer, size: CGSize, visible: Bool) {
+        guard visible else {
+            if self.layer.superlayer != nil { self.layer.removeFromSuperlayer() }
+            return
+        }
+        let style = AuraGramAppearance.style
+        guard self.applied != style || self.layer.superlayer !== host || self.layer.bounds.size != size else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if self.layer.superlayer !== host { host.insertSublayer(self.layer, at: 0) }
+        let palette = AuraRowStyle(style)
+        self.layer.colors = [palette.backgroundTop.cgColor, palette.backgroundBottom.cgColor]
+        self.layer.frame = CGRect(origin: .zero, size: size)
+        self.applied = style
+        CATransaction.commit()
     }
 }
