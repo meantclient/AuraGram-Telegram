@@ -274,8 +274,10 @@ func infoItems(
             var details: [String] = []
             var badgeAction: ((ASDisplayNode, Promise<Bool>?) -> Void)?
             if let badge = AuraGramCosmetics.badges.first(where: { $0.id == style.badge }) {
-                details.append(badge.title)
-                badgeAction = auraInfo(badge.title,badge.details,badge.iconName,AuraGramAppearance.color(fromHex:badge.colorHex) ?? .systemBlue)
+                if AuraGramCloudGifts.member(account:context.account,peerId:user.id)?.badges.contains(badge.id) != true {
+                    details.append(badge.title)
+                    badgeAction = auraInfo(badge.title,badge.details,badge.iconName,AuraGramAppearance.color(fromHex:badge.colorHex) ?? .systemBlue)
+                }
             }
             if style.premium { details.append("★ Aura Premium") }
             if let stars = style.stars { details.append("\(stars) ★") }

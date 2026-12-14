@@ -23,6 +23,7 @@ struct AuraGramSettingsEnvironment {
     var onFindProxy: () -> Void = {}
     var onOpenMAX: () -> Void = {}
     var onCommunity: (Bool) -> Void = { _ in }
+    var onRedeem: (String,@escaping (String?) -> Void) -> Void = { _,done in done("Нужен вход в AuraGram.") }
     var onSound: (String) -> Void = { _ in }
     var onBanner: () -> Void = {}
     var onUpdates: () -> Void = {}
@@ -1343,7 +1344,7 @@ final class AuraGramSectionPageView: UIView {
 
     private func presentPromoRedeemModal(palette: AuraGramThemePalette) {
         let field = UITextField()
-        field.placeholder = "AG-XXXXXX-XXXX"
+        field.placeholder = "AURA-… или AG-…"
         field.backgroundColor = palette.cardElevated
         field.textColor = palette.primaryText
         field.font = AuraGramUI.font(16, weight: .semibold, monospaced: true)
@@ -1361,7 +1362,16 @@ final class AuraGramSectionPageView: UIView {
             actions: [
                 (title: "Активировать", isPrimary: true, isDestructive: false, handler: { [weak self] in
                     guard let self else { return }
-                    switch AuraGramCosmetics.redeemPromoCode(field.text ?? "") {
+                    let code = (field.text ?? "").trimmingCharacters(in:.whitespacesAndNewlines).uppercased()
+                    if code.hasPrefix("AURA-") {
+                        self.env.onRedeem(code) { [weak self] error in
+                            guard let self else { return }
+                            if error == nil { self.selectedBadgeTab = 0; self.rebuild() }
+                            showInfoSheet(title:error == nil ? "Бейдж получен" : "Промокод",message:error ?? "Он появится в разделе «Мои значки».",env:self.env)
+                        }
+                        return
+                    }
+                    switch AuraGramCosmetics.redeemPromoCode(code) {
                     case let .success(msg):
                         showInfoSheet(title: "Код активирован!", message: msg, env: self.env)
                         self.rebuild()

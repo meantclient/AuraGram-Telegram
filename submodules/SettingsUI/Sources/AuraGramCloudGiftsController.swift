@@ -468,9 +468,15 @@ final class AuraGramCloudGiftsController: UIViewController {
 
     @objc private func publishTapped() {
         #if !AURAGRAM_PREVIEW
-        guard let style = AuraGramCosmetics.style(for: self.username) else { return }
-        self.alert("Бейдж, рамка, цвет имени, эффекты, подпись, звёзды и выбранное украшение будут видны другим пользователям AuraGram. После изменений нажми эту кнопку снова.", confirm: "Опубликовать") { [weak self] in
-            self?.submit(style)
+        guard var style = AuraGramCosmetics.style(for: self.username) else { return }
+        var message = "Рамка, цвет имени, эффекты, подпись, звёзды и выбранное украшение будут видны другим пользователям AuraGram."
+        if !self.isCreator, let badge = style.badge, !(UserDefaults.standard.stringArray(forKey:"auragram.earned.\(self.accountId)") ?? []).contains(badge) {
+            style.badge = nil
+            message += "\nВыбранный значок пока не подтверждён сервером. Опубликовать остальные изменения?"
+        }
+        let published = style
+        self.alert(message, confirm: "Опубликовать") { [weak self] in
+            self?.submit(published)
         }
         #endif
     }

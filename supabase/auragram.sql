@@ -36,6 +36,10 @@ create table if not exists auragram.bulletins (
 create table if not exists auragram.collections (
     name text primary key, actor bigint not null, created timestamptz default now()
 );
+create table if not exists auragram.badge_codes (
+    digest text primary key, actor bigint not null, badge text not null,
+    expires timestamptz not null default now() + interval '7 days'
+);
 create table if not exists auragram.options (key text primary key, enabled boolean not null);
 -- Do not infer the order of historical signups from their Telegram IDs.
 insert into auragram.members(uid) select distinct uid from auragram.sessions where expires>now() on conflict do nothing;
@@ -51,6 +55,7 @@ declare
     admin boolean;
     gift auragram.gifts;
     handle_name text;
+    awarded text;
 begin
     if p_action = 'health' then
         return '{"ready":true}';
@@ -97,6 +102,17 @@ begin
         if not found then return '{"status":404}'; end if;
         if not gift.featured and (p_input->>'enabled')::boolean and (select count(*) from auragram.gifts where recipient_id=caller and visible and featured and not revoked)>=6 then return '{"status":409}'; end if;
         update auragram.gifts set featured=(p_input->>'enabled')::boolean where id=gift.id;
+    elsif p_action='issueCode' then
+        if not admin then return '{"status":403}'; end if;
+        delete from auragram.badge_codes where expires <= now();
+        if (select count(*) from auragram.badge_codes where actor=caller)>=100 then return '{"status":409}'; end if;
+        insert into auragram.badge_codes(digest,actor,badge) values(p_input->>'digest',caller,p_input->>'value') on conflict do nothing;
+        if not found then return '{"status":409}'; end if;
+    elsif p_action='redeemCode' then
+        delete from auragram.badge_codes where digest=p_input->>'digest' and expires>now() returning badge into awarded;
+        if not found then return '{"status":404}'; end if;
+        insert into auragram.members(uid,badges) values(caller,array[awarded])
+        on conflict(uid) do update set badges=array_append(array_remove(auragram.members.badges,awarded),awarded);
     elsif p_action='mood' then
         update auragram.members set mood=nullif(p_input->>'value','') where uid=caller;
     elsif p_action in ('number','recommend','badge','news','unnews','flag','collection') then
@@ -127,7 +143,8 @@ begin
     elsif p_action='logout' then
         delete from auragram.sessions where digest=p_session;
     elsif p_action='style' then
-        if not admin and p_input->'style'->>'badge' in ('developer','manager') then
+        if not admin and p_input->'style'->>'badge' is not null
+           and not exists(select 1 from auragram.members m where m.uid=caller and (p_input->'style'->>'badge')=any(m.badges)) then
             return '{"status":403}';
         end if;
         if p_input->'style'='null'::jsonb then
@@ -144,7 +161,9 @@ begin
                 'recommendation',case when coalesce((select enabled from auragram.options where key='recommendations'),true) then m.recommendation end)
                 from auragram.members m where m.uid=target),
             'showcase',coalesce((select enabled from auragram.options where key='showcase'),true),
-            'style',(select data from auragram.styles where uid=target),
+            'style',(select case when exists(select 1 from auragram.creators c where c.uid=target)
+                 or exists(select 1 from auragram.members m where m.uid=target and (s.data->>'badge')=any(m.badges))
+                 then s.data else s.data-'badge' end from auragram.styles s where s.uid=target),
             'gifts',coalesce((select jsonb_agg(to_jsonb(g)-'actor'-'request_key'-'revoked' order by g.id desc)
                 from auragram.gifts g where recipient_id=target and not revoked and (visible or caller=target)), '[]'));
     elsif p_action='history' then

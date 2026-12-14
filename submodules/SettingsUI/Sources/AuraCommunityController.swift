@@ -74,6 +74,7 @@ final class AuraCommunityController: UITableViewController {
                 Row("Рекомендовать", "В профиле будут видны дата, причина и автор", "checkmark.seal.fill") { [weak self] in self?.prompt("Рекомендация", "Причина · до 150 символов", "recommend", target: true) },
                 Row("Снять рекомендацию", "Убрать отметку из профиля", "minus.circle") { [weak self] in self?.prompt("Снять рекомендацию", "", "recommend", target: true) },
                 Row("Бейджи", "Выдать или отозвать значок", "rosette") { [weak self] in self?.chooseBadge() },
+                Row("Промокод на бейдж", "Одна активация в течение семи дней", "ticket.fill") { [weak self] in self?.chooseBadge(code:true) },
                 Row("Создать коллекцию", "Выбери её в конструкторе при выдаче", "square.stack.3d.up") { [weak self] in self?.prompt("Новая коллекция", "Название · до 36 символов", "collection") },
                 Row("Опубликовать новость", "Покажется у всех в «Мой Aura ID»", "megaphone.fill") { [weak self] in self?.prompt("Новость", "Текст · до 450 символов", "news") }
             ]))
@@ -109,11 +110,16 @@ final class AuraCommunityController: UITableViewController {
         self.sections.append(("Новости AuraGram",news.isEmpty ? [Row("Новостей пока нет","","newspaper")] : news))
     }
 
-    private func chooseBadge() {
+    private func chooseBadge(code:Bool = false) {
         let menu = UIAlertController(title: "Выбери бейдж", message: nil, preferredStyle: .alert)
         for badge in AuraGramCosmetics.badges {
             menu.addAction(UIAlertAction(title: badge.title, style: .default) { [weak self] _ in
-                self?.prompt(badge.title, "", "badge", target: true, badge: badge.id)
+                if code {
+                    let token = "AURA-" + String(UUID().uuidString.replacingOccurrences(of:"-",with:"").prefix(24))
+                    self?.confirm("Создать одноразовый код на «\(badge.title)»?",["action":"issueCode","value":badge.id,"code":token])
+                } else {
+                    self?.prompt(badge.title, "", "badge", target: true, badge: badge.id)
+                }
             })
         }
         menu.addAction(UIAlertAction(title: "Отмена", style: .cancel))
@@ -171,7 +177,14 @@ final class AuraCommunityController: UITableViewController {
             switch result {
             case .success:
                 self.reload()
-                if self.admin { self.notice("Изменения сохранены.") }
+                if let code = body["code"] as? String {
+                    let alert = UIAlertController(title:"Код на 7 дней",message:code,preferredStyle:.alert)
+                    alert.addAction(UIAlertAction(title:"Скопировать",style:.default) { _ in
+                        UIPasteboard.general.setItems([["public.utf8-plain-text":code]],options:[.localOnly:true,.expirationDate:Date().addingTimeInterval(600)])
+                    })
+                    alert.addAction(UIAlertAction(title:"Готово",style:.cancel))
+                    self.present(alert,animated:true)
+                } else if self.admin { self.notice("Изменения сохранены.") }
             case let .failure(error): self.notice(error.localizedDescription)
             }
         }

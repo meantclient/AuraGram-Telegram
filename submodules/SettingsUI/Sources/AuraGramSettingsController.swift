@@ -138,6 +138,22 @@ private func makeEnvironment(
             }
             controller.present(UINavigationController(rootViewController:AuraCommunityController(context:context,admin:admin)),animated:AuraOptions.motion,completion:nil)
         },
+        onRedeem: { code,done in
+            let uid = context.account.peerId.id._internalGetInt64Value()
+            guard AuraGramCloudGifts.isConnected(accountId:uid) else { done("Сначала подключись через @auraloginbot."); return }
+            AuraGramCloudGifts.edit(uid,["action":"redeemCode","code":code]) { result in
+                switch result {
+                case .success:
+                    AuraGramCloudGifts.dashboard(uid) { board in
+                        if case let .success(data) = board {
+                            UserDefaults.standard.set(data.badges,forKey:"auragram.earned.\(uid)")
+                        }
+                        done(nil)
+                    }
+                case let .failure(error): done(error.localizedDescription)
+                }
+            }
+        },
         onSound: { [weak controller] key in
             let picker = AuraClipPicker(key:key)
             controller?.present(UINavigationController(rootViewController:picker),animated:AuraOptions.motion,completion:nil)

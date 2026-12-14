@@ -106,7 +106,11 @@ export async function handle(req, bot, rpc) {
         else if (route === "POST /v1/dashboard") {
             const input = await readBody(req)
             action = input.action
-            check(["featureGift","mood","number","recommend","badge","news","unnews","flag","collection"].includes(action))
+            check(["issueCode","redeemCode","featureGift","mood","number","recommend","badge","news","unnews","flag","collection"].includes(action))
+            if (action === "issueCode" || action === "redeemCode") {
+                check(typeof input.code === "string" && /^AURA-[A-F0-9]{24}$/.test(input.code))
+                data.digest = await digest("badge:" + input.code)
+            }
             if (["number","recommend","badge"].includes(action)) {
                 check(positive(input.uid))
                 data.uid = input.uid
@@ -119,14 +123,14 @@ export async function handle(req, bot, rpc) {
                 check(typeof input.enabled === "boolean")
                 data.enabled = input.enabled
             }
-            if (["recommend","badge","news","flag","collection","mood"].includes(action)) {
+            if (["issueCode","recommend","badge","news","flag","collection","mood"].includes(action)) {
                 const value = input.value
                 check(typeof value === "string" && !/[\p{Cc}\u2028-\u202e\u2066-\u2069]/u.test(value))
                 data.value = value.trim()
                 check(data.value.length <= ({news:450,recommend:150,collection:36,mood:40}[action] ?? 24))
                 check(data.value || action === "recommend" || action === "mood")
                 if (action === "flag") check(["mood","recommendations","showcase"].includes(value))
-                if (action === "badge") check(["developer","manager","bughunter","supporter","feature","media","helper"].includes(value))
+                if (action === "badge" || action === "issueCode") check(["developer","manager","bughunter","supporter","feature","media","helper"].includes(value))
             }
         }
         else if (route === "GET /v1/me") action = "me"
