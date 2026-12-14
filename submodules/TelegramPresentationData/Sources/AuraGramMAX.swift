@@ -60,7 +60,7 @@ public enum AuraGramMAX {
         return values.prefix(20).filter { $0.id < 0 && $0.id > Int.min + 1 && self.checkedURL($0.link) != nil && seen.insert($0.id).inserted }
     }
 
-    fileprivate static func save(_ items: [AuraGramMAXChat], account: Int64) {
+    static func save(_ items: [AuraGramMAXChat], account: Int64) {
         guard let data = try? JSONEncoder().encode(items) else { return }
         UserDefaults.standard.set(data, forKey: self.key(account))
         NotificationCenter.default.post(name: self.changed, object: nil)
