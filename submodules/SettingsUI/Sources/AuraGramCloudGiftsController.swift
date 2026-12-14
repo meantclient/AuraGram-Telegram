@@ -10,7 +10,7 @@ final class AuraGramCloudGiftsController: UIViewController {
     private let stack = UIStackView()
     private let creator = UIStackView()
     private let status = UILabel()
-    private let connect = UIButton(type: .system)
+    private let connect = UIButton(type: .custom)
     private let recipient = UITextField()
     private let template = UITextField()
     private let number = UITextField()
@@ -35,6 +35,12 @@ final class AuraGramCloudGiftsController: UIViewController {
     }
     #else
     init() { super.init(nibName: nil, bundle: nil) }
+
+    func previewScrollToEnd() {
+        guard let scroll = self.stack.superview as? UIScrollView else { return }
+        let bottom = scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom
+        scroll.setContentOffset(CGPoint(x: 0, y: max(0, bottom)), animated: false)
+    }
 
     func previewCreator() {
         self.setRole(true, admin: true)
@@ -163,7 +169,10 @@ final class AuraGramCloudGiftsController: UIViewController {
     private func setRole(_ connected: Bool, admin: Bool) {
         self.connected = connected
         self.creator.isHidden = !admin
-        self.connect.setTitle(connected ? "Отключить" : "Подключить через @auraloginbot", for: .normal)
+        UIView.performWithoutAnimation {
+            self.connect.setTitle(connected ? "Отключить" : "Подключить через @auraloginbot", for: .normal)
+            self.connect.layoutIfNeeded()
+        }
         self.connect.backgroundColor = connected ? .systemIndigo : .systemBlue
         self.busy(nil)
     }
