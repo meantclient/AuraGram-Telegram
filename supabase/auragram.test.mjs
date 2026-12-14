@@ -51,7 +51,7 @@ test("Telegram login, private RPC, profile and grant lifecycle", async t => {
     await run(history,owner,null,403)
     const second = await login(proof(14,"aurasnowy"))
     assert.deepEqual((await run(history,second.token)).items,[])
-    const expected = [{id:1,recipient_id:12,display_number:321,template_slug:"PlushPepe-234"}]
+    const expected = [{id:1,recipient_id:12,display_number:321,template_slug:"PlushPepe-234",variants:null}]
     assert.deepEqual((await run(history,admin.token)).items,expected)
     assert.deepEqual((await run(history+"?before=1",admin.token)).items,[])
     await run(history+"?before=x",admin.token,null,400)
@@ -74,6 +74,19 @@ test("Telegram login, private RPC, profile and grant lifecycle", async t => {
     await run("gifts/1/revoke",admin.token,{})
     assert.deepEqual((await profile(owner)).gifts,[])
     assert.deepEqual((await run(history,admin.token)).items,[])
+    const variants = ["m:9007199254740993","b:-12","p:9223372036854775807"]
+    const designed = {...grant,variants,request_key:randomUUID()}
+    for (const invalid of [null, [], [1,2,3], variants.slice().reverse(), ["m:0","b:1","p:2"], ["m:1","b:2147483648","p:3"], ["m:1","b:2","p:9223372036854775808"]]) {
+        await run(history,admin.token,{...designed,variants:invalid},400)
+    }
+    await run(history,owner,designed,403)
+    const custom = await run(history,admin.token,designed)
+    assert.deepEqual(custom.variants,variants)
+    assert.deepEqual((await profile(visitor.token)).gifts[0].variants,variants)
+    assert.deepEqual((await run(history,admin.token)).items[0].variants,variants)
+    assert.deepEqual(await run(history,admin.token,designed),custom)
+    await run(history,admin.token,{...designed,variants:["m:3","b:2","p:1"]},409)
+    await run("gifts/"+custom.id+"/revoke",admin.token,{})
     for (let i=0;i<21;i++) {
         await run(history,admin.token,{...grant,display_number:i+1,request_key:randomUUID()})
     }

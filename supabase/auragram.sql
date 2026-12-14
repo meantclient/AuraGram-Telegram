@@ -22,6 +22,7 @@ create table if not exists auragram.gifts (
     visible boolean not null default true, revoked boolean not null default false,
     unique(actor,request_key)
 );
+alter table auragram.gifts add column if not exists variants jsonb;
 create index if not exists gifts_by_actor on auragram.gifts(actor,id desc) where not revoked;
 create index if not exists gifts_by_recipient on auragram.gifts(recipient_id,id desc) where not revoked;
 revoke all on all tables in schema auragram from public, anon, authenticated;
@@ -79,7 +80,7 @@ begin
         -- A creator can see their own active grants, never the owner's visibility choice.
         return jsonb_build_object('items',coalesce((
             select jsonb_agg(to_jsonb(recent) order by recent.id desc) from (
-                select id,recipient_id,template_slug,display_number from auragram.gifts
+                select id,recipient_id,template_slug,display_number,variants from auragram.gifts
                 where actor=caller and not revoked and id<coalesce((p_input->>'before')::bigint,9223372036854775807)
                 order by id desc limit 20
             ) recent
@@ -91,13 +92,14 @@ begin
         select * into gift from auragram.gifts where actor=caller and request_key=(p_input->>'request_key')::uuid;
         if found then
             if gift.recipient_id<>target or gift.template_slug<>p_input->>'template_slug' or gift.revoked
+               or gift.variants is distinct from (p_input->'variants')
                or gift.display_number<>(p_input->>'display_number')::integer then return '{"status":409}'; end if;
         else
             if (select count(*) from auragram.gifts where recipient_id=target and not revoked)>=100 then
                 return '{"status":409}';
             end if;
-            insert into auragram.gifts(actor,request_key,recipient_id,template_slug,display_number)
-                values(caller,(p_input->>'request_key')::uuid,target,p_input->>'template_slug',(p_input->>'display_number')::integer)
+            insert into auragram.gifts(actor,request_key,recipient_id,template_slug,display_number,variants)
+                values(caller,(p_input->>'request_key')::uuid,target,p_input->>'template_slug',(p_input->>'display_number')::integer,p_input->'variants')
                 returning * into gift;
         end if;
         return to_jsonb(gift)-'actor'-'request_key'-'revoked';

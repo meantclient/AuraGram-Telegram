@@ -120,11 +120,22 @@ export async function handle(req, bot, rpc) {
             }
         } else if (route === "POST /v1/creator/grants") {
             action = "grant"
-            const {recipient_id,display_number,request_key,template_slug} = await readBody(req)
+            const {recipient_id,display_number,request_key,template_slug,variants} = await readBody(req)
             check(positive(recipient_id) && positive(display_number) && display_number <= 2147483647)
             check(typeof template_slug === "string" && /^[a-zA-Z0-9_]{1,80}-[1-9]\d{0,9}$/.test(template_slug))
             check(typeof request_key === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(request_key))
             data = {recipient_id,display_number,request_key,template_slug}
+            // Document IDs must stay strings end-to-end to retain all 64 bits.
+            if (variants !== undefined) {
+                check(Array.isArray(variants) && variants.length === 3)
+                for (const [i, prefix] of ["m","b","p"].entries()) {
+                    const value = variants[i]
+                    check(typeof value === "string" && value.startsWith(prefix + ":") && /^[mbp]:-?(?:0|[1-9]\d{0,18})$/.test(value))
+                    const id = BigInt(value.slice(2))
+                    check(prefix === "b" ? id >= -2147483648n && id <= 2147483647n : id > 0n && id <= 9223372036854775807n)
+                }
+                data.variants = variants
+            }
         } else if (gift) {
             action = gift[2]
             data.id = Number(gift[1])

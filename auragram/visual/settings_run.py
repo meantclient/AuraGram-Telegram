@@ -28,6 +28,7 @@ run(
     ROOT / 'submodules/TelegramPresentationData/Sources/AuraGramMarket.swift',
     ROOT / 'submodules/SettingsUI/Sources/AuraGramSettingsTheme.swift',
     ROOT / 'submodules/SettingsUI/Sources/AuraGramCloudGiftsController.swift',
+    ROOT / 'submodules/SettingsUI/Sources/AuraGramGiftDesigner.swift',
     ROOT / 'submodules/SettingsUI/Sources/AuraGramProxyPicker.swift',
     ROOT / 'submodules/TelegramPresentationData/Sources/AuraGramMAX.swift',
     ROOT / 'submodules/SettingsUI/Sources/AuraGramNFTView.swift',
@@ -90,7 +91,7 @@ try:
         if time.monotonic() > deadline:
             raise RuntimeError('Settings preview did not finish capturing screens')
         time.sleep(0.25)
-    for name in ['connections.png', 'max-chats.png', 'cloud-connect.png', 'cloud-creator.png', 'cloud-bottom-light.png', 'hub-top.png', 'hub-bottom.png', 'section-appearance.png', 'section-badges.png', 'section-privacy.png', 'onboarding-0.png', 'onboarding-1.png', 'onboarding-2.png', 'onboarding-3.png']:
+    for name in ['connections.png', 'max-chats.png', 'cloud-connect.png', 'cloud-creator.png', 'cloud-design.png', 'cloud-bottom-light.png', 'hub-top.png', 'hub-bottom.png', 'section-appearance.png', 'section-badges.png', 'section-privacy.png', 'onboarding-0.png', 'onboarding-1.png', 'onboarding-2.png', 'onboarding-3.png']:
         src = documents / name
         assert src.exists(), f'Missing screenshot {name}'
         shutil.copyfile(src, OUT / name)

@@ -3,12 +3,25 @@ import Foundation
 import Security
 import Postbox
 import SwiftSignalKit
+internal import TelegramApi
+
+public extension StarGift.UniqueGift.Attribute {
+    var auraChoice: (key: String, name: String)? {
+        switch self {
+        case let .model(name, file, _, _): return ("m:\(file.fileId.id)", name)
+        case let .backdrop(name, id, _, _, _, _, _): return ("b:\(id)", name)
+        case let .pattern(name, file, _): return ("p:\(file.fileId.id)", name)
+        case .originalInfo: return nil
+        }
+    }
+}
 
 public struct AuraGramCloudGrant: Codable, Equatable {
     public let id: Int64
     public let recipient_id: Int64
     public let template_slug: String
     public let display_number: Int32
+    public let variants: [String]?
     public let created_at: Int32
     public let visible: Bool
 }
@@ -18,6 +31,7 @@ public struct AuraGramIssuedGift: Decodable {
     public let recipient_id: Int64
     public let template_slug: String
     public let display_number: Int32
+    public let variants: [String]?
 }
 
 private final class AuraGramCloudRedirectDelegate: NSObject, URLSessionTaskDelegate {
@@ -193,8 +207,10 @@ public enum AuraGramCloudGifts {
         }
     }
 
-    public static func issue(accountId: Int64, requestKey: String, recipientId: Int64, templateSlug: String, number: Int32, completion: @escaping (Result<AuraGramCloudGrant, Error>) -> Void) {
-        self.request(path: "v1/creator/grants", method: "POST", body: ["recipient_id": recipientId, "template_slug": templateSlug, "display_number": number, "request_key": requestKey], token: self.token(accountId)) { result in
+    public static func issue(accountId: Int64, requestKey: String, recipientId: Int64, templateSlug: String, number: Int32, variants: [String]?, completion: @escaping (Result<AuraGramCloudGrant, Error>) -> Void) {
+        var body: [String: Any] = ["recipient_id": recipientId, "template_slug": templateSlug, "display_number": number, "request_key": requestKey]
+        if let variants { body["variants"] = variants }
+        self.request(path: "v1/creator/grants", method: "POST", body: body, token: self.token(accountId)) { result in
             let decoded = result.flatMap { data in Result { try JSONDecoder().decode(AuraGramCloudGrant.self, from: data) } }
             if case .success = decoded { NotificationCenter.default.post(name: self.changed, object: nil) }
             completion(decoded)
@@ -258,6 +274,60 @@ public enum AuraGramCloudGifts {
     }
     // Access restricted to the main queue.
     private static var streams: [String: ProfileStream] = [:]
+
+    // Read one public example to get a real slug, even if #1 is unavailable.
+    public static func example(account: Account, giftId: Int64) -> Signal<StarGift.UniqueGift?, NoError> {
+        return account.network.request(Api.functions.payments.getResaleStarGifts(flags: 0, attributesHash: nil, giftId: giftId, attributes: nil, offset: "", limit: 1))
+        |> map { response -> StarGift.UniqueGift? in
+            switch response {
+            case let .resaleStarGifts(page):
+                guard let first = page.gifts.first, case let .unique(gift)? = StarGift(apiStarGift: first), gift.giftId == giftId else { return nil }
+                return gift
+            }
+        }
+        |> `catch` { _ in .single(nil) }
+    }
+
+    private static func resolveDesigns(account: Account, grants: [AuraGramCloudGrant], templates: [String: StarGift.UniqueGift]) -> Signal<[Int64: StarGift.UniqueGift], NoError> {
+        typealias Gift = StarGift.UniqueGift
+        var base: [Int64: Gift] = [:]
+        var pending: [Int64: [AuraGramCloudGrant]] = [:]
+        for grant in grants {
+            guard let gift = templates[grant.template_slug] else { continue }
+            if grant.variants?.count == 3 {
+                pending[gift.giftId, default: []].append(grant)
+            } else {
+                base[grant.id] = gift
+            }
+        }
+        let groups = pending
+        func load(_ ids: ArraySlice<Int64>, _ ready: [Int64: Gift]) -> Signal<[Int64: Gift], NoError> {
+            let current: Signal<[Int64: Gift], NoError> = .single(ready)
+            guard !ids.isEmpty else { return current }
+            let batch = ids.prefix(4)
+            let signals = batch.map { id in
+                _internal_getStarGiftUpgradeAttributes(account: account, giftId: id)
+                |> take(1)
+                |> timeout(10.0, queue: .mainQueue(), alternate: .single(nil))
+            }
+            return current |> then(combineLatest(signals) |> mapToSignal { lists -> Signal<[Int64: Gift], NoError> in
+                var next = ready
+                for (id, list) in zip(batch, lists) {
+                    var choices: [String: Gift.Attribute] = [:]
+                    for item in list ?? [] {
+                        if let choice = item.auraChoice { choices[choice.key] = item }
+                    }
+                    for grant in groups[id] ?? [] {
+                        guard let template = templates[grant.template_slug], let keys = grant.variants else { continue }
+                        let selected = keys.compactMap { key in choices[key] ?? template.attributes.first(where: { $0.auraChoice?.key == key }) }
+                        if selected.count == 3 { next[grant.id] = template.withAttributes(selected) }
+                    }
+                }
+                return load(ids.dropFirst(batch.count), next)
+            })
+        }
+        return load(Array(groups.keys)[...], base)
+    }
 
     private static func resolveTemplates(account: Account, slugs: [String]) -> Signal<[String: StarGift.UniqueGift], NoError> {
         // Read cached models first. Emit each batch instead of blocking the entire grid.
@@ -342,10 +412,12 @@ public enum AuraGramCloudGifts {
                         let slugs = grants.map { $0.template_slug }.filter { seen.insert($0).inserted }
                         let previous = self.cache.with { $0[key] ?? [] }
                         resolving = true
-                        resolve.set((self.resolveTemplates(account: account, slugs: slugs) |> deliverOnMainQueue).start(next: { templates in
+                        resolve.set((self.resolveTemplates(account: account, slugs: slugs)
+                        |> mapToSignal { self.resolveDesigns(account: account, grants: grants, templates: $0) }
+                        |> deliverOnMainQueue).start(next: { templates in
                             guard generation == current, !disposed.with({ $0 }), self.serverURL == endpoint, self.token(accountId) == token else { return }
                             let items = grants.compactMap { grant -> ProfileGiftsContext.State.StarGift? in
-                                guard let template = templates[grant.template_slug] else {
+                                guard let template = templates[grant.id] else {
                                     return previous.first { value in
                                         guard case let .unique(gift) = value.gift else { return false }
                                         return gift.id == Int64.min + grant.id && value.savedToProfile == grant.visible

@@ -8,6 +8,11 @@ import TelegramPresentationData
 #endif
 
 final class AuraGramCloudGiftsController: UIViewController {
+    #if AURAGRAM_PREVIEW
+    private let designer = AuraGramGiftDesigner()
+    #else
+    private lazy var designer = AuraGramGiftDesigner(context: self.context)
+    #endif
     private let scroll = UIScrollView()
     private let stack = UIStackView()
     private let creator = UIStackView()
@@ -61,6 +66,11 @@ final class AuraGramCloudGiftsController: UIViewController {
         scroll.setContentOffset(CGPoint(x: 0, y: max(0, bottom)), animated: false)
     }
 
+    func previewDesignChange() {
+        self.designer.sampleChange()
+        self.number.text = "321"
+    }
+
     func previewHistory() {
         self.tabs.selectedSegmentIndex = 2
         self.switchTab()
@@ -70,7 +80,8 @@ final class AuraGramCloudGiftsController: UIViewController {
         self.requestedIssue = true
         self.setRole(true, admin: true)
         self.recipient.text = "@example"
-        self.template.text = "https://t.me/nft/PlushPepe-1234"
+        self.designer.sample()
+        self.template.text = "https://t.me/nft/ToyBear-1234"
         self.number.text = "77"
     }
     #endif
@@ -168,16 +179,26 @@ final class AuraGramCloudGiftsController: UIViewController {
         self.button(self.connect, "", #selector(self.connectTapped))
         self.accountPanel.addArrangedSubview(self.connect)
         self.accountPanel.addArrangedSubview(self.label("При входе сервер получает подписанные данные профиля Telegram. Для синхронизации отправляются ID открытых профилей. Сообщения и контакты не передаются."))
+        self.creator.addArrangedSubview(self.designer)
+        self.designer.setSource = { [weak self] slug in
+            self?.template.text = slug.isEmpty ? nil : "https://t.me/nft/" + slug
+        }
+        self.creator.addArrangedSubview(self.label("Номер подарка", header: true))
+        self.field(self.number, "Как в оригинале", .numberPad, in: self.creator)
+        self.number.addTarget(self, action: #selector(self.updateNumber), for: .editingChanged)
         self.creator.addArrangedSubview(self.fieldHeading("Получатель", action: "Себе", selector: #selector(self.fillSelf)))
         self.field(self.recipient, "@имя или Telegram ID", .asciiCapable, in: self.creator)
-        self.creator.addArrangedSubview(self.fieldHeading("Ссылка на подарок", action: "Вставить", selector: #selector(self.pasteGift)))
-        self.field(self.template, "t.me/nft/PlushPepe-1234", .URL, in: self.creator)
-        self.creator.addArrangedSubview(self.label("Номер в профиле", header: true))
-        self.field(self.number, "Как в ссылке", .numberPad, in: self.creator)
-        self.creator.addArrangedSubview(self.label("Оставь номер пустым, чтобы взять его из ссылки. Перед выдачей проверь получателя и подарок."))
-        let issue = UIButton(type: .system)
+        let issue = UIButton(type: .custom)
         self.button(issue, "Проверить и выдать", #selector(self.issueTapped))
         self.creator.addArrangedSubview(issue)
+        self.creator.addArrangedSubview(self.fieldHeading("Из ссылки", action: "Вставить", selector: #selector(self.pasteGift)))
+        self.field(self.template, "t.me/nft/PlushPepe-1234", .URL, in: self.creator)
+        self.template.addTarget(self, action: #selector(self.sourceEdited), for: .editingChanged)
+        self.template.addTarget(self, action: #selector(self.showSource), for: .editingDidEndOnExit)
+        let show = UIButton(type: .system)
+        show.setTitle("Показать", for: .normal)
+        show.addTarget(self, action: #selector(self.showSource), for: .touchUpInside)
+        self.creator.addArrangedSubview(show)
         self.history.addArrangedSubview(self.label("Мои активные выдачи", header: true))
         self.history.addArrangedSubview(self.issuedList)
         self.historyMore.addTarget(self, action: #selector(self.loadMore), for: .touchUpInside)
@@ -209,10 +230,43 @@ final class AuraGramCloudGiftsController: UIViewController {
         #endif
     }
 
+    @objc private func updateNumber() {
+        self.designer.setNumber(self.number.text ?? "")
+    }
+
+    private var sourceSlug: String {
+        let input = (self.template.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let slug = input.components(separatedBy: CharacterSet(charactersIn: "?#")).first?
+            .replacingOccurrences(of: #"^(?:https?://)?(?:www\.)?t\.me/nft/"#, with: "", options: [.regularExpression, .caseInsensitive])
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/")) ?? ""
+        return slug
+    }
+
+    @objc private func sourceEdited() {
+        #if !AURAGRAM_PREVIEW
+        if self.designer.slug != self.sourceSlug || self.designer.slug.isEmpty { self.designer.reset() }
+        #endif
+    }
+
+    @objc private func showSource() {
+        #if !AURAGRAM_PREVIEW
+        self.view.endEditing(true)
+        let slug = self.sourceSlug
+        guard slug.range(of: #"^[A-Za-z][A-Za-z0-9_]{0,79}-[1-9][0-9]{0,9}$"#, options: .regularExpression) != nil else {
+            self.alert("Укажи ссылку на подарок вида t.me/nft/PlushPepe-1234.")
+            return
+        }
+        self.designer.lookup(slug)
+        self.scroll.setContentOffset(CGPoint(x: 0, y: -self.scroll.adjustedContentInset.top), animated: !UIAccessibility.isReduceMotionEnabled)
+        #endif
+    }
+
     @objc private func pasteGift() {
         if let value = UIPasteboard.general.string {
             self.template.text = value.trimmingCharacters(in: .whitespacesAndNewlines)
             self.number.text = nil
+            self.updateNumber()
+            self.showSource()
         } else {
             self.alert("Скопируй ссылку на подарок в Telegram.")
         }
@@ -290,6 +344,9 @@ final class AuraGramCloudGiftsController: UIViewController {
         self.creator.isHidden = tab != 1
         self.history.isHidden = tab != 2
         self.scroll.setContentOffset(CGPoint(x: 0, y: -self.scroll.adjustedContentInset.top), animated: false)
+        #if !AURAGRAM_PREVIEW
+        if tab == 1 && self.isCreator { self.designer.start() }
+        #endif
         if tab == 2 { self.reloadHistory() }
     }
 
@@ -317,7 +374,7 @@ final class AuraGramCloudGiftsController: UIViewController {
             switch result {
             case let .success(items):
                 for item in items {
-                    self.addGrant(id: item.id, recipient: item.recipient_id, slug: item.template_slug, number: item.display_number)
+                    self.addGrant(id: item.id, recipient: item.recipient_id, slug: item.template_slug, number: item.display_number, variants: item.variants)
                 }
                 if items.isEmpty && self.cursor == nil {
                     self.issuedList.addArrangedSubview(self.label("Ты ещё не выдавал подарки или все выдачи отозваны."))
@@ -332,7 +389,7 @@ final class AuraGramCloudGiftsController: UIViewController {
         #endif
     }
 
-    private func addGrant(id: Int64, recipient: Int64, slug: String, number: Int32) {
+    private func addGrant(id: Int64, recipient: Int64, slug: String, number: Int32, variants: [String]? = nil) {
         let name = slug.components(separatedBy: "-").first ?? slug
         let details = "\(name) #\(number)\nПолучатель \(recipient) · Выдача №\(id)"
         let box = UIStackView()
@@ -350,6 +407,10 @@ final class AuraGramCloudGiftsController: UIViewController {
             self.recipient.text = String(recipient)
             self.template.text = "https://t.me/nft/" + slug
             self.number.text = String(number)
+            self.updateNumber()
+            #if !AURAGRAM_PREVIEW
+            self.designer.lookup(slug, restore: variants)
+            #endif
             self.tabs.selectedSegmentIndex = 1
             self.switchTab()
         }, for: .touchUpInside)
@@ -436,12 +497,14 @@ final class AuraGramCloudGiftsController: UIViewController {
         #if !AURAGRAM_PREVIEW
         self.view.endEditing(true)
         let recipient = (self.recipient.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let input = (self.template.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let slug = input.components(separatedBy: CharacterSet(charactersIn: "?#")).first?
-            .replacingOccurrences(of: #"^(?:https?://)?(?:www\.)?t\.me/nft/"#, with: "", options: [.regularExpression, .caseInsensitive])
-            .trimmingCharacters(in: CharacterSet(charactersIn: "/")) ?? ""
+        let slug = self.sourceSlug
+        guard !slug.isEmpty, self.designer.slug == slug else {
+            if slug.isEmpty { self.alert("Выбери подарок из коллекции или вставь ссылку.") }
+            else { self.showSource() }
+            return
+        }
         let number = (self.number.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard slug.range(of: #"^[A-Za-z][A-Za-z0-9]{0,63}-[1-9][0-9]{0,9}$"#, options: .regularExpression) != nil,
+        guard slug.range(of: #"^[A-Za-z][A-Za-z0-9_]{0,79}-[1-9][0-9]{0,9}$"#, options: .regularExpression) != nil,
               number.isEmpty || (Int32(number) ?? 0) > 0 else {
             self.alert("Укажи ссылку t.me/nft/… и положительный номер или оставь номер пустым.")
             return
@@ -525,19 +588,21 @@ final class AuraGramCloudGiftsController: UIViewController {
         |> deliverOnMainQueue).start(next: { [weak self] gift in
             guard let self else { return }
             let display = number ?? gift.number
-            let payload = "\(recipientId)/\(gift.slug)/\(display)"
+            guard gift.slug == self.designer.slug else { self.alert("Подарок изменился. Проверь предпросмотр."); return }
+            let variants = self.designer.variants
+            let detail = self.designer.details
+            let payload = "\(recipientId)/\(gift.slug)/\(display)/" + (variants ?? []).joined(separator: "/")
             let key = self.retry?.payload == payload ? self.retry?.key ?? UUID().uuidString : UUID().uuidString
             let target = name == String(recipientId) ? "ID \(recipientId)" : "\(name) · ID \(recipientId)"
-            self.alert("\(gift.title) #\(display)\nПолучатель — \(target)\n\nПодарок AuraGram", confirm: "Выдать") { [weak self] in
+            self.alert("\(gift.title) #\(display)\n\(detail)\nПолучатель — \(target)\n\nПодарок AuraGram", confirm: "Выдать") { [weak self] in
                 guard let self else { return }
                 self.retry = (payload, key)
                 self.busy("Выдаём…")
-                AuraGramCloudGifts.issue(accountId: self.accountId, requestKey: key, recipientId: recipientId, templateSlug: gift.slug, number: display) { [weak self] result in
+                AuraGramCloudGifts.issue(accountId: self.accountId, requestKey: key, recipientId: recipientId, templateSlug: gift.slug, number: display, variants: variants) { [weak self] result in
                     switch result {
                     case let .success(grant):
                         self?.retry = nil
-                        self?.template.text = nil
-                        self?.number.text = nil
+                        self?.recipient.text = nil
                         self?.alert("Подарок выдан. Запись №\(grant.id) доступна во вкладке «Выдано».")
                     case let .failure(error): self?.alert(error.localizedDescription)
                     }
