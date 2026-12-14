@@ -7,6 +7,7 @@ import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -127,13 +128,35 @@ class SharedGiftsTests(unittest.TestCase):
         thread.start()
         try:
             base = f'http://127.0.0.1:{server.server_port}'
+            def authenticate(user_id, username):
+                login = json.dumps({'init_data': proof(user_id, username, self.now), 'expected_user_id': user_id}).encode()
+                req = Request(base + '/v1/auth/telegram', data=login, headers={'Content-Type': 'application/json'})
+                with urlopen(req, timeout=5) as response:
+                    self.assertEqual(response.headers['Cache-Control'], 'no-store')
+                    session = json.load(response)
+                    self.assertEqual(session['user_id'], user_id)
+                    self.assertEqual(session['is_creator'], user_id == 1001)
+                with self.assertRaises(HTTPError) as replay:
+                    urlopen(req, timeout=5)
+                self.assertEqual(replay.exception.code, 401)
+                replay.exception.close()
+                return session['token']
+
+            self.now += 1
+            creator = authenticate(1001, 'yuanqisup')
+            viewer = authenticate(3003, 'viewer')
             payload = json.dumps({'recipient_id': 2002, 'template_slug': 'PlushPepe-1234', 'request_key': 'fixture-http-000001'}).encode()
-            request = Request(base + '/v1/creator/grants', data=payload, headers={'Authorization': 'Bearer ' + self.creator, 'Content-Type': 'application/json'})
+            request = Request(base + '/v1/creator/grants', data=payload, headers={'Authorization': 'Bearer ' + creator, 'Content-Type': 'application/json'})
             with urlopen(request, timeout=5) as response:
                 self.assertEqual(response.status, 201)
-            request = Request(base + '/v1/profiles/2002/gifts', headers={'Authorization': 'Bearer ' + self.viewer})
+            request = Request(base + '/v1/profiles/2002/gifts', headers={'Authorization': 'Bearer ' + viewer})
             with urlopen(request, timeout=5) as response:
-                self.assertEqual(len(json.load(response)['gifts']), 1)
+                item, = json.load(response)['gifts']
+                self.assertEqual(item['recipient_id'], 2002)
+                self.assertEqual(item['template_slug'], 'PlushPepe-1234')
+                self.assertEqual(item['display_number'], 1234)
+                self.assertNotIn('actor_id', item)
+                self.assertNotIn('request_key', item)
         finally:
             server.shutdown(); server.server_close(); thread.join(timeout=5)
 

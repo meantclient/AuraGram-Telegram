@@ -182,12 +182,73 @@ public enum AuraGramCloudGifts {
 
     public static func items(account: Account, peerId: EnginePeer.Id) -> Signal<[ProfileGiftsContext.State.StarGift], NoError> {
         guard peerId.namespace == Namespaces.Peer.CloudUser else { return .single([]) }
+        return Signal<[ProfileGiftsContext.State.StarGift], NoError> { subscriber in
+            // The profile header, pane availability, grid and pager share one refresh.
+            let key = "\(ObjectIdentifier(account))/\(peerId.toInt64())"
+            let stream: ProfileStream
+            if let existing = self.streams[key] {
+                stream = existing
+            } else {
+                stream = ProfileStream()
+                self.streams[key] = stream
+                stream.values.set(self.poll(account: account, peerId: peerId) |> distinctUntilChanged)
+            }
+            stream.references += 1
+            let subscription = stream.values.get().start(next: { subscriber.putNext($0) })
+            return ActionDisposable {
+                subscription.dispose()
+                Queue.mainQueue().async {
+                    stream.references -= 1
+                    if stream.references == 0 { self.streams.removeValue(forKey: key) }
+                }
+            }
+        } |> runOn(.mainQueue())
+    }
+
+    private final class ProfileStream {
+        var references = 0
+        let values = Promise<[ProfileGiftsContext.State.StarGift]>()
+    }
+    // Access restricted to the main queue.
+    private static var streams: [String: ProfileStream] = [:]
+
+    private static func resolveTemplates(account: Account, slugs: [String]) -> Signal<[String: StarGift.UniqueGift], NoError> {
+        var result: Signal<[String: StarGift.UniqueGift], NoError> = .single([:])
+        // Resolve each distinct Telegram model once, in batches of at most four.
+        for offset in stride(from: 0, to: slugs.count, by: 4) {
+            let batch = Array(slugs[offset ..< min(offset + 4, slugs.count)])
+            result = result |> mapToSignal { previous -> Signal<[String: StarGift.UniqueGift], NoError> in
+                let signals = batch.map { slug -> Signal<StarGift.UniqueGift?, NoError> in
+                    return _internal_cachedUniqueStarGift(account: account, slug: slug)
+                    |> mapToSignal { cached -> Signal<StarGift.UniqueGift?, NoError> in
+                        if let cached { return .single(cached) }
+                        return (_internal_getUniqueStarGift(account: account, slug: slug) |> map(Optional.init))
+                        |> `catch` { _ in .single(nil) }
+                        |> timeout(12.0, queue: .mainQueue(), alternate: .single(nil))
+                    }
+                }
+                return combineLatest(signals) |> map { templates -> [String: StarGift.UniqueGift] in
+                    var result = previous
+                    for (slug, template) in zip(batch, templates) { result[slug] = template }
+                    return result
+                }
+            }
+        }
+        return result
+    }
+
+    private static func poll(account: Account, peerId: EnginePeer.Id) -> Signal<[ProfileGiftsContext.State.StarGift], NoError> {
         return Signal { subscriber in
             let disposed = Atomic<Bool>(value: false)
             let resolve = MetaDisposable()
             var task: URLSessionDataTask?
+            var resolving = false
+            var generation = 0
             func refresh() {
                 guard !disposed.with({ $0 }) else { return }
+                generation += 1
+                let current = generation
+                resolving = false
                 resolve.set(nil)
                 task?.cancel()
                 let accountId = account.peerId.id._internalGetInt64Value()
@@ -195,7 +256,7 @@ public enum AuraGramCloudGifts {
                 let endpoint = self.serverURL
                 let key = self.cacheKey(account: account, peerId: peerId)
                 task = self.request(path: "v1/profiles/\(peerId.id._internalGetInt64Value())/gifts", token: token) { result in
-                    guard !disposed.with({ $0 }), self.serverURL == endpoint, self.token(accountId) == token else { return }
+                    guard generation == current, !disposed.with({ $0 }), self.serverURL == endpoint, self.token(accountId) == token else { return }
                     switch result {
                     case let .failure(error):
                         if (error as NSError).domain == "AuraGramCloud" && (error as NSError).code == 401 {
@@ -208,21 +269,16 @@ public enum AuraGramCloudGifts {
                         guard let response = try? JSONDecoder().decode(Response.self, from: data), response.gifts.count <= 100 else { return }
                         let grants = response.gifts.filter { $0.id > 0 && $0.display_number > 0 && $0.created_at >= 0 && $0.template_slug.count <= 100 && $0.recipient_id == peerId.id._internalGetInt64Value() }
                         if grants.isEmpty {
-                            _ = self.cache.modify { value in var value = value; value[key] = []; return value }
+                            _ = self.cache.modify { value in var value = value; value.removeValue(forKey: key); return value }
                             subscriber.putNext([]); return
                         }
-                        let signals: [Signal<StarGift.UniqueGift?, NoError>] = grants.map { grant in
-                            return _internal_cachedUniqueStarGift(account: account, slug: grant.template_slug)
-                            |> mapToSignal { cached -> Signal<StarGift.UniqueGift?, NoError> in
-                                if let cached { return .single(cached) }
-                                return (_internal_getUniqueStarGift(account: account, slug: grant.template_slug) |> map(Optional.init))
-                                |> `catch` { _ in .single(nil) }
-                            }
-                        }
-                        resolve.set((combineLatest(signals) |> deliverOnMainQueue).start(next: { templates in
-                            guard !disposed.with({ $0 }), self.serverURL == endpoint, self.token(accountId) == token else { return }
-                            let items = zip(grants, templates).compactMap { grant, template -> ProfileGiftsContext.State.StarGift? in
-                                guard let template else { return nil }
+                        let slugs = Array(Set(grants.map { $0.template_slug })).sorted()
+                        resolving = true
+                        resolve.set((self.resolveTemplates(account: account, slugs: slugs) |> deliverOnMainQueue).start(next: { templates in
+                            guard generation == current, !disposed.with({ $0 }), self.serverURL == endpoint, self.token(accountId) == token else { return }
+                            resolving = false
+                            let items = grants.compactMap { grant -> ProfileGiftsContext.State.StarGift? in
+                                guard let template = templates[grant.template_slug] else { return nil }
                                 return self.makeItem(grant: grant, template: template, peerId: peerId)
                             }
                             _ = self.cache.modify { value in
@@ -237,7 +293,7 @@ public enum AuraGramCloudGifts {
             }
             subscriber.putNext(self.cachedItems(account: account, peerId: peerId))
             let observer = NotificationCenter.default.addObserver(forName: self.changed, object: nil, queue: .main) { _ in refresh() }
-            let timer = SwiftSignalKit.Timer(timeout: 60, repeat: true, completion: refresh, queue: .mainQueue())
+            let timer = SwiftSignalKit.Timer(timeout: 60, repeat: true, completion: { if !resolving { refresh() } }, queue: .mainQueue())
             timer.start(); refresh()
             return ActionDisposable {
                 _ = disposed.modify { _ in true }
@@ -275,9 +331,14 @@ public enum AuraGramCloudGifts {
         value.gifts = native.gifts + items
         value.filteredGifts = native.filteredGifts + selected
         if native.sorting == .date {
-            value.gifts.sort { $0.pinnedToTop != $1.pinnedToTop ? $0.pinnedToTop : $0.date > $1.date }; value.filteredGifts.sort { $0.pinnedToTop != $1.pinnedToTop ? $0.pinnedToTop : $0.date > $1.date }
+            func ordered(_ lhs: ProfileGiftsContext.State.StarGift, _ rhs: ProfileGiftsContext.State.StarGift) -> Bool {
+                if lhs.pinnedToTop || rhs.pinnedToTop { return lhs.pinnedToTop && !rhs.pinnedToTop }
+                return lhs.date > rhs.date
+            }
+            value.gifts.sort(by: ordered)
+            value.filteredGifts.sort(by: ordered)
         }
-        value.count = (native.count ?? Int32(native.gifts.count)) + Int32(items.count)
+        value.count = Int32(clamping: Int(native.count ?? Int32(native.filteredGifts.count)) + selected.count)
         return value
     }
 }

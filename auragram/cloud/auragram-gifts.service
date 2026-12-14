@@ -1,0 +1,24 @@
+[Unit]
+Description=AuraGram visual profile gifts
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=auragram-gifts
+StateDirectoryMode=0700
+UMask=0077
+EnvironmentFile=/etc/auragram-gifts.env
+Environment=AURAGRAM_DB=/var/lib/auragram-gifts/cloud.sqlite3
+ExecStart=/usr/bin/python3 -I /opt/auragram-gifts/server.py
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+TasksMax=48
+
+[Install]
+WantedBy=multi-user.target

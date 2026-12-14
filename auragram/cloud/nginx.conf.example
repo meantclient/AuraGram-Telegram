@@ -1,0 +1,22 @@
+# Include within http {} after replacing domain and certificate paths.
+limit_req_zone $binary_remote_addr zone=auragram_auth:10m rate=10r/m;
+limit_req_zone $binary_remote_addr zone=auragram_requests:10m rate=8r/s;
+
+server {
+    listen 443 ssl;
+    server_name gifts.example.org;
+    ssl_certificate /etc/letsencrypt/live/gifts.example.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/gifts.example.org/privkey.pem;
+    access_log off;
+    client_max_body_size 16k;
+    limit_req_status 429;
+    proxy_read_timeout 20s;
+    location = /v1/auth/telegram {
+        limit_req zone=auragram_auth burst=6 nodelay;
+        proxy_pass http://127.0.0.1:8094;
+    }
+    location / {
+        limit_req zone=auragram_requests burst=32 nodelay;
+        proxy_pass http://127.0.0.1:8094;
+    }
+}
