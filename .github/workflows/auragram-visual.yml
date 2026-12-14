@@ -2,6 +2,10 @@ name: AuraGram native dock visual check
 on:
   workflow_dispatch:
     inputs:
+      fallback:
+        description: Use the macOS 26 default SDK for the standalone UIKit fixture only
+        type: boolean
+        default: false
       mode:
         description: Record simulator or compile the UIKit component only
         type: choice
@@ -14,14 +18,26 @@ permissions:
   contents: read
 jobs:
   visual:
-    runs-on: xcode-27
+    runs-on: ${{ inputs.fallback && 'macos-26' || 'xcode-27' }}
     timeout-minutes: 20
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
     steps:
+      - name: Select pinned Xcode on the primary runner
+        if: inputs.fallback != true
+        run: echo "DEVELOPER_DIR=/Applications/Xcode_27.1.app/Contents/Developer" >> "$GITHUB_ENV"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Check Swift syntax of profile integration
+        run: |
+          xcodebuild -version
+          xcrun swiftc -frontend -parse -swift-version 5 \
+            submodules/TelegramCore/Sources/AuraGramCloudGifts.swift \
+            submodules/TelegramCore/Sources/TelegramEngine/Payments/StarGifts.swift \
+            submodules/SettingsUI/Sources/AuraGramCloudGiftsController.swift \
+            submodules/SettingsUI/Sources/AuraGramSettingsController.swift \
+            submodules/TelegramUI/Components/Gifts/GiftViewScreen/Sources/GiftViewScreen.swift \
+            submodules/TelegramUI/Components/PeerInfo/PeerInfoData/Sources/PeerInfoData.swift \
+            submodules/TelegramUI/Components/PeerInfo/PeerInfoVisualMediaPaneNode/Sources/GiftsListView.swift
       - name: Compile real dock, check geometry, record simulator
         if: inputs.mode != 'settings'
         run: python3 auragram/visual/run.py ${{ inputs.mode == 'compile' && '--compile-only' || '' }}
