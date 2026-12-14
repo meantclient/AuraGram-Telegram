@@ -118,6 +118,9 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     
     let avatarClippingNode: SparseNode
     private var auraStyleKey: String?
+    private let auraBanner = UIImageView()
+    private var auraBannerLoaded = false
+    private let auraStatus = UILabel()
     private var auraStyle: AuraGramProfileStyle?
     private var auraRing: CAGradientLayer?
     private var auraParticles: CAEmitterLayer?
@@ -460,6 +463,10 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         }
         
         self.view.addSubview(self.backgroundBannerView)
+        self.auraBanner.clipsToBounds = true
+        self.auraBanner.contentMode = .scaleAspectFill
+        self.auraBanner.isUserInteractionEnabled = false
+        self.view.addSubview(self.auraBanner)
         self.titleNodeContainer.addSubnode(self.titleNode)
         self.subtitleNodeContainer.addSubnode(self.subtitleNode)
         self.subtitleNodeContainer.addSubnode(self.panelSubtitleNode)
@@ -476,6 +483,13 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         self.regularContentNode.addSubnode(self.usernameNodeRawContainer)
         
         self.addSubnode(self.regularContentNode)
+        self.auraStatus.textAlignment = .center
+        self.auraStatus.font = .systemFont(ofSize:13,weight:.semibold)
+        self.auraStatus.textColor = .white
+        self.auraStatus.backgroundColor = UIColor.black.withAlphaComponent(0.54)
+        self.auraStatus.layer.cornerRadius = 11
+        self.auraStatus.clipsToBounds = true
+        self.regularContentNode.view.addSubview(self.auraStatus)
         
         if !isMediaOnly {
             self.regularContentNode.addSubnode(self.buttonsContainerNode)
@@ -490,6 +504,12 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         self.addSubnode(self.searchBarContainer)
         
         self.avatarListNode.avatarContainerNode.tapped = { [weak self] in
+            if AuraOptions.motion && AuraGramAppearance.modBool("avatarPulse") {
+                let pop = CAKeyframeAnimation(keyPath:"transform.scale")
+                pop.values = [1.0,0.89,1.05,1.0]
+                pop.duration = 0.34
+                self?.avatarListNode.avatarContainerNode.layer.add(pop,forKey:"aura.pulse")
+            }
             self?.initiateAvatarExpansion(gallery: false, first: false)
         }
         self.avatarListNode.avatarContainerNode.contextAction = { [weak self] node, gesture in
@@ -1524,7 +1544,9 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         let textSideInset: CGFloat = 36.0
         let expandedAvatarHeight: CGFloat = expandedAvatarListSize.height
         
+        let auraSide = !isSettings && !isMediaOnly && !state.isEditing && !self.isAvatarExpanded && !hasStrip && !presentedInFormSheet && threadData == nil && width >= 340 && peer?.id.namespace == Namespaces.Peer.CloudUser && peer?.isFake == false && peer?.isScam == false ? AuraOptions.choice("profile") : 0
         var titleConstrainedSize = CGSize(width: width - stripLeft - stripRight - textSideInset * 2.0 - (isPremium || isVerified || isFake ? 20.0 : 0.0), height: .greatestFiniteMagnitude)
+        if auraSide != 0 { titleConstrainedSize.width = min(titleConstrainedSize.width,width-avatarSize-90) }
         if self.navigationRowRightButtonCount > 1 {
             titleConstrainedSize.width -= 60.0
         }
@@ -1866,7 +1888,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         
         var titleFrame: CGRect
         var subtitleFrame: CGRect
-        let usernameFrame: CGRect
+        var usernameFrame: CGRect
         let usernameSpacing: CGFloat = 4.0
         
         let expandedTitleScale: CGFloat = 0.8
@@ -1934,6 +1956,20 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             }
         }
         
+        let auraFraction = 1 - titleCollapseFraction
+        if auraSide != 0 {
+            func shifted(_ frame:CGRect,_ y:CGFloat) -> CGRect {
+                var out = frame
+                let x:CGFloat = auraSide == 1 ? avatarSize + 44 : 24
+                out.origin.x += (x - frame.minX) * auraFraction
+                out.origin.y += (y - frame.minY) * auraFraction
+                return out
+            }
+            let top = statusBarHeight + 58
+            titleFrame = shifted(titleFrame,top)
+            subtitleFrame = shifted(subtitleFrame,top + titleFrame.height + 3)
+            usernameFrame = shifted(usernameFrame,top + titleFrame.height + subtitleFrame.height + 6)
+        }
         let titleMinScale: CGFloat = 0.6
         let subtitleMinScale: CGFloat = 0.8
         let avatarMinScale: CGFloat = 0.55
@@ -2077,7 +2113,28 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             roundAvatarSize.width -= 3.0 * 4.0
             roundAvatarSize.height -= 3.0 * 4.0
         }
-        let roundAvatarFrame = CGRect(origin: CGPoint(x: avatarCenter.x - roundAvatarSize.width / 2.0, y: -contentOffset + avatarOffset + avatarCenter.y - roundAvatarSize.height / 2.0), size: roundAvatarSize)
+        var roundAvatarFrame = CGRect(origin: CGPoint(x: avatarCenter.x - roundAvatarSize.width / 2.0, y: -contentOffset + avatarOffset + avatarCenter.y - roundAvatarSize.height / 2.0), size: roundAvatarSize)
+        if auraSide != 0 {
+            roundAvatarFrame.origin.x += ((auraSide == 1 ? 24 : width - roundAvatarSize.width - 24) - roundAvatarFrame.minX) * auraFraction
+            roundAvatarFrame.origin.y += 24 * auraFraction
+        }
+        if let peer, !isSettings, !isMediaOnly, !state.isEditing, !self.isAvatarExpanded, !peer.isFake, !peer.isScam, !hasStrip, !presentedInFormSheet,
+           let mood = AuraGramCloudGifts.member(account:self.context.account,peerId:peer.id)?.mood, !mood.isEmpty {
+            self.auraStatus.isHidden = false
+            self.auraStatus.text = "  " + mood + "  "
+            self.auraStatus.alpha = auraFraction
+            let statusWidth = min(width - 48, max(54,self.auraStatus.intrinsicContentSize.width))
+            self.auraStatus.frame = CGRect(x:(width-statusWidth)/2,y:roundAvatarFrame.maxY-17,width:statusWidth,height:22)
+            if AuraOptions.motion && self.auraStatus.layer.animation(forKey:"aura.mood") == nil {
+                let anim = CABasicAnimation(keyPath:"transform.translation.y")
+                anim.fromValue = -1.5
+                anim.toValue = 1.5
+                anim.autoreverses = true
+                anim.repeatCount = .infinity
+                anim.duration = 1.3
+                self.auraStatus.layer.add(anim,forKey:"aura.mood")
+            } else if !AuraOptions.motion { self.auraStatus.layer.removeAnimation(forKey:"aura.mood") }
+        } else { self.auraStatus.isHidden = true }
         self.expansionRoundAvatarFrame = roundAvatarFrame
 
         var apparentAvatarFrame: CGRect
@@ -2561,6 +2618,20 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         navigationTransition.updateAlpha(node: self.buttonsContainerNode, alpha: backgroundBannerAlpha)
         
         let bannerInset: CGFloat = 3.0
+        self.auraBanner.isHidden = !self.isMyProfile || self.isAvatarExpanded || state.isEditing
+        if !self.auraBanner.isHidden {
+            self.auraBanner.frame = CGRect(x:0,y:0,width:width,height:max(0,apparentBackgroundHeight))
+            self.auraBanner.alpha = 0.44 * auraFraction
+            if !self.auraBannerLoaded {
+                self.auraBannerLoaded = true
+                let url = AuraOptions.bannerURL(account:self.context.account.peerId.toInt64())
+                let animate = AuraOptions.motion
+                DispatchQueue.global(qos:.utility).async { [weak self] in
+                    guard let data = try? Data(contentsOf:url), let image = AuraOptions.gif(data,animate:animate) else { return }
+                    DispatchQueue.main.async { self?.auraBanner.image = image }
+                }
+            }
+        }
         let bannerFrame = CGRect(origin: CGPoint(x: -bannerInset, y: -2000.0 + apparentBackgroundHeight), size: CGSize(width: width + bannerInset * 2.0, height: 2000.0))
         
         if additive {

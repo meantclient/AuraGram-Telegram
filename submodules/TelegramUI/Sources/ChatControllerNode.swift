@@ -1276,7 +1276,24 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                                 self?.sendCurrentMessage(postpone: postpone)
                             })
                         } else {
-                            self.sendCurrentMessage()
+                            let state = self.chatPresentationInterfaceState
+                            let input = state.interfaceState.effectiveInputState.inputText
+                            let delay = AuraOptions.choice("delay")
+                            if (1 ... 3).contains(delay), input.length > 0, state.editMessageState == nil,
+                               state.interfaceState.forwardMessageIds == nil, let owner = self.controller {
+                                let draft = NSAttributedString(attributedString:input)
+                                let reply = state.interfaceState.replyMessageSubject
+                                owner.auraConversation.countdown(owner,seconds:[0,3,5,10][delay]) { [weak self] in
+                                    guard let self else { return }
+                                    let now = self.chatPresentationInterfaceState
+                                    guard now.interfaceState.effectiveInputState.inputText.isEqual(to:draft),
+                                          now.interfaceState.replyMessageSubject == reply, now.editMessageState == nil,
+                                          now.interfaceState.forwardMessageIds == nil, now.sendPaidMessageStars == nil else { return }
+                                    self.sendCurrentMessage()
+                                }
+                            } else {
+                                self.sendCurrentMessage()
+                            }
                         }
                     }
                 }

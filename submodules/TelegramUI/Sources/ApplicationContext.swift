@@ -84,6 +84,7 @@ final class UnauthorizedApplicationContext {
         })
 
         if otherAccountPhoneNumbers.1.isEmpty {
+            AuraPrivacy.start()
             self.auraProxy = AuraAutoProxy(network:account.network,manager:sharedContext.accountManager,foreground:sharedContext.applicationBindings.applicationInForeground)
         }
         self.serviceNotificationEventsDisposable = (account.serviceNotificationEvents
@@ -852,6 +853,7 @@ final class AuthorizedApplicationContext {
             self.rootController.updateRootControllers(showCallsTab: self.showCallsTab, showNewsTab: value)
         })
         
+        AuraPrivacy.start()
         self.auraProxy = AuraAutoProxy(network:context.account.network,manager:accountManager,foreground:context.sharedContext.applicationBindings.applicationInForeground)
         self.rootController.setForceInCallStatusBar((self.context.sharedContext as! SharedAccountContextImpl).currentCallStatusBarNode)
         if let groupCallController = self.context.sharedContext.currentGroupCallController as? VoiceChatController {

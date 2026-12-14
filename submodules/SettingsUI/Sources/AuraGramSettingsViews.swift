@@ -23,6 +23,7 @@ struct AuraGramSettingsEnvironment {
     var onFindProxy: () -> Void = {}
     var onOpenMAX: () -> Void = {}
     var onCommunity: (Bool) -> Void = { _ in }
+    var onSound: (String) -> Void = { _ in }
     var onBanner: () -> Void = {}
     var onUpdates: () -> Void = {}
     var cloudId: Int64 = 0
@@ -690,6 +691,11 @@ final class AuraGramSectionPageView: UIView {
         selector.heightAnchor.constraint(greaterThanOrEqualToConstant:40).isActive = true
         selector.addAction(UIAction { [weak selector,weak self] _ in
             guard let selector else { return }
+            if selector.selectedSegmentIndex == 3 && (key == "inSound" || key == "outSound") {
+                selector.selectedSegmentIndex = AuraOptions.choice(key)
+                self?.env.onSound(key)
+                return
+            }
             AuraOptions.set(key,selector.selectedSegmentIndex)
             if ["wall","bubbles"].contains(key) { self?.env.onThemeChanged() }
         }, for:.valueChanged)
@@ -1374,7 +1380,7 @@ final class AuraGramSectionPageView: UIView {
         self.addSectionHeader("Защита экрана",palette:palette)
         self.stack.addArrangedSubview(makeGroupedCard(rows:[
             self.modToggleRow(key:"streamer",icon:"video.slash",title:"Режим стримера",subtitle:"Скрыть содержимое приложения при трансляции",info:"При обнаружении захвата экрана приложение закрывается шторкой. Номер в профиле скрыт.",palette:palette),
-            self.modToggleRow(key:"hidePhone",icon:"phone.down",title:"Скрывать номер при показе экрана",subtitle:"Закрывать экран при записи или трансляции",info:"При захвате скрывает весь экран, в том числе номера.",palette:palette),
+            self.modToggleRow(key:"hidePhone",icon:"phone.down",title:"Скрывать номер при показе экрана",subtitle:"Защита номера в профиле",info:"При демонстрации скрывает номер. Для полной защиты включи режим стримера.",palette:palette),
             self.modToggleRow(key:"switcher",icon:"rectangle.stack.fill",title:"Защита в многозадачности",subtitle:"Закрывать приложение при сворачивании",info:"Скрывает содержимое в переключателе приложений.",palette:palette)
         ],palette:palette))
         self.addSectionHeader("Дополнительные настройки", palette: palette)
@@ -1400,8 +1406,8 @@ final class AuraGramSectionPageView: UIView {
         self.choose("enter","Новые сообщения",["Telegram","Плавно","Пружина"],palette:palette)
         self.choose("bubbles","Исходящие сообщения",["Акцент","Градиент","Ночь"],palette:palette)
         self.choose("wall","Обои чата",["Тёмные","Север","Закат"],palette:palette)
-        self.choose("outSound","Звук отправки в чате",["Обычный","Капля","Звон"],palette:palette)
-        self.choose("inSound","Звук входящих в чате",["Обычный","Капля","Звон"],palette:palette)
+        self.choose("outSound","Звук отправки в чате",["Стандарт","Капля","Звон","Файл…"],palette:palette)
+        self.choose("inSound","Звук входящих в чате",["Стандарт","Капля","Звон","Файл…"],palette:palette)
         self.addSectionHeader("Оформление списка чатов", palette: palette)
         self.stack.addArrangedSubview(makeGroupedCard(rows: [
             AuraGramRowView(
@@ -1484,7 +1490,10 @@ final class AuraGramSectionPageView: UIView {
     private func buildTabBarPage(palette: AuraGramThemePalette) {
         self.choose("dockIcon","Настройки в таббаре",["Шестерня","Ползунки","Звезда"],palette:palette)
         self.choose("dockTint","Цвет подложки",["Акцент","Индиго","Графит"],palette:palette)
-        self.addSectionHeader("Нижний таббар AuraGramDockView", palette: palette)
+        self.choose("dockOrder","Порядок вкладок",["Обычный","Обратный","Чаты вперёд"],palette:palette)
+        self.choose("dockSpacing","Расстояние между иконками",["Обычное","Плотнее","Шире"],palette:palette)
+        self.choose("dockSpeed","Анимация выбора",["Пружина","Быстро","Без движения"],palette:palette)
+        self.addSectionHeader("Нижний таббар", palette: palette)
         self.stack.addArrangedSubview(makeGroupedCard(rows: [
             AuraGramRowView(
                 icon: "dock.rectangle",

@@ -1310,6 +1310,7 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
     private var tapRecognizer: UITapGestureRecognizer?
     var navigationBar: NavigationBar?
     let navigationBarView = ComponentView<Empty>()
+    private let auraQuickChats = AuraQuickChats(frame:.zero)
     weak var controller: ChatListControllerImpl?
     
     private var toolbar: ComponentView<Empty>?
@@ -1996,6 +1997,7 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
         
         self.mainContainerNode.updateScrollingOffset(navigationHeight: navigationHeight, offset: mainOffset, transition: transition)
         
+        self.auraQuickChats.move(mainOffset)
         mainOffset = min(mainOffset, ChatListNavigationBar.searchScrollHeight)
         if abs(mainOffset) < 0.1 {
             mainOffset = 0.0
@@ -2093,6 +2095,21 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
         cleanNavigationBarHeight = navigationBarLayout.navigationHeight
         storiesInset = navigationBarLayout.storiesInset
         
+        if case .chatList(.root) = self.location, let controller = self.controller, !controller.isSideList,
+           !self.isEditing, self.searchDisplayController == nil, self.inlineStackContainerNode == nil,
+           let header = self.navigationBarView.view, let container = header.superview {
+            if self.auraQuickChats.superview == nil {
+                container.insertSubview(self.auraQuickChats,belowSubview:header)
+                self.auraQuickChats.refresh = { [weak self] in
+                    guard let self, let state = self.containerLayout else { return }
+                    self.containerLayoutUpdated(state.layout,navigationBarHeight:state.navigationBarHeight,visualNavigationHeight:state.visualNavigationHeight,cleanNavigationBarHeight:state.cleanNavigationBarHeight,storiesInset:state.storiesInset,transition:.immediate)
+                }
+            }
+            let extra = self.auraQuickChats.update(controller:controller,context:self.context,width:layout.size.width,top:navigationBarHeight,includeMAX:false)
+            navigationBarHeight += extra
+            visualNavigationHeight += extra
+            cleanNavigationBarHeight += extra
+        } else { self.auraQuickChats.removeFromSuperview() }
         self.containerLayout = (layout, navigationBarHeight, visualNavigationHeight, cleanNavigationBarHeight, storiesInset)
         
         var insets = layout.insets(options: [.input])

@@ -30,6 +30,10 @@ public enum AuraOptions {
         layer.clipsToBounds = true
         target.insertSubview(layer, at: 0)
     }
+    public static func soundURL(_ key:String) -> URL {
+        let file = key == "inSound" ? "aura-incoming.audio" : "aura-outgoing.audio"
+        return FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent(file)
+    }
     public static func bannerURL(account: Int64) -> URL {
         return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("aura-\(account).gif")
     }
@@ -130,4 +134,20 @@ public final class AuraEmblemSheet: UIViewController {
             card.widthAnchor.constraint(lessThanOrEqualToConstant:390),width,height
         ])
     }
+}
+
+public enum AuraContacts {
+    public static let changed = Notification.Name("AuraGramFavoritesChanged")
+    private static func key(_ account:Int64) -> String { "auragram.favorites.\(account)" }
+    public static func favorites(_ account:Int64) -> [String:String] {
+        UserDefaults.standard.dictionary(forKey:key(account)) as? [String:String] ?? [:]
+    }
+    public static func toggle(_ account:Int64, id:Int64, name:String) {
+        var list = favorites(account)
+        list[String(id)] = list[String(id)] == nil ? name : nil
+        UserDefaults.standard.set(list,forKey:key(account))
+        NotificationCenter.default.post(name:changed,object:nil)
+    }
+    public static func lockKey(_ account:Int64,_ id:Int64) -> String { "auragram.lock.\(account).\(id)" }
+    public static func locked(_ account:Int64,_ id:Int64) -> Bool { UserDefaults.standard.bool(forKey:lockKey(account,id)) }
 }

@@ -31,6 +31,22 @@ jobs:
         run: |
           xcodebuild -version
           xcrun swiftc -frontend -parse -swift-version 5 \
+            submodules/ChatListUI/Sources/Node/ChatListItem.swift \
+            submodules/TelegramUI/Components/ChatList/ChatListFilterTabContainerNode/Sources/ChatListFilterTabContainerNode.swift \
+            submodules/TelegramUI/Components/ChatList/ChatListV2Screen/Sources/ChatListV2ScreenComponent.swift \
+            submodules/ChatListUI/Sources/ChatListControllerNode.swift \
+            submodules/ChatListUI/Sources/AuraQuickChats.swift \
+            submodules/TelegramUI/Sources/Chat/AuraConversation.swift \
+            submodules/TelegramUI/Sources/Chat/AuraPrivacy.swift \
+            submodules/TelegramUI/Sources/ChatControllerNode.swift \
+            submodules/TelegramUI/Sources/ChatController.swift \
+            submodules/TelegramUI/Sources/ApplicationContext.swift \
+            submodules/SettingsUI/Sources/AuraCommunityController.swift \
+            submodules/SettingsUI/Sources/AuraGramProxyPicker.swift \
+            submodules/TelegramCore/Sources/AuraHistory.swift \
+            submodules/TelegramCore/Sources/AuraTimeline.swift \
+            submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoHeaderNode.swift \
+            submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoProfileItems.swift \
             submodules/TelegramCore/Sources/AuraGramCloudGifts.swift \
             submodules/TelegramCore/Sources/TelegramEngine/Payments/StarGifts.swift \
             submodules/SettingsUI/Sources/AuraGramCloudGiftsController.swift \

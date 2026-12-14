@@ -15,6 +15,8 @@ final class AuraGramDockView: UIView {
         let maximumWidth: CGFloat
         let style: AuraGramAppearanceStyle
         let accentHex: String?
+        let order: Int
+        let spacing: Int
         let showLabels: Bool
         let reduceMotion: Bool
         let reduceTransparency: Bool
@@ -154,8 +156,11 @@ final class AuraGramDockView: UIView {
         let accentColor: UIColor = AuraOptions.choice("dockTint") == 1 ? .systemIndigo : (AuraOptions.choice("dockTint") == 2 ? UIColor(white:0.31,alpha:1) : AuraGramAppearance.effectiveAccent)
         let gearName = AuraOptions.choice("dockIcon") == 1 ? "slider.horizontal.3" : (AuraOptions.choice("dockIcon") == 2 ? "star.fill" : "gearshape.fill")
         let showLabels = AuraGramAppearance.showTabLabels
-        let motionDisabled = self.reduceMotionOverride || UIAccessibility.isReduceMotionEnabled || !AuraGramAppearance.animationsEnabled
-        let key = LayoutKey(identities: items.map { ObjectIdentifier($0) }, titles: items.map { $0.title }, selected: selected, maximumWidth: maximumWidth, style: style, accentHex: accentHex, showLabels: showLabels, reduceMotion: motionDisabled, reduceTransparency: UIAccessibility.isReduceTransparencyEnabled)
+        let order = AuraOptions.choice("dockOrder")
+        let spacing = AuraOptions.choice("dockSpacing")
+        let speed = AuraOptions.choice("dockSpeed")
+        let motionDisabled = speed == 2 || self.reduceMotionOverride || UIAccessibility.isReduceMotionEnabled || !AuraGramAppearance.animationsEnabled
+        let key = LayoutKey(identities: items.map { ObjectIdentifier($0) }, titles: items.map { $0.title }, selected: selected, maximumWidth: maximumWidth, style: style, accentHex: accentHex, order: order, spacing: spacing, showLabels: showLabels, reduceMotion: motionDisabled, reduceTransparency: UIAccessibility.isReduceTransparencyEnabled)
         let isGlass = style == .liquidGlass && !UIAccessibility.isReduceTransparencyEnabled
         let panelColor = UIAccessibility.isReduceTransparencyEnabled ? style.panel.withAlphaComponent(1) : style.panel
         if self.layoutKey?.style != key.style || self.layoutKey?.reduceTransparency != key.reduceTransparency {
@@ -182,21 +187,26 @@ final class AuraGramDockView: UIView {
         let mainCount = max(0, items.count - 1)
         let activeInCapsule = selected >= 0 && selected < mainCount
         let desiredText = (activeInCapsule && showLabels) ? ceil((items[selected].title ?? "").size(withAttributes: [.font: labelFont]).width) : 0
-        let availableCapsule = max(50 * CGFloat(mainCount) + 12, maximumWidth - 74)
-        let activeWidth = (activeInCapsule && showLabels) ? min(50 + desiredText + 8, max(50, availableCapsule - 12 - 50 * CGFloat(max(0, mainCount - 1)))) : 50
-        let capsuleWidth = 12 + 50 * CGFloat(mainCount) + (activeInCapsule ? activeWidth - 50 : 0)
+        let cell: CGFloat = min(spacing == 1 ? 44 : (spacing == 2 ? 56 : 50), max(44, floor((maximumWidth - 86) / CGFloat(max(1,mainCount)))))
+        let availableCapsule = max(cell * CGFloat(mainCount) + 12, maximumWidth - 74)
+        let activeWidth = (activeInCapsule && showLabels) ? min(50 + desiredText + 8, max(cell, availableCapsule - 12 - cell * CGFloat(max(0, mainCount - 1)))) : cell
+        let capsuleWidth = 12 + cell * CGFloat(mainCount) + (activeInCapsule ? activeWidth - cell : 0)
         let size = CGSize(width: capsuleWidth + 74, height: 62)
         // Text bounds are assigned immediately. Only positions/alpha animate, never glyph dimensions.
         var x: CGFloat = 6
-        var targetFrames: [CGRect] = []
+        var targetFrames = Array(repeating: CGRect.zero, count: items.count)
         var activeFrame = CGRect.zero
-        for index in items.indices {
+        var indices = Array(0..<mainCount)
+        if order == 1 { indices.reverse() }
+        if order == 2, !AuraGramAppearance.chatsFirstTab, let chats = indices.popLast() { indices.insert(chats,at:0) }
+        if !items.isEmpty { indices.append(mainCount) }
+        for index in indices {
             let button = self.buttons[index]
             let isSettings = index == items.count - 1
             let isSelected = index == selected
-            let width: CGFloat = isSettings ? 62 : (isSelected ? activeWidth : 50)
+            let width: CGFloat = isSettings ? 62 : (isSelected ? activeWidth : cell)
             let target = CGRect(x: isSettings ? 0 : x, y: isSettings ? 0 : 6, width: width, height: isSettings ? 62 : 50)
-            targetFrames.append(target)
+            targetFrames[index] = target
             let symbol = isSettings ? UIImage(systemName: gearName) : (items[index].image ?? UIImage(systemName: "bubble.left.and.bubble.right"))
             button.icon.image = symbol?.withRenderingMode(.alwaysTemplate)
             button.icon.tintColor = .white
@@ -204,7 +214,7 @@ final class AuraGramDockView: UIView {
             button.label.font = labelFont
             button.label.textColor = .white
             let labelWidth = ceil((items[index].title ?? "").size(withAttributes: [.font: labelFont]).width)
-            button.label.bounds = CGRect(x: 0, y: 0, width: labelWidth, height: 22)
+            button.label.bounds = CGRect(x: 0, y: 0, width: min(labelWidth, max(0, activeWidth - 49)), height: 22)
             button.icon.bounds = CGRect(x: 0, y: 0, width: 22, height: 22)
             let badgeText = items[index].badgeValue ?? ""
             button.badge.text = badgeText.count > 3 ? "99+" : badgeText
@@ -231,10 +241,10 @@ final class AuraGramDockView: UIView {
             for index in items.indices {
                 let button = self.buttons[index]
                 let isSettings = index == items.count - 1
-                let showLabel = index == selected && !isSettings && showLabels
+                let showLabel = index == selected && !isSettings && showLabels && activeWidth >= 64
                 button.bounds = CGRect(origin: .zero, size: targetFrames[index].size)
                 button.center = CGPoint(x: targetFrames[index].midX, y: targetFrames[index].midY)
-                button.icon.center = CGPoint(x: isSettings ? 31 : 25, y: isSettings ? 31 : 25)
+                button.icon.center = CGPoint(x: isSettings ? 31 : (showLabel ? min(25, cell / 2) : cell / 2), y: isSettings ? 31 : 25)
                 button.label.center = CGPoint(x: 42 + button.label.bounds.width / 2, y: isSettings ? 31 : 25)
                 button.label.alpha = showLabel ? 1 : 0
             }
@@ -252,7 +262,7 @@ final class AuraGramDockView: UIView {
             }
         }
         if animated && self.hasLayout && oldSelected != selected && !motionDisabled {
-            UIView.animate(withDuration: 0.36, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: apply, completion: { _ in finishLabels() })
+            UIView.animate(withDuration: speed == 1 ? 0.19 : 0.36, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: apply, completion: { _ in finishLabels() })
         } else {
             UIView.performWithoutAnimation(apply)
             finishLabels()

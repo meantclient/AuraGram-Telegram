@@ -205,16 +205,22 @@ private final class ItemNode: ASDisplayNode {
         self.pressed(self.isDisabled)
     }
     
+    private var auraPills: Bool?
     func updateText(strings: PresentationStrings, title: ChatFolderTitle, shortTitle: ChatFolderTitle, unreadCount: Int, unreadHasUnmuted: Bool, isNoFilter: Bool, selectionFraction: CGFloat, isEditing: Bool, isReordering: Bool, canReorderAllChats: Bool, isDisabled: Bool, presentationData: PresentationData, transition: ContainedViewLayoutTransition) {
         self.isEditing = isEditing
         self.isDisabled = isDisabled
         
+        let pills = AuraGramAppearance.chatPillFoldersEnabled
+        let inverse = pills && presentationData.theme.overallDarkAppearance
+        let foreground = UIColor(rgb: 0xDDE6FA)
+        let ink = UIColor(rgb: 0x1B2230)
         var themeUpdated = false
-        if self.theme !== presentationData.theme {
+        if self.theme !== presentationData.theme || self.auraPills != pills {
+            self.auraPills = pills
             self.theme = presentationData.theme
             
-            self.badgeBackgroundActiveNode.image = generateStretchableFilledCircleImage(diameter: 18.0, color: presentationData.theme.list.itemCheckColors.fillColor)
-            self.badgeBackgroundInactiveNode.image = generateStretchableFilledCircleImage(diameter: 18.0, color: presentationData.theme.chatList.unreadBadgeInactiveBackgroundColor)
+            self.badgeBackgroundActiveNode.image = generateStretchableFilledCircleImage(diameter: 18.0, color: inverse ? ink : presentationData.theme.list.itemCheckColors.fillColor)
+            self.badgeBackgroundInactiveNode.image = generateStretchableFilledCircleImage(diameter: 18.0, color: inverse ? foreground : presentationData.theme.chatList.unreadBadgeInactiveBackgroundColor)
             
             themeUpdated = true
         }
@@ -275,7 +281,7 @@ private final class ItemNode: ASDisplayNode {
         transition.updateAlpha(node: self.badgeContainerNode, alpha: (isEditing || isDisabled || isReordering || unreadCount == 0) ? 0.0 : 1.0)
         
         let selectionAlpha: CGFloat = selectionFraction * selectionFraction
-        let deselectionAlpha: CGFloat = isDisabled ? 0.5 : 1.0// - selectionFraction
+        let deselectionAlpha: CGFloat = isDisabled ? 0.5 : (inverse ? 1 - selectionAlpha : 1)
         
         transition.updateAlpha(node: self.titleNode, alpha: deselectionAlpha)
         transition.updateAlpha(node: self.titleActiveNode, alpha: selectionAlpha)
@@ -301,19 +307,19 @@ private final class ItemNode: ASDisplayNode {
         self.shortTitleActiveNode.visibility = title.enableAnimations
         
         if themeUpdated || titleUpdated {
-            self.titleNode.attributedText = title.attributedString(font: Font.medium(14.0), textColor: presentationData.theme.chat.inputPanel.panelControlColor)
-            self.titleActiveNode.attributedText = title.attributedString(font: Font.medium(14.0), textColor: presentationData.theme.chat.inputPanel.panelControlColor)
+            self.titleNode.attributedText = title.attributedString(font: pills ? Font.bold(14.0) : Font.medium(14.0), textColor: inverse ? UIColor.white : presentationData.theme.chat.inputPanel.panelControlColor)
+            self.titleActiveNode.attributedText = title.attributedString(font: pills ? Font.bold(14.0) : Font.medium(14.0), textColor: inverse ? ink : presentationData.theme.chat.inputPanel.panelControlColor)
             
-            self.shortTitleNode.attributedText = shortTitle.attributedString(font: Font.medium(14.0), textColor: presentationData.theme.chat.inputPanel.panelControlColor)
-            self.shortTitleActiveNode.attributedText = shortTitle.attributedString(font: Font.medium(14.0), textColor: presentationData.theme.chat.inputPanel.panelControlColor)
+            self.shortTitleNode.attributedText = shortTitle.attributedString(font: pills ? Font.bold(14.0) : Font.medium(14.0), textColor: inverse ? UIColor.white : presentationData.theme.chat.inputPanel.panelControlColor)
+            self.shortTitleActiveNode.attributedText = shortTitle.attributedString(font: pills ? Font.bold(14.0) : Font.medium(14.0), textColor: inverse ? ink : presentationData.theme.chat.inputPanel.panelControlColor)
         }
         
         if unreadCount != 0 {
-            if themeUpdated || unreadCountUpdated || self.badgeTextNode.attributedText == nil {
-                self.badgeTextNode.attributedText = NSAttributedString(string: "\(unreadCount)", font: Font.regular(14.0), textColor: presentationData.theme.list.itemCheckColors.foregroundColor)
+            if inverse || themeUpdated || unreadCountUpdated || self.badgeTextNode.attributedText == nil {
+                self.badgeTextNode.attributedText = NSAttributedString(string: "\(unreadCount)", font: pills ? Font.bold(12.0) : Font.regular(14.0), textColor: inverse ? (selectionFraction >= 0.5 ? foreground : ink) : presentationData.theme.list.itemCheckColors.foregroundColor)
             }
             
-            let badgeSelectionFraction: CGFloat = unreadHasUnmuted ? 1.0 : selectionFraction
+            let badgeSelectionFraction: CGFloat = inverse ? (selectionFraction >= 0.5 ? 1 : 0) : (unreadHasUnmuted ? 1.0 : selectionFraction)
             let badgeSelectionAlpha: CGFloat = badgeSelectionFraction
             //let badgeDeselectionAlpha: CGFloat = 1.0 - badgeSelectionFraction
             
@@ -487,6 +493,7 @@ public final class ChatListFilterTabContainerNode: ASDisplayNode {
     private let backgroundContainerView: GlassBackgroundContainerView
     private let backgroundView: GlassBackgroundView
     private let scrollNode: ASScrollNode
+    private var auraPills: Bool?
     private let selectedBackgroundNode: ASImageNode
     private var itemNodes: [ChatListFilterTabEntryId: ItemNode] = [:]
     
@@ -715,9 +722,10 @@ public final class ChatListFilterTabContainerNode: ASDisplayNode {
         let previousScrollBounds = self.scrollNode.bounds
         let previousContentWidth = self.scrollNode.view.contentSize.width
         
-        if self.currentParams?.presentationData.theme !== presentationData.theme {
+        if self.currentParams?.presentationData.theme !== presentationData.theme || self.auraPills != AuraGramAppearance.chatPillFoldersEnabled {
+            self.auraPills = AuraGramAppearance.chatPillFoldersEnabled
             let pillColor = AuraGramAppearance.chatPillFoldersEnabled
-                ? AuraGramAppearance.effectiveAccent.withAlphaComponent(0.36)
+                ? (presentationData.theme.overallDarkAppearance ? UIColor(rgb: 0xDDE6FA) : AuraGramAppearance.effectiveAccent.withAlphaComponent(0.24))
                 : presentationData.theme.chatList.itemHighlightedBackgroundColor
             self.selectedBackgroundNode.image = generateStretchableFilledCircleImage(diameter: 36.0, color: pillColor)
         }

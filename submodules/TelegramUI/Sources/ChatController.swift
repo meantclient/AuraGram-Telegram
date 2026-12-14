@@ -7598,8 +7598,10 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         }
     }
     
+    let auraConversation = AuraConversation()
     override public func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        self.auraConversation.attach(self)
         self.forwardSideListAppearance(.willAppear, animated: animated)
 
         // The companion slides in with the chat, and out with it (hidden only once it is gone).
@@ -7775,6 +7777,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
 
     override public func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        self.auraConversation.resume()
         self.forwardSideListAppearance(.didAppear, animated: animated)
         self.prewarmSideListPanel()
         // The chat's unread counters are on screen again: asked again if it was away.
@@ -8234,6 +8237,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     
     override public func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        self.auraConversation.pause()
         self.forwardSideListAppearance(.willDisappear, animated: animated)
 
         self.walletTransferAnimationsVisible = false

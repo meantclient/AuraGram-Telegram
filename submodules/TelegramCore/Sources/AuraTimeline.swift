@@ -26,6 +26,8 @@ public struct AuraTimeline: Codable {
         while self.days[cursor]?.both == true { cursor -= 1 }
         return last - cursor
     }
+    public var hasText: Bool { !self.versions.isEmpty }
+    public func contains(_ id:Int32) -> Bool { self.seen[id] != nil }
     public func history(_ id: Int32) -> [Version] { self.versions[id] ?? [] }
     public mutating func removeText(_ id: Int32) { self.versions[id] = nil }
     public mutating func clearText() { self.versions.removeAll() }

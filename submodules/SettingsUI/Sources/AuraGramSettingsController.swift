@@ -5,6 +5,7 @@
 
 import Foundation
 import UIKit
+import AVFoundation
 import UniformTypeIdentifiers
 import AsyncDisplayKit
 import Display
@@ -136,6 +137,10 @@ private func makeEnvironment(
                 return
             }
             controller.present(UINavigationController(rootViewController:AuraCommunityController(context:context,admin:admin)),animated:AuraOptions.motion,completion:nil)
+        },
+        onSound: { [weak controller] key in
+            let picker = AuraClipPicker(key:key)
+            controller?.present(UINavigationController(rootViewController:picker),animated:AuraOptions.motion,completion:nil)
         },
         onBanner: { [weak controller] in
             guard let controller else { return }
@@ -337,6 +342,64 @@ public func auraGramSettingsController(context: AccountContext) -> ViewControlle
 public func auraGramSectionSettingsController(context: AccountContext, sectionRawValue: String) -> ViewController {
     let section = AuraGramDestinationID(rawValue: sectionRawValue) ?? .appearance
     return AuraGramSectionController(context: context, section: section, userDisplayName: "AuraGram", username: nil, languageName: "Русский")
+}
+
+private final class AuraClipPicker: UIViewController, UIDocumentPickerDelegate {
+    private let key:String
+    private var player:AVAudioPlayer?
+    private let hint = UILabel()
+    init(key:String) {
+        self.key = key
+        super.init(nibName:nil,bundle:nil)
+    }
+    required init?(coder:NSCoder) { fatalError() }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = key == "inSound" ? "Входящее сообщение" : "Отправка сообщения"
+        view.backgroundColor = .systemGroupedBackground
+        navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem:.cancel,target:self,action:#selector(close))
+        hint.text = "Выбери звук длительностью до 5 секунд и размером до 2 МБ. Он будет воспроизводиться в открытом чате."
+        hint.numberOfLines = 0
+        hint.textAlignment = .center
+        let choose = UIButton(type:.system)
+        choose.setTitle("Выбрать аудиофайл",for:.normal)
+        choose.addAction(UIAction { [weak self] _ in
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes:[.audio],asCopy:true)
+            picker.delegate = self
+            self?.present(picker,animated:true)
+        },for:.touchUpInside)
+        let apply = UIButton(type:.system)
+        apply.setTitle("Применить звук",for:.normal)
+        apply.addAction(UIAction { [weak self] _ in
+            guard let self, let data = self.player?.data else { self?.hint.text = "Сначала выбери аудиофайл."; return }
+            do {
+                try FileManager.default.createDirectory(at:AuraOptions.soundURL(self.key).deletingLastPathComponent(),withIntermediateDirectories:true)
+                try data.write(to:AuraOptions.soundURL(self.key),options:[.atomic,.completeFileProtection])
+                AuraOptions.set(self.key,3)
+                self.close()
+            } catch { self.hint.text = "Не удалось сохранить звук." }
+        },for:.touchUpInside)
+        let stack = UIStackView(arrangedSubviews:[hint,choose,apply])
+        stack.axis = .vertical
+        stack.spacing = 20
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(stack)
+        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo:view.safeAreaLayoutGuide.leadingAnchor,constant:24),stack.trailingAnchor.constraint(equalTo:view.safeAreaLayoutGuide.trailingAnchor,constant:-24),stack.centerYAnchor.constraint(equalTo:view.safeAreaLayoutGuide.centerYAnchor)])
+    }
+    @objc private func close() { player?.stop(); dismiss(animated:true) }
+    func documentPicker(_ controller:UIDocumentPickerViewController,didPickDocumentsAt urls:[URL]) {
+        player?.stop()
+        player = nil
+        guard let url = urls.first, let size = try? url.resourceValues(forKeys:[.fileSizeKey]).fileSize, size <= 2_000_000,
+              let data = try? Data(contentsOf:url), let preview = try? AVAudioPlayer(data:data),
+              preview.duration > 0, preview.duration <= 5, preview.prepareToPlay() else {
+            hint.text = "Нужен короткий аудиофайл до 5 секунд и 2 МБ."
+            return
+        }
+        player = preview
+        hint.text = url.lastPathComponent
+        preview.play()
+    }
 }
 
 private final class AuraBannerPicker: UIViewController, UIDocumentPickerDelegate {

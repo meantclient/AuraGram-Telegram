@@ -474,6 +474,17 @@ private final class ChatListItemTagListComponent: Component {
 }
 
 public class ChatListItem: ListViewItem {
+    fileprivate var auraCard: Bool {
+        guard case .chatList = self.chatListLocation, case let .peer(data) = self.content,
+              data.customMessageListData == nil, !self.useCommunityViewLayout,
+              !self.interaction.isSideListMode, !self.interaction.isInlineMode, !self.interaction.isSearchMode else { return false }
+        return AuraGramAppearance.chatCardsEnabled
+    }
+    fileprivate var auraAvatar: CGFloat {
+        let scale = self.presentationData.fontSize.baseDisplaySize / 17
+        return self.auraCard ? min(54, max(42, floor(48 * scale))) : min(60, floor(60 * scale))
+    }
+
     public enum EnabledContextActions {
         public struct Actions: OptionSet {
             public var rawValue: Int32
@@ -1617,6 +1628,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
     var trailingTextBadgeBackground: UIImageView?
     var dustNode: InvisibleInkDustNode?
     let inputActivitiesNode: ChatListInputActivitiesNode
+    private let auraTimePlate = ASDisplayNode()
     public let dateNode: TextNode
     /// `ChatListItem.tintsText`: the title's, message's and date's tints and emoji twins.
     private let titleTint = TextNodeTint()
@@ -2026,6 +2038,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
         self.mainContentContainerNode.addSubnode(self.titleNode)
         self.mainContentContainerNode.addSubnode(self.authorNode)
         self.mainContentContainerNode.addSubnode(self.textNode.textNode)
+        self.auraTimePlate.isUserInteractionEnabled = false
+        self.mainContentContainerNode.addSubnode(self.auraTimePlate)
         self.mainContentContainerNode.addSubnode(self.dateNode)
         self.mainContentContainerNode.addSubnode(self.statusNode)
         self.mainContentContainerNode.addSubnode(self.pinnedIconNode)
@@ -2291,7 +2305,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 }
             }
             
-            var avatarDiameter = min(60.0, floor(item.presentationData.fontSize.baseDisplaySize * 60.0 / 17.0))
+            var avatarDiameter = item.auraAvatar
             
             if case let .peer(peerData) = item.content, let customMessageListData = peerData.customMessageListData, customMessageListData.commandPrefix != nil {
                 avatarDiameter = 40.0
@@ -2598,10 +2612,17 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
         let currentCustomTextEntities = self.cachedCustomTextEntities
         
         return { [weak self] item, params, first, last, firstWithHeader, nextIsPinned, nextHasActiveRevealControls in
-            let titleFont = Font.semibold(floor(item.presentationData.fontSize.itemListBaseFontSize * 16.0 / 17.0))
-            let textFont = Font.regular(floor(item.presentationData.fontSize.itemListBaseFontSize * 15.0 / 17.0))
+            let isAuraCard = item.auraCard
+            let graphite = isAuraCard && item.presentationData.theme.overallDarkAppearance && AuraGramAppearance.style != .nothing
+            let size = item.presentationData.fontSize.itemListBaseFontSize
+            func rounded(_ points: CGFloat, _ weight: UIFont.Weight) -> UIFont {
+                let font = UIFont.systemFont(ofSize: floor(size * points / 17), weight: weight)
+                return UIFont(descriptor: font.fontDescriptor.withDesign(.rounded) ?? font.fontDescriptor, size: font.pointSize)
+            }
+            let titleFont = isAuraCard ? rounded(16, .bold) : Font.semibold(floor(size * 16 / 17))
+            let textFont = isAuraCard ? rounded(14, .medium) : Font.regular(floor(size * 15 / 17))
             let italicTextFont = Font.italic(floor(item.presentationData.fontSize.itemListBaseFontSize * 15.0 / 17.0))
-            let dateFont = Font.regular(floor(item.presentationData.fontSize.itemListBaseFontSize * 14.0 / 17.0))
+            let dateFont = isAuraCard ? rounded(12, .bold) : Font.regular(floor(size * 14 / 17))
             let badgeFont = Font.with(size: floor(item.presentationData.fontSize.itemListBaseFontSize * 12.0 / 17.0), design: .regular, weight: .semibold, traits: [.monospacedNumbers])
             let avatarBadgeFont = Font.with(size: floor(item.presentationData.fontSize.itemListBaseFontSize * 16.0 / 17.0), design: .regular, weight: .regular, traits: [.monospacedNumbers])
             
@@ -2871,8 +2892,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             let enableChatListPhotos = true
             
             // if changed, adjust setupItem accordingly
-            var avatarDiameter = min(60.0, floor(item.presentationData.fontSize.baseDisplaySize * 60.0 / 17.0))
-            let avatarLeftEdgeInset: CGFloat = item.useCommunityViewLayout ? 10.0 : 16.0
+            var avatarDiameter = item.auraAvatar
+            let avatarLeftEdgeInset: CGFloat = isAuraCard ? 21 : (item.useCommunityViewLayout ? 10.0 : 16.0)
             let avatarLeftInset: CGFloat
             
             if case let .peer(peerData) = item.content, let customMessageListData = peerData.customMessageListData, customMessageListData.commandPrefix != nil {
@@ -2889,7 +2910,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 } else if !useChatListLayout {
                     avatarLeftInset = 50.0
                 } else {
-                    avatarLeftInset = 24.0 + avatarDiameter
+                    avatarLeftInset = (isAuraCard ? 31 : 24) + avatarDiameter
                 }
             }
             
@@ -3757,7 +3778,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     dateAttributedString = NSAttributedString(string: text, font: dateFont, textColor: theme.dateTextColor)
                 }
             } else {
-                dateAttributedString = NSAttributedString(string: dateText, font: dateFont, textColor: theme.dateTextColor)
+                dateAttributedString = NSAttributedString(string: dateText, font: dateFont, textColor: graphite ? UIColor(rgb: 0xF5F7FF) : (isAuraCard ? theme.titleColor : theme.dateTextColor))
             }
             
             if !isPeerGroup, let message = messages.last, message.author?.id == account.peerId && !hasDraft {
@@ -3788,7 +3809,11 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             
             if unreadCount.unread {
                 let badgeTextColor: UIColor
-                if unreadCount.muted {
+                if graphite && !unreadCount.muted && !unreadCount.isProvisonal {
+                    badgeTextColor = UIColor(rgb: 0x202431)
+                    currentBadgeBackgroundImage = generateStretchableFilledCircleImage(diameter: badgeDiameter, color: UIColor(rgb: 0xDDE6FA))
+                    currentAvatarBadgeBackgroundImage = PresentationResourcesChatList.badgeBackgroundActive(item.presentationData.theme, diameter: avatarBadgeDiameter)
+                } else if unreadCount.muted {
                     if unreadCount.isProvisonal, case .forum = item.chatListLocation {
                         badgeTextColor = theme.unreadBadgeInactiveBackgroundColor
                         currentBadgeBackgroundImage = PresentationResourcesChatList.badgeBackgroundInactiveProvisional(item.presentationData.theme, diameter: badgeDiameter)
@@ -4063,7 +4088,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             
             let layoutOffset: CGFloat = 0.0
             
-            let rawContentWidth = params.width - leftInset - params.rightInset - 18.0 - editingOffset - (item.interaction.isSideListMode ? ChatListItem.sideListContentInset - 12.0 : 0.0)
+            let rawContentWidth = params.width - leftInset - params.rightInset - (isAuraCard ? 22.0 : 18.0) - editingOffset - (item.interaction.isSideListMode ? ChatListItem.sideListContentInset - 12.0 : 0.0)
             
             // `tintsText`: white, its colour the layer's tint (`TextNodeTint`).
             let tintedDate = TextNodeTint.white(dateAttributedString, enabled: item.tintsText)
@@ -4217,11 +4242,21 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             }
             
             let textLineSpacing: CGFloat = min(0.2, item.presentationData.fontSize.itemListBaseFontSize * 0.2 / 17.0)
+            let compactPreview = isAuraCard && authorAttributedString == nil && itemTags.isEmpty && forumThread == nil && topForumTopicItems.isEmpty
+            if graphite, let value = textAttributedString {
+                let bright = NSMutableAttributedString(attributedString: value)
+                value.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: value.length)) { color, range, _ in
+                    if (color as? UIColor) == theme.messageTextColor {
+                        bright.addAttribute(.foregroundColor, value: UIColor(rgb: 0xE2E5EF), range: range)
+                    }
+                }
+                textAttributedString = bright
+            }
             let tintedText = TextNodeTint.white(textAttributedString, enabled: item.tintsText)
             let textArguments = TextNodeLayoutArguments(
                 attributedString: tintedText.text,
                 backgroundColor: nil,
-                maximumNumberOfLines: (authorAttributedString == nil && itemTags.isEmpty && forumThread == nil && topForumTopicItems.isEmpty) ? 2 : 1,
+                maximumNumberOfLines: (!compactPreview && authorAttributedString == nil && itemTags.isEmpty && forumThread == nil && topForumTopicItems.isEmpty) ? 2 : 1,
                 truncationType: .end,
                 constrainedSize: CGSize(width: textMaxWidth, height: .greatestFiniteMagnitude),
                 alignment: .natural,
@@ -4249,7 +4284,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 titleAttributedString = NSAttributedString(string: " ", font: titleFont, textColor: theme.titleColor)
             }
                         
-            var titleRectWidth = rawContentWidth - dateLayout.size.width - 10.0 - statusWidth - titleIconsWidth - titleLeftOffset
+            let platePadding: CGFloat = isAuraCard && dateLayout.size.width > 0 ? 7 : 0
+            var titleRectWidth = rawContentWidth - 2 * platePadding - dateLayout.size.width - 10.0 - statusWidth - titleIconsWidth - titleLeftOffset
             var titleCutout: TextNodeCutout?
             if !titleLeftCutout.isZero {
                 titleCutout = TextNodeCutout(topLeft: CGSize(width: titleLeftCutout, height: 10.0), topRight: nil, bottomRight: nil)
@@ -4472,9 +4508,12 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 itemHeight += authorSpacing
             }
                         
+            if compactPreview {
+                itemHeight = max(avatarDiameter + 18, titleLayout.size.height + max(textLayout.size.height, badgeDiameter) + 24)
+            }
             // A side-list row centers its title and preview between the paddings.
             let sideListContentOffset: CGFloat = (item.isSideListCompactPeerRow || (item.interaction.isSideListMode && item.interaction.isInlineMode)) ? 4.0 : 0.0
-            let rawContentRect = CGRect(origin: CGPoint(x: 2.0, y: layoutOffset + floor(item.presentationData.fontSize.itemListBaseFontSize * 8.0 / 17.0) + sideListContentOffset), size: CGSize(width: rawContentWidth, height: itemHeight - 12.0 - 9.0))
+            let rawContentRect = CGRect(origin: CGPoint(x: 2.0, y: layoutOffset + floor(item.presentationData.fontSize.itemListBaseFontSize * 8.0 / 17.0) + sideListContentOffset + (compactPreview ? 3 : 0)), size: CGSize(width: rawContentWidth, height: itemHeight - 12.0 - 9.0))
             
             let insets = ChatListItemNode.insets(first: first, last: last, firstWithHeader: firstWithHeader)
             var heightOffset: CGFloat = 0.0
@@ -5006,7 +5045,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     let _ = mentionBadgeApply(animateBadges, true)
                     let _ = onlineApply(animateContent && animateOnline)
                     
-                    var dateFrame = CGRect(origin: CGPoint(x: contentRect.maxX - dateLayout.size.width, y: contentRect.origin.y + 2.0), size: dateLayout.size)
+                    var dateFrame = CGRect(origin: CGPoint(x: contentRect.maxX - platePadding - dateLayout.size.width, y: contentRect.origin.y + 2.0), size: dateLayout.size)
                     
                     if case let .peer(peerData) = item.content, let customMessageListData = peerData.customMessageListData, customMessageListData.messageCount != nil, customMessageListData.commandPrefix == nil {
                         dateFrame.origin.x -= 10.0
@@ -5031,6 +5070,12 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         dateDisclosureIconView.removeFromSuperview()
                     }
                     
+                    let plateFrame = dateFrame.insetBy(dx: -platePadding, dy: -3)
+                    let plate = strongSelf.auraTimePlate
+                    plate.isHidden = platePadding == 0 || strongSelf.dateNode.isHidden || (item.editing && isPinned)
+                    plate.backgroundColor = item.presentationData.theme.overallDarkAppearance ? UIColor(white: 1, alpha: 0.14) : UIColor(white: 0, alpha: 0.065)
+                    plate.cornerRadius = plateFrame.height / 2
+                    transition.updateFrame(node: plate, frame: plateFrame)
                     transition.updateFrame(node: strongSelf.dateNode, frame: dateFrame)
                     
                     var statusOffset: CGFloat = 0.0
@@ -5049,7 +5094,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         
                         var dateStatusX: CGFloat = contentRect.origin.x
                         dateStatusX += contentRect.size.width
-                        dateStatusX += -dateLayout.size.width - 4.0 - dateIconImage.size.width
+                        dateStatusX += -2 * platePadding - dateLayout.size.width - 4.0 - dateIconImage.size.width
                         
                         var dateStatusY: CGFloat = contentRect.origin.y + 2.0 + UIScreenPixel
                         dateStatusY += -UIScreenPixel + floor((dateLayout.size.height - dateIconImage.size.height) / 2.0)
@@ -5064,7 +5109,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     
                     var statusX: CGFloat = contentRect.origin.x
                     statusX += contentRect.size.width
-                    statusX += -dateLayout.size.width - statusSize.width - statusOffset
+                    statusX += -2 * platePadding - dateLayout.size.width - statusSize.width - statusOffset
                     
                     strongSelf.statusNode.frame = CGRect(origin: CGPoint(x: statusX, y: contentRect.origin.y + 2.0 - UIScreenPixel + floor((dateLayout.size.height - statusSize.height) / 2.0)), size: statusSize)
                     strongSelf.statusNode.fontSize = item.presentationData.fontSize.itemListBaseFontSize
@@ -5080,7 +5125,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     }
                     strongSelf.statusNode.applyTint(item.tintsText && statusIsChecks ? item.presentationData.theme.chatList.checkmarkColor : nil, transition: tintTransition)
                     
-                    let rightAccessoryVerticalOffset: CGFloat = floorToScreenPixels(-4.0 * min(1.0, item.presentationData.fontSize.itemListBaseFontSize / 17.0))
+                    let rightAccessoryVerticalOffset: CGFloat = compactPreview ? -1 : floorToScreenPixels(-4.0 * min(1.0, item.presentationData.fontSize.itemListBaseFontSize / 17.0))
                     var nextBadgeX: CGFloat = contentRect.maxX
                     if let _ = currentBadgeBackgroundImage {
                         let badgeFrame = CGRect(x: nextBadgeX - badgeLayout.width, y: contentRect.maxY - badgeLayout.height + rightAccessoryVerticalOffset, width: badgeLayout.width, height: badgeLayout.height)
@@ -5943,17 +5988,20 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         // The side list ends without a closing separator.
                         strongSelf.separatorNode.isHidden = true
                     }
-                    let isAuraCard: Bool
-                    if case .peer = item.content, AuraGramAppearance.chatCardsEnabled && !item.interaction.isSideListMode {
-                        isAuraCard = true
-                    } else {
-                        isAuraCard = false
+                    let glow = isAuraCard && unreadCount.unread && !unreadCount.muted && AuraGramAppearance.modBool("unreadGlow")
+                    let glowLayer = strongSelf.badgeNode.layer
+                    glowLayer.shadowOpacity = glow ? 0.75 : 0
+                    if glow {
+                        glowLayer.shadowColor = AuraGramAppearance.effectiveAccent.cgColor
+                        glowLayer.shadowOffset = .zero
+                        glowLayer.shadowRadius = 6
                     }
+                    let cardRadius: CGFloat = AuraGramAppearance.style == .nothing ? 8 : 13
                     if isAuraCard {
                         strongSelf.separatorNode.isHidden = true
-                        strongSelf.backgroundNode.cornerRadius = 18.0
+                        strongSelf.backgroundNode.cornerRadius = cardRadius
                         strongSelf.backgroundNode.layer.cornerCurve = .continuous
-                        strongSelf.backgroundNode.layer.borderWidth = 0.75
+                        strongSelf.backgroundNode.layer.borderWidth = AuraGramAppearance.style == .liquidGlass ? 0.65 : 0.0
                         strongSelf.backgroundNode.layer.borderColor = (item.presentationData.theme.overallDarkAppearance ? UIColor(white: 1.0, alpha: 0.11) : UIColor(white: 0.0, alpha: 0.07)).cgColor
                     } else {
                         strongSelf.backgroundNode.cornerRadius = 0.0
@@ -5963,7 +6011,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     strongSelf.updateSideListSeparatorVisibility()
                     
                     let cardFrame = isAuraCard
-                        ? CGRect(origin: CGPoint(x: 10.0, y: 3.5), size: CGSize(width: max(0.0, layout.contentSize.width - 20.0), height: max(0.0, itemHeight - 7.0)))
+                        ? CGRect(origin: CGPoint(x: params.leftInset + 8, y: 1), size: CGSize(width: max(0, layout.contentSize.width - params.leftInset - params.rightInset - 16), height: max(0, itemHeight - 2)))
                         : CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: layout.contentSize.width, height: itemHeight))
                     transition.updateFrame(node: strongSelf.backgroundNode, frame: cardFrame)
                     let backgroundColor: UIColor
@@ -5977,7 +6025,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                             highlightedBackgroundColor = groupReferenceData.appearsPinned ? theme.pinnedItemHighlightedBackgroundColor : theme.itemHighlightedBackgroundColor
                         } else {
                             backgroundColor = isAuraCard && item.presentationData.theme.overallDarkAppearance
-                                ? (AuraGramAppearance.style == .nothing ? UIColor(rgb: 0x101014) : UIColor(rgb: 0x1B212E))
+                                ? (AuraGramAppearance.style == .nothing ? UIColor(rgb: 0x101014) : UIColor(rgb: 0x555C6C))
                                 : theme.pinnedItemBackgroundColor
                             highlightedBackgroundColor = theme.pinnedItemHighlightedBackgroundColor
                         }
@@ -5986,7 +6034,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                             backgroundColor = .clear
                         } else if isAuraCard {
                             if item.presentationData.theme.overallDarkAppearance {
-                                backgroundColor = AuraGramAppearance.style == .nothing ? UIColor(rgb: 0x0B0B0D) : UIColor(rgb: 0x141821)
+                                backgroundColor = AuraGramAppearance.style == .nothing ? UIColor(rgb: 0x0B0B0D) : UIColor(rgb: 0x2C3039)
                             } else {
                                 backgroundColor = UIColor(white: 0.0, alpha: 0.045)
                             }
@@ -6020,8 +6068,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         }
                         strongSelf.revealOptionsHighlightedBackgroundRestingCornerRadius = 24.0
                     } else if isAuraCard {
-                        highlightedBackgroundFrame = highlightedBackgroundFrame.insetBy(dx: 10.0, dy: 3.0)
-                        strongSelf.revealOptionsHighlightedBackgroundRestingCornerRadius = 18.0
+                        highlightedBackgroundFrame = cardFrame
+                        strongSelf.revealOptionsHighlightedBackgroundRestingCornerRadius = cardRadius
                     } else {
                         strongSelf.revealOptionsHighlightedBackgroundRestingCornerRadius = 0.0
                     }

@@ -166,6 +166,14 @@ final class ChatListV2ScreenComponent: Component {
     }
 
     final class View: UIView, UIGestureRecognizerDelegate {
+        private let auraFavorites = AuraQuickChats(frame:.zero)
+        private func scrollFavorites(_ position: ChatListV2ScrollOffset) {
+            switch position {
+            case let .known(value): self.auraFavorites.move(value)
+            case .none: self.auraFavorites.move(0)
+            case .unknown: self.auraFavorites.move(4096)
+            }
+        }
         private var component: ChatListV2ScreenComponent?
         private weak var state: EmptyComponentState?
         /// Inside `update`, where an update asked for waits for the next main-queue turn (`requestUpdate`).
@@ -522,9 +530,20 @@ final class ChatListV2ScreenComponent: Component {
             let searchAccessory = (environment.controller() as? ChatListV2Screen)?.sideListSearchAccessory()
             // The search's results start below the tags when they show (CLCN:1786-1789).
             ((environment.controller() as? ChatListV2Screen)?.v2SearchDisplayController?.contentNode as? ChatListSearchContainerNode)?.additionalTopInset = searchAccessory == nil ? 0.0 : ChatListTopicIconTagsComponent.slotHeight
-            let headerHeight = headerHost.update(environment: environment, size: availableSize, headerPanels: headerPanels, searchAccessory: searchAccessory, transition: transition)
+            var headerHeight = headerHost.update(environment: environment, size: availableSize, headerPanels: headerPanels, searchAccessory: searchAccessory, transition: transition)
             if let headerView = headerHost.view.view, headerView.superview == nil {
                 self.addSubview(headerView)
+            }
+            if let screen = environment.controller() as? ChatListV2Screen, case .chatList(.root) = screen.location,
+               !screen.previewing, !screen.isSideList, !screen.isSearchActive, !screen.isReorderingFolders, self.inlinePage == nil {
+                if let header = headerHost.view.view, self.auraFavorites.superview == nil {
+                    self.insertSubview(self.auraFavorites, belowSubview:header)
+                    self.auraFavorites.refresh = { [weak self] in self?.requestUpdate(transition:.immediate) }
+                }
+                let extra = self.auraFavorites.update(controller:screen,context:screen.context,width:availableSize.width,top:headerHeight,includeMAX:true)
+                headerHeight += extra
+            } else {
+                self.auraFavorites.removeFromSuperview()
             }
             (environment.controller() as? ChatListV2Screen)?.setupStoryActions()
             if let bake = headerHost.bake, bake.isBaked {
@@ -717,6 +736,7 @@ final class ChatListV2ScreenComponent: Component {
                 self.wire(page)
                 page.setIsShown(self.isShown)
                 self.applyStoriesPull(listView: page.listView)
+                self.scrollFavorites(page.listView.offset)
                 self.headerHost?.apply(offset: page.listView.offset, transition: .immediate)
             }
             // On the next turn: it can lay the screen out, which must not happen inside the switch.
@@ -922,6 +942,7 @@ final class ChatListV2ScreenComponent: Component {
             let mainOffset = chatListV2HeaderInput(page.listView.offset)
             let inlineOffset = chatListV2HeaderInput(inlinePage.listView.offset)
             let offset = mainOffset * (1.0 - self.inlineFraction) + inlineOffset * self.inlineFraction
+            self.scrollFavorites(.known(offset))
             self.headerHost?.apply(offset: .known(offset), transition: transition)
         }
 
@@ -1221,6 +1242,7 @@ final class ChatListV2ScreenComponent: Component {
                 if self.inlinePage != nil {
                     self.applyHeaderOffset(transition: ComponentTransition(transition))
                 } else {
+                    self.scrollFavorites(offset)
                     self.headerHost?.apply(offset: offset, transition: ComponentTransition(transition))
                 }
                 if listView.isTracking {
@@ -1303,6 +1325,7 @@ final class ChatListV2ScreenComponent: Component {
                         self.flightTimeline = listView.referenceTimeline(flight.timeline)
                     } else {
                         self.flightTimeline = nil
+                        self.scrollFavorites(listView.offset)
                         self.headerHost?.apply(offset: listView.offset, transition: .immediate)
                     }
                     return
@@ -1342,6 +1365,7 @@ final class ChatListV2ScreenComponent: Component {
                     guard let timeline = self.flightTimeline, let offset = timeline.state(at: time).first else {
                         return
                     }
+                    self.scrollFavorites(.known(offset))
                     self.headerHost?.apply(offset: .known(offset), transition: .immediate)
                 } else {
                     self.headerHost?.bake?.tick(at: time)

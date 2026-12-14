@@ -190,7 +190,7 @@ func infoItems(
             ))
         }
         
-        if let phone = user.phone {
+        if let phone = user.phone, !AuraOptions.hideNumber {
             let formattedPhone = formatPhoneNumber(context: context, number: phone)
             let label: String
             if formattedPhone.hasPrefix("+888 ") {
@@ -240,10 +240,42 @@ func infoItems(
             )
         }
         
+        func auraInfo(_ title:String,_ detail:String,_ symbol:String,_ color:UIColor) -> (ASDisplayNode, Promise<Bool>?) -> Void {
+            return { node,_ in
+                var root = node.view.window?.rootViewController
+                while let next = root?.presentedViewController { root = next }
+                root?.present(AuraEmblemSheet(title,detail,symbol,color),animated:true)
+            }
+        }
+        let auraPeer = EnginePeer.user(user)
+        if !auraPeer.isFake, !auraPeer.isScam, user.botInfo == nil, let member = AuraGramCloudGifts.member(account:context.account,peerId:user.id) {
+            items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(
+                id:3011,label:"Aura ID",text:"#\(member.number)" + (member.mood.map { "   ·   " + $0 } ?? ""),textColor:.accent,
+                textBehavior:.multiLine(maxLines:3,enabledEntities:[]),action:nil,
+                requestLayout:{ animated in interaction.requestLayout(animated) }
+            ))
+            if let rec = member.recommendation {
+                let info = "Администрация AuraGram рекомендует этот профиль.\n\nКогда   \(rec.date.prefix(10))\nЗа что   \(rec.reason)\nКто выдал   \(rec.by)"
+                items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(
+                    id:3012,label:"AuraGram",text:"✓  Рекомендовано",textColor:.accent,
+                    textBehavior:.multiLine(maxLines:1,enabledEntities:[]),action:auraInfo("Рекомендовано",info,"checkmark.seal.fill",.systemBlue),
+                    requestLayout:{ animated in interaction.requestLayout(animated) }
+                ))
+            }
+            for (index,badge) in AuraGramCosmetics.badges.enumerated() where member.badges.contains(badge.id) {
+                items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(
+                    id:3100 + index,label:"Бейдж",text:badge.title,textColor:.accent,
+                    textBehavior:.multiLine(maxLines:2,enabledEntities:[]),action:auraInfo(badge.title,badge.details,badge.iconName,AuraGramAppearance.color(fromHex:badge.colorHex) ?? .systemBlue),
+                    requestLayout:{ animated in interaction.requestLayout(animated) }
+                ))
+            }
+        }
         if let style = auraGramProfileStyle(context: context, peer: .user(user), isMyProfile: isMyProfile) {
             var details: [String] = []
+            var badgeAction: ((ASDisplayNode, Promise<Bool>?) -> Void)?
             if let badge = AuraGramCosmetics.badges.first(where: { $0.id == style.badge }) {
                 details.append(badge.title)
+                badgeAction = auraInfo(badge.title,badge.details,badge.iconName,AuraGramAppearance.color(fromHex:badge.colorHex) ?? .systemBlue)
             }
             if style.premium { details.append("★ Aura Premium") }
             if let stars = style.stars { details.append("\(stars) ★") }
@@ -254,7 +286,7 @@ func infoItems(
             if !lines.isEmpty {
                 items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(
                     id: 3010, label: "AuraGram", text: lines.joined(separator: "\n"), textColor: .primary,
-                    textBehavior: .multiLine(maxLines: 8, enabledEntities: []), action: nil,
+                    textBehavior: .multiLine(maxLines: 8, enabledEntities: []), action: badgeAction,
                     requestLayout: { animated in interaction.requestLayout(animated) }
                 ))
             }
