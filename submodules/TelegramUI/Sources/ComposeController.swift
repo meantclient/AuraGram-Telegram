@@ -147,6 +147,10 @@ public class ComposeControllerImpl: ViewController, ComposeController {
             }
         }
 
+        self.contactsNode.openMAX = { [weak self] in
+            guard let self else { return }
+            AuraGramMAX.manage(account: self.context.account.peerId.toInt64(), from: self)
+        }
         self.contactsNode.openCreateNewGroup = { [weak self] in
             if let strongSelf = self {
                 let controller = strongSelf.context.sharedContext.makeContactMultiselectionController(ContactMultiselectionControllerParams(context: strongSelf.context, mode: .groupCreation(isCall: false), onlyWriteable: true))

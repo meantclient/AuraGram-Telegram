@@ -105,9 +105,38 @@ private final class PreviewHubController: UIViewController {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                             self.capture(name: "cloud-bottom-light.png", to: docs)
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                                gifts.dismiss(animated: true) { self.captureRemaining(docs) }
+                                gifts.dismiss(animated: true) { self.captureConnections(docs) }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    private func captureConnections(_ docs: URL) {
+        let sample = "tg://proxy?server=1.1.1.1&port=443&secret=" + String(repeating: "a", count: 32)
+        precondition(AuraGramProxyCandidate.parse(sample)?.port == 443)
+        for host in ["127.0.0.1", "10.1.0.1", "169.254.169.254", "192.168.0.1", "100.64.0.1", "localhost", "1.1.1.1:99"] {
+            precondition(AuraGramProxyCandidate.parse(sample.replacingOccurrences(of: "1.1.1.1", with: host)) == nil)
+        }
+        precondition(AuraGramProxyCandidate.parse(sample + "&server=8.8.8.8") == nil)
+        precondition(AuraGramMAX.checkedURL("https://web.max.ru/123") != nil)
+        precondition(AuraGramMAX.checkedURL("https://max.ru/u/abc") != nil)
+        for bad in ["https://max.ru.example.com/chat", "https://user@web.max.ru/chat", "https://web.max.ru/login", "https://max.ru/chat?token=bad", "http://max.ru/chat"] {
+            precondition(AuraGramMAX.checkedURL(bad) == nil)
+        }
+        let picker = UINavigationController(rootViewController: AuraGramProxyPicker())
+        self.present(picker, animated: true) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                self.capture(name: "connections.png", to: docs)
+                picker.dismiss(animated: true) {
+                    AuraGramMAX.save([AuraGramMAXChat(id: -1, title: "Иван", link: "https://web.max.ru/123")], account: 777)
+                    precondition(AuraGramMAX.chats(account: 778).isEmpty)
+                    AuraGramMAX.manage(account: 777, from: self)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.85) {
+                        self.capture(name: "max-chats.png", to: docs)
+                        self.dismiss(animated: true) { self.captureRemaining(docs) }
                     }
                 }
             }

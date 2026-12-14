@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import UIKit
+import SafariServices
+
+public struct AuraGramMAXChat: Codable, Equatable {
+    public let id: Int
+    public let title: String
+    public let link: String
+}
+
+public enum AuraGramMAX {
+    public static let changed = Notification.Name("AuraGramMAXChanged")
+    private static let home = "https://web.max.ru/"
+
+    // A small source mark immediately to the left of the name. No remote icon fetch.
+    public static let badge: UIImage = {
+        let size = CGSize(width: 38, height: 38)
+        return UIGraphicsImageRenderer(size: size).image { renderer in
+            let ctx = renderer.cgContext
+            let rect = CGRect(origin: .zero, size: size)
+            UIBezierPath(roundedRect: rect, cornerRadius: 12).addClip()
+            let colors = [UIColor(red: 0.02, green: 0.75, blue: 1.0, alpha: 1).cgColor,
+                          UIColor(red: 0.19, green: 0.31, blue: 1.0, alpha: 1).cgColor,
+                          UIColor(red: 0.56, green: 0.10, blue: 0.98, alpha: 1).cgColor]
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: nil) {
+                ctx.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 34, y: 38), options: [])
+            }
+            UIColor.white.setFill()
+            let bubble = UIBezierPath()
+            bubble.move(to: CGPoint(x: 7, y: 30))
+            bubble.addCurve(to: CGPoint(x: 5, y: 18), controlPoint1: CGPoint(x: 8, y: 26), controlPoint2: CGPoint(x: 5, y: 24))
+            bubble.addCurve(to: CGPoint(x: 19, y: 5), controlPoint1: CGPoint(x: 5, y: 10), controlPoint2: CGPoint(x: 11, y: 5))
+            bubble.addCurve(to: CGPoint(x: 33, y: 19), controlPoint1: CGPoint(x: 27, y: 5), controlPoint2: CGPoint(x: 33, y: 11))
+            bubble.addCurve(to: CGPoint(x: 14, y: 32), controlPoint1: CGPoint(x: 33, y: 29), controlPoint2: CGPoint(x: 24, y: 35))
+            bubble.addQuadCurve(to: CGPoint(x: 7, y: 30), controlPoint: CGPoint(x: 6, y: 34))
+            bubble.close()
+            bubble.append(UIBezierPath(ovalIn: CGRect(x: 11, y: 11, width: 16, height: 16)))
+            bubble.usesEvenOddFillRule = true
+            bubble.fill()
+        }
+    }()
+
+    static func checkedURL(_ value: String) -> URL? {
+        let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.utf8.count <= 1024, let parts = URLComponents(string: text), parts.scheme == "https",
+              let host = parts.host?.lowercased(), ["web.max.ru", "max.ru"].contains(host),
+              parts.port == nil, parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil,
+              parts.percentEncodedPath.range(of: #"^/[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*/?$"#, options: .regularExpression) != nil,
+              !["login", "auth", "oauth", "logout", "sso"].contains(parts.path.split(separator: "/").first?.lowercased() ?? "")
+        else { return nil }
+        return parts.url
+    }
+
+    private static func key(_ account: Int64) -> String { "auragram.max.links.v1.\(account)" }
+
+    public static func chats(account: Int64) -> [AuraGramMAXChat] {
+        guard let data = UserDefaults.standard.data(forKey: self.key(account)),
+              let values = try? JSONDecoder().decode([AuraGramMAXChat].self, from: data) else { return [] }
+        var seen = Set<Int>()
+        return values.prefix(20).filter { $0.id < 0 && $0.id > Int.min + 1 && self.checkedURL($0.link) != nil && seen.insert($0.id).inserted }
+    }
+
+    fileprivate static func save(_ items: [AuraGramMAXChat], account: Int64) {
+        guard let data = try? JSONEncoder().encode(items) else { return }
+        UserDefaults.standard.set(data, forKey: self.key(account))
+        NotificationCenter.default.post(name: self.changed, object: nil)
+    }
+
+    public static func open(_ item: AuraGramMAXChat? = nil, from controller: UIViewController) {
+        let destination = item == nil ? URL(string: self.home) : self.checkedURL(item?.link ?? "")
+        guard let url = destination else { return }
+        let browser = SFSafariViewController(url: url)
+        controller.present(browser, animated: !UIAccessibility.isReduceMotionEnabled)
+    }
+
+    public static func manage(account: Int64, from controller: UIViewController) {
+        let list = AuraGramMAXList(style: .insetGrouped)
+        list.account = account
+        controller.present(UINavigationController(rootViewController: list), animated: !UIAccessibility.isReduceMotionEnabled)
+    }
+}
+
+private final class AuraGramMAXList: UITableViewController {
+    var account: Int64 = 0
+    private var entries: [AuraGramMAXChat] = []
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        self.title = "Чаты MAX"
+        self.entries = AuraGramMAX.chats(account: self.account)
+        self.navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(self.close))
+    }
+
+    @objc private func close() { self.dismiss(animated: !UIAccessibility.isReduceMotionEnabled) }
+
+    override func numberOfSections(in tableView: UITableView) -> Int { return self.entries.isEmpty ? 1 : 2 }
+
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        return section == 0 ? 2 : self.entries.count
+    }
+
+    override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        return section == 1 ? "В списке «Все чаты»" : nil
+    }
+
+    override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+        return section == 0 ? "Открой MAX и скопируй ссылку на нужный диалог. Добавь её вместе с именем, чтобы открывать чат из AuraGram. Сообщения и непрочитанные видны в MAX Web." : "Смахни влево, чтобы убрать ссылку из AuraGram. Переписка останется в MAX."
+    }
+
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
+        cell.accessoryType = .disclosureIndicator
+        if indexPath.section == 0 {
+            cell.imageView?.image = UIImage(systemName: indexPath.row == 0 ? "safari" : "plus.circle")
+            cell.textLabel?.text = indexPath.row == 0 ? "Открыть MAX Web" : "Добавить в «Все чаты»"
+        } else {
+            cell.imageView?.image = AuraGramMAX.badge
+            cell.textLabel?.text = self.entries[indexPath.row].title
+        }
+        return cell
+    }
+
+    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: false)
+        if indexPath.section == 1 {
+            AuraGramMAX.open(self.entries[indexPath.row], from: self)
+        } else if indexPath.row == 0 {
+            AuraGramMAX.open(from: self)
+        } else {
+            self.addLink()
+        }
+    }
+
+    override func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool { return indexPath.section == 1 }
+
+    override func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
+        guard editingStyle == .delete, indexPath.section == 1 else { return }
+        self.entries.remove(at: indexPath.row)
+        AuraGramMAX.save(self.entries, account: self.account)
+        self.tableView.reloadData()
+    }
+
+    private func addLink(title: String = "", link: String = "", error: String? = nil) {
+        let dialog = UIAlertController(title: "Добавить чат MAX", message: error ?? "Укажи название и ссылку на диалог. Для смены имени добавь ту же ссылку ещё раз.", preferredStyle: .alert)
+        dialog.addTextField { field in field.placeholder = "Имя или название чата"; field.text = title }
+        dialog.addTextField { field in
+            field.placeholder = "https://web.max.ru/…"
+            field.text = link
+            field.autocapitalizationType = .none
+            field.autocorrectionType = .no
+            field.keyboardType = .URL
+        }
+        dialog.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        dialog.addAction(UIAlertAction(title: "Добавить", style: .default) { [weak self, weak dialog] _ in
+            guard let self, let fields = dialog?.textFields else { return }
+            let name = String((fields[0].text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(64))
+            let raw = fields[1].text ?? ""
+            let old = self.entries.first { $0.link == raw.trimmingCharacters(in: .whitespacesAndNewlines) }
+            guard !name.isEmpty, let url = AuraGramMAX.checkedURL(raw), old != nil || self.entries.count < 20 else {
+                let message = self.entries.count >= 20 && old == nil ? "Можно закрепить до 20 чатов. Удали одну из ссылок." : "Введи имя и прямую ссылку https://max.ru/… или https://web.max.ru/… без дополнительных параметров."
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.addLink(title: name, link: raw, error: message) }
+                return
+            }
+            let id = old?.id ?? ((self.entries.map { $0.id }.min() ?? 0) - 1)
+            self.entries.removeAll { $0.link == url.absoluteString }
+            self.entries.insert(AuraGramMAXChat(id: id, title: name, link: url.absoluteString), at: 0)
+            AuraGramMAX.save(self.entries, account: self.account)
+            self.tableView.reloadData()
+        })
+        self.present(dialog, animated: !UIAccessibility.isReduceMotionEnabled)
+    }
+}

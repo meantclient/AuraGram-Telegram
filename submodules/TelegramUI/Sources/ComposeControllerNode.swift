@@ -24,6 +24,7 @@ final class ComposeControllerNode: ASDisplayNode {
     var requestOpenPeerFromSearch: ((EnginePeer.Id) -> Void)?
     var requestOpenDisabledPeerFromSearch: ((EnginePeer, ChatListDisabledPeerReason) -> Void)?
     
+    var openMAX: (() -> Void)?
     var openCreateNewGroup: (() -> Void)?
     var openCreateNewSecretChat: (() -> Void)?
     var openCreateContact: (() -> Void)?
@@ -37,6 +38,7 @@ final class ComposeControllerNode: ASDisplayNode {
         
         self.presentationData = context.sharedContext.currentPresentationData.with { $0 }
         
+        var openMAXImpl: (() -> Void)?
         var openCreateNewGroupImpl: (() -> Void)?
         var openCreateContactImpl: (() -> Void)?
         var openCreateNewChannelImpl: (() -> Void)?
@@ -50,6 +52,9 @@ final class ComposeControllerNode: ASDisplayNode {
             }),
             ContactListAdditionalOption(title: self.presentationData.strings.Compose_NewChannel, icon: .generic(UIImage(bundleImageName: "Contact List/CreateChannelActionIcon")!), action: {
                 openCreateNewChannelImpl?()
+            }),
+            ContactListAdditionalOption(title: "Чаты MAX", icon: .generic(AuraGramMAX.badge), action: {
+                openMAXImpl?()
             })
         ]
         // The contacts follow the sort order the Sort button sets, as the Contacts screen's do.
@@ -74,6 +79,10 @@ final class ComposeControllerNode: ASDisplayNode {
         
         self.addSubnode(self.contactListNode)
         
+        openMAXImpl = { [weak self] in
+            self?.contactListNode.listNode.clearHighlightAnimated(true)
+            self?.openMAX?()
+        }
         openCreateNewGroupImpl = { [weak self] in
             self?.openCreateNewGroup?()
         }

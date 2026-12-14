@@ -341,6 +341,7 @@ public func proxySettingsController(context: AccountContext, mode: ProxySettings
 }
 
 public func proxySettingsController(accountManager: AccountManager<TelegramAccountManagerTypes>, sharedContext: SharedAccountContext, context: AccountContext? = nil, network: Network, mode: ProxySettingsControllerMode, presentationData: PresentationData, updatedPresentationData: Signal<PresentationData, NoError>, focusOnItemTag: ProxySettingsEntryTag? = nil) -> ViewController {
+    var findPublicProxy: (() -> Void)?
     var pushControllerImpl: ((ViewController) -> Void)?
     var dismissImpl: (() -> Void)?
     let stateValue = Atomic(value: ProxySettingsControllerState())
@@ -450,7 +451,9 @@ public func proxySettingsController(accountManager: AccountManager<TelegramAccou
         
         let rightNavigationButton: ItemListNavigationButton?
         if proxySettings.servers.isEmpty {
-            rightNavigationButton = nil
+            rightNavigationButton = ItemListNavigationButton(content: .text("Подобрать"), style: .regular, enabled: true, action: {
+                findPublicProxy?()
+            })
         } else if state.editing {
             rightNavigationButton = ItemListNavigationButton(content: .icon(.done), style: .bold, enabled: true, staysInRow: true, action: {
                 updateState { state in
@@ -477,6 +480,10 @@ public func proxySettingsController(accountManager: AccountManager<TelegramAccou
     
     let controller = ItemListController(presentationData: ItemListPresentationData(presentationData), updatedPresentationData: updatedPresentationData |> map(ItemListPresentationData.init(_:)), state: signal, tabBarItem: nil)
     controller.navigationPresentation = .modal
+    findPublicProxy = { [weak controller] in
+        let picker = AuraGramProxyPicker(network: network, accountManager: accountManager)
+        controller?.present(UINavigationController(rootViewController: picker), animated: !UIAccessibility.isReduceMotionEnabled, completion: nil)
+    }
     pushControllerImpl = { [weak controller] c in
         (controller?.navigationController as? NavigationController)?.pushViewController(c)
     }

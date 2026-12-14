@@ -244,7 +244,8 @@ public class ChatListAdditionalCategoryItemNode: ItemListRevealOptionsItemNode {
         return { [weak self] item, params, first, last, firstWithHeader, neighbors in
             var updatedTheme: PresentationTheme?
             
-            let titleFont = Font.regular(item.presentationData.fontSize.itemListBaseFontSize)
+            let isMAX = item.image === AuraGramMAX.badge
+            let titleFont = isMAX ? Font.semibold(item.presentationData.fontSize.itemListBaseFontSize) : Font.regular(item.presentationData.fontSize.itemListBaseFontSize)
             
             let avatarDiameter: CGFloat = 40.0
             
@@ -275,7 +276,7 @@ public class ChatListAdditionalCategoryItemNode: ItemListRevealOptionsItemNode {
             
             var titleAttributedString: NSAttributedString?
             let textColor: UIColor
-            if case .action = item.appearance {
+            if case .action = item.appearance, !isMAX {
                 textColor = item.presentationData.theme.list.itemAccentColor
             } else {
                 textColor = item.presentationData.theme.list.itemPrimaryTextColor
@@ -284,7 +285,7 @@ public class ChatListAdditionalCategoryItemNode: ItemListRevealOptionsItemNode {
             
             let (titleLayout, titleApply) = makeTitleLayout(TextNodeLayoutArguments(attributedString: titleAttributedString, backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: max(0.0, params.width - leftInset - rightInset), height: CGFloat.infinity), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
             
-            let verticalInset: CGFloat = 13.0
+            let verticalInset: CGFloat = isMAX ? 20.0 : 13.0
             
             let statusHeightComponent: CGFloat
             statusHeightComponent = 0.0

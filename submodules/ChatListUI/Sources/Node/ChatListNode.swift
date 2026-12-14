@@ -297,6 +297,7 @@ private func areFoundPeerArraysEqual(_ lhs: [(EnginePeer, EnginePeer?)], _ rhs: 
 }
 
 public struct ChatListNodeState: Equatable {
+    fileprivate var maxChats: [AuraGramMAXChat] = []
     public struct StoryState: Equatable {
         public var stats: EngineChatList.StoryStats
         public var hasUnseenCloseFriends: Bool
@@ -365,6 +366,7 @@ public struct ChatListNodeState: Equatable {
     }
     
     public static func ==(lhs: ChatListNodeState, rhs: ChatListNodeState) -> Bool {
+        if lhs.maxChats != rhs.maxChats { return false }
         if lhs.presentationData !== rhs.presentationData {
             return false
         }
@@ -555,7 +557,7 @@ private func mappedInsertEntries(context: AccountContext, nodeInteraction: ChatL
                 image: image,
                 appearance: appearance,
                 isSelected: selected,
-                header: header,
+                header: image === AuraGramMAX.badge ? nil : header,
                 action: {
                     nodeInteraction.additionalCategorySelected(id)
                 }
@@ -1287,7 +1289,7 @@ private func mappedUpdateEntries(context: AccountContext, nodeInteraction: ChatL
                     image: image,
                     appearance: appearance,
                     isSelected: selected,
-                    header: header,
+                    header: image === AuraGramMAX.badge ? nil : header,
                     action: {
                         nodeInteraction.additionalCategorySelected(id)
                     }
@@ -1516,6 +1518,7 @@ public final class ChatListNode: ListViewImpl {
     private var dequeuedInitialTransitionOnLayout = false
     private var enqueuedTransition: (ChatListNodeListViewTransition, () -> Void)?
     
+    private var maxObserver: NSObjectProtocol?
     public private(set) var currentState: ChatListNodeState
     private let statePromise: ValuePromise<ChatListNodeState>
     public var state: Signal<ChatListNodeState, NoError> {
@@ -1692,6 +1695,10 @@ public final class ChatListNode: ListViewImpl {
         }
         
         self.currentState = ChatListNodeState(presentationData: ChatListPresentationData(theme: theme, fontSize: fontSize, strings: strings, dateTimeFormat: dateTimeFormat, nameSortOrder: nameSortOrder, nameDisplayOrder: nameDisplayOrder, disableAnimations: disableAnimations), editing: isSelecting, peerIdWithRevealedOptions: nil, selectedPeerIds: Set(), foundPeers: [], selectedPeerMap: [:], selectedAdditionalCategoryIds: Set(), peerInputActivities: nil, pendingRemovalItemIds: Set(), pendingClearHistoryPeerIds: Set(), hiddenItemShouldBeTemporaryRevealed: false, hiddenPsaPeerId: nil, selectedThreadIds: Set(), archiveStoryState: nil)
+        let supportsMAX = location == .chatList(groupId: .root) && !previewing && !isInlineMode && !isSideList
+        if supportsMAX, case .chatList = mode {
+            self.currentState.maxChats = AuraGramMAX.chats(account: context.account.peerId.toInt64())
+        }
         self.statePromise = ValuePromise(self.currentState, ignoreRepeated: true)
         
         self.theme = theme
@@ -1700,6 +1707,16 @@ public final class ChatListNode: ListViewImpl {
         
         super.init()
         
+        if supportsMAX, case .chatList = mode {
+            let maxAccount = context.account.peerId.toInt64()
+            self.maxObserver = NotificationCenter.default.addObserver(forName: AuraGramMAX.changed, object: nil, queue: .main) { [weak self] _ in
+                self?.updateState { state in
+                    var next = state
+                    next.maxChats = AuraGramMAX.chats(account: maxAccount)
+                    return next
+                }
+            }
+        }
         if case .internal = context.sharedContext.applicationBindings.appBuildType {
             //self.useMainQueueTransactions = true
         }
@@ -1782,6 +1799,14 @@ public final class ChatListNode: ListViewImpl {
                 self?.didBeginSelectingChats?()
             }
         }, additionalCategorySelected: { [weak self] id in
+            if case .chatList = mode, id < 0, let self,
+               let chat = self.currentState.maxChats.first(where: { $0.id == id }),
+               let root = self.view.window?.rootViewController {
+                var presenter = root
+                while let next = presenter.presentedViewController { presenter = next }
+                AuraGramMAX.open(chat, from: presenter)
+                return
+            }
             self?.additionalCategorySelected?(id)
         }, messageSelected: { [weak self] peer, threadId, message, promoInfo in
             if let strongSelf = self, let peerSelected = strongSelf.peerSelected {
@@ -2802,6 +2827,19 @@ public final class ChatListNode: ListViewImpl {
                 entries = [.HeaderEntry]
             }
             
+            // Keep MAX links out of Telegram's peer IDs, selection, forwarding and unread counters.
+            if innerIsMainTab, filter == nil, !state.editing, !update.list.hasLater, !state.maxChats.isEmpty, case .chatList = mode {
+                let position = entries.firstIndex(where: { entry in
+                    switch entry {
+                    case .HeaderEntry, .GroupReferenceEntry: return true
+                    default: return false
+                    }
+                }) ?? entries.count
+                let shortcuts = state.maxChats.reversed().enumerated().map { index, chat in
+                    ChatListNodeEntry.AdditionalCategory(index: index, id: chat.id, title: chat.title, image: AuraGramMAX.badge, appearance: .action, selected: false, presentationData: state.presentationData)
+                }
+                entries.insert(contentsOf: shortcuts, at: position)
+            }
             let processedView = ChatListNodeView(originalList: update.list, filteredEntries: entries, isLoading: isLoading, filter: filter)
             let previousView = previousView.swap(processedView)
             let previousState = previousState.swap(state)
@@ -3515,6 +3553,7 @@ public final class ChatListNode: ListViewImpl {
     }
 
     deinit {
+        if let maxObserver = self.maxObserver { NotificationCenter.default.removeObserver(maxObserver) }
         self.context.account.viewTracker.endMessageCounterContext(context: self.messageCounterContext)
         self.chatListDisposable.dispose()
         self.activityStatusesDisposable?.dispose()

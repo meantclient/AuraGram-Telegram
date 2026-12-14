@@ -110,6 +110,14 @@ private func makeEnvironment(
         },
         onOpenProxy: { [weak controller] in
             (controller?.navigationController as? NavigationController)?.pushViewController(proxySettingsController(context: context))
+        },
+        onFindProxy: { [weak controller] in
+            let picker = AuraGramProxyPicker(network: context.account.network, accountManager: context.sharedContext.accountManager)
+            controller?.present(UINavigationController(rootViewController: picker), animated: !UIAccessibility.isReduceMotionEnabled, completion: nil)
+        },
+        onOpenMAX: { [weak controller] in
+            guard let controller else { return }
+            AuraGramMAX.manage(account: context.account.peerId.toInt64(), from: controller)
         }
     )
 }

@@ -20,6 +20,8 @@ struct AuraGramSettingsEnvironment {
     var onShareText: (String, UIView) -> Void
     var onOpenCloudGifts: (Bool) -> Void = { _ in }
     var onOpenProxy: () -> Void = {}
+    var onFindProxy: () -> Void = {}
+    var onOpenMAX: () -> Void = {}
 }
 
 private struct AuraGramSearchEntry {
@@ -266,13 +268,21 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
                 link("ticket.fill", "Промокоды и примерка", .admin, "Создать код или примерить украшения")
             ])
         }
+        group("Связь", [
+            AuraGramRowView(icon: "network", title: "Telegram без VPN", subtitle: "Подобрать публичный MTProto-прокси", palette: palette, onTap: { [weak self] in
+                self?.env.onFindProxy()
+            }),
+            AuraGramRowView(icon: "server.rack", title: "Мои прокси", subtitle: "Сменить, добавить или отключить", palette: palette, onTap: { [weak self] in
+                self?.env.onOpenProxy()
+            }),
+            AuraGramRowView(icon: "message.fill", title: "Чаты MAX", subtitle: "Открыть MAX Web или закрепить ссылку в чатах", palette: palette, onTap: { [weak self] in
+                self?.env.onOpenMAX()
+            })
+        ])
         group("Общение", [
             link("bubble.left.and.bubble.right.fill", "Чаты и папки", .chats),
             link("lock.shield.fill", "Приватность", .privacy),
-            link("photo.on.rectangle.angled", "Медиа", .media),
-            AuraGramRowView(icon: "network", title: "Прокси Telegram", subtitle: "MTProto и SOCKS5", palette: palette, onTap: { [weak self] in
-                self?.env.onOpenProxy()
-            })
+            link("photo.on.rectangle.angled", "Медиа", .media)
         ])
         self.bentoStack.addArrangedSubview(self.makeAppearanceCard(palette: palette))
         self.bentoStack.addArrangedSubview(makeGroupedCard(rows: [
@@ -495,7 +505,9 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
             AuraGramSearchEntry(icon: "bubble.left.and.bubble.right.fill", title: "Чаты и папки", subtitle: "Карточки чатов, капсулы, порядок вкладок, секунды", keywords: "чаты папки карточки секунды каналы истории", action: { [weak self] in self?.env.onOpenSection(.chats) }),
             AuraGramSearchEntry(icon: "photo.on.rectangle.angled", title: "Медиа и анимации", subtitle: "HD фото, автозапуск GIF, спойлеры, кэш", keywords: "медиа кэш фото видео gif стикеры", action: { [weak self] in self?.env.onOpenSection(.media) }),
             AuraGramSearchEntry(icon: "icloud.fill", title: "Синхронизация", subtitle: "Вход и публикация оформления", keywords: "облако подарки nft нфт профиль бот сервер", action: { [weak self] in self?.env.onOpenCloudGifts(false) }),
-            AuraGramSearchEntry(icon: "network", title: "Прокси Telegram", subtitle: "MTProto и SOCKS5", keywords: "proxy прокси vpn впн подключение", action: { [weak self] in self?.env.onOpenProxy() }),
+            AuraGramSearchEntry(icon: "network", title: "Telegram без VPN", subtitle: "Подобрать публичный прокси", keywords: "proxy прокси vpn впн подключение", action: { [weak self] in self?.env.onFindProxy() }),
+            AuraGramSearchEntry(icon: "message.fill", title: "Чаты MAX", subtitle: "MAX Web и ссылки на чаты", keywords: "макс мах max общение переписка", action: { [weak self] in self?.env.onOpenMAX() }),
+            AuraGramSearchEntry(icon: "server.rack", title: "Мои прокси", subtitle: "MTProto и SOCKS5", keywords: "proxy прокси vpn впн подключение", action: { [weak self] in self?.env.onOpenProxy() }),
             AuraGramSearchEntry(icon: "rosette", title: "Мои бейджи, рамки и NFT", subtitle: "Значки, градиент ника, НФТ и промокод", keywords: "аккаунт бейджи значки рамка градиент ника nft нфт промокод", action: { [weak self] in self?.env.onOpenSection(.badges) }),
             AuraGramSearchEntry(icon: "slider.horizontal.3", title: "Дополнительно и о моде", subtitle: "Экспорт настроек, сброс, первый вход, создатели", keywords: "дополнительно сброс экспорт версия создатели лицензия вход", action: { [weak self] in self?.env.onOpenSection(.advanced) })
         ]
@@ -1190,7 +1202,7 @@ final class AuraGramSectionPageView: UIView {
                     icon: "gift.fill",
                     title: "Подарочный код",
                     subtitle: "введи промокод и получи бейдж, рамку, градиент или NFT",
-                    infoText: "Поддерживает универсальные коды AG-... и именные промокоды из админ-панели.",
+                    infoText: "Вставь код AG-… от создателя или свой тестовый код.",
                     palette: palette,
                     onTap: { [weak self] in
                         guard let self else { return }
@@ -1425,7 +1437,7 @@ final class AuraGramSectionPageView: UIView {
             self.modToggleRow(key: "autoRevealSpoiler", icon: "eye.fill", title: "Раскрывать спойлеры текста", subtitle: "автоматически показывать скрытый текст", info: "Удобно при просмотре длинных постов со спойлерами.", palette: palette)
         ], palette: palette))
 
-        self.addSectionHeader("Локальное обслуживание", palette: palette)
+        self.addSectionHeader("Хранилище", palette: palette)
         self.stack.addArrangedSubview(makeGroupedCard(rows: [
             AuraGramRowView(
                 icon: "trash.fill",
@@ -1435,7 +1447,7 @@ final class AuraGramSectionPageView: UIView {
                 onTap: { [weak self] in
                     guard let self else { return }
                     URLCache.shared.removeAllCachedResponses()
-                    showInfoSheet(title: "Кэш очищен", message: "Локальный сетевой кэш URLCache очищен.", env: self.env)
+                    showInfoSheet(title: "Кэш очищен", message: "Сетевой кэш очищен.", env: self.env)
                 }
             )
         ], palette: palette))
@@ -1921,7 +1933,7 @@ final class AuraGramSectionPageView: UIView {
 
         let modal = AuraGramModalAlertController(
             title: "Создать промокод AG",
-            message: "Локальные подарочные коды работают без сервера и не имеют денежной стоимости.",
+            message: "Код открывает выбранные украшения в AuraGram.",
             bodyView: body,
             actions: [
                 (title: "Код: Developer + Pepe NFT", isPrimary: true, isDestructive: false, handler: {
@@ -1984,7 +1996,7 @@ final class AuraGramSectionPageView: UIView {
         let exportRow = AuraGramRowView(
             icon: "square.and.arrow.up",
             title: "Экспорт настроек JSON",
-            subtitle: "сохранить локальные параметры оформления и мода",
+            subtitle: "Сохранить оформление и параметры мода",
             palette: palette
         )
         exportRow.onTap = { [weak self, weak exportRow] in
@@ -2000,7 +2012,7 @@ final class AuraGramSectionPageView: UIView {
                 guard let self else { return }
                 let modal = AuraGramModalAlertController(
                     title: "Сбросить настройки AuraGram?",
-                    message: "Все локальные параметры мода, цвета и тумблеры вернутся к исходным.",
+                    message: "Настройки мода, цвета и переключатели вернутся к исходным.",
                     actions: [
                         (title: "Сбросить", isPrimary: false, isDestructive: true, handler: { [weak self] in
                             AuraGramAppearance.resetAll()
