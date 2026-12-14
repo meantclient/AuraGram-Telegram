@@ -141,13 +141,17 @@ private final class PreviewHubController: UIViewController {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                     gifts.previewCreator()
                     gifts.view.layoutIfNeeded()
-                    self.capture(name: "cloud-creator.png", to: docs)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                        self.capture(name: "cloud-creator.png", to: docs)
+                    }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                         gifts.navigationController?.overrideUserInterfaceStyle = .light
                         gifts.previewScrollToEnd()
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                             self.capture(name: "cloud-bottom-light.png", to: docs)
-                            gifts.dismiss(animated: true) { self.captureRemaining(docs) }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                                gifts.dismiss(animated: true) { self.captureRemaining(docs) }
+                            }
                         }
                     }
                 }

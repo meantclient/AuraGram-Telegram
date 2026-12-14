@@ -7,6 +7,7 @@ import TelegramCore
 #endif
 
 final class AuraGramCloudGiftsController: UIViewController {
+    private let scroll = UIScrollView()
     private let stack = UIStackView()
     private let creator = UIStackView()
     private let status = UILabel()
@@ -94,9 +95,11 @@ final class AuraGramCloudGiftsController: UIViewController {
         self.title = "Подарки AuraGram"
         self.navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(self.closePage))
         self.view.backgroundColor = .systemGroupedBackground
-        let scroll = UIScrollView()
+        let scroll = self.scroll
         scroll.keyboardDismissMode = .interactive
         self.view.addSubview(scroll)
+        NotificationCenter.default.addObserver(self, selector: #selector(self.keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(self.keyboardChanged(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
         scroll.translatesAutoresizingMaskIntoConstraints = false
         self.stack.axis = .vertical
         self.stack.spacing = 14
@@ -104,7 +107,7 @@ final class AuraGramCloudGiftsController: UIViewController {
         self.stack.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.topAnchor),
-            scroll.bottomAnchor.constraint(equalTo: self.view.keyboardLayoutGuide.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.bottomAnchor),
             scroll.leadingAnchor.constraint(equalTo: self.view.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
             self.stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 16),
@@ -160,6 +163,18 @@ final class AuraGramCloudGiftsController: UIViewController {
             }
         }
         #endif
+    }
+
+    // Keep the viewport fixed while the sheet moves. Only adjust the inset for a keyboard.
+    @objc private func keyboardChanged(_ notification: Notification) {
+        guard let window = self.view.window, let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        let keyboard = self.scroll.convert(frame, from: window.screen.coordinateSpace)
+        let overlap = notification.name == UIResponder.keyboardWillHideNotification ? 0 : self.scroll.bounds.intersection(keyboard).height
+        self.scroll.contentInset.bottom = overlap
+        self.scroll.verticalScrollIndicatorInsets.bottom = overlap
+        if overlap > 0, let field = self.creator.arrangedSubviews.first(where: { $0.isFirstResponder }) {
+            self.scroll.scrollRectToVisible(field.convert(field.bounds, to: self.scroll).insetBy(dx: 0, dy: -12), animated: !UIAccessibility.isReduceMotionEnabled)
+        }
     }
 
     @objc private func closePage() {
