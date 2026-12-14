@@ -40,6 +40,8 @@ final class AuraGramProxyPicker: UITableViewController {
     private var busy = false
     private var results: [(address: String, ping: Int, select: () -> Void)] = []
     #if !AURAGRAM_PREVIEW
+    private var automatic = false
+    private let preferences = MetaDisposable()
     private let network: Network
     private let accountManager: AccountManager<TelegramAccountManagerTypes>
     private var task: URLSessionDataTask?
@@ -56,6 +58,7 @@ final class AuraGramProxyPicker: UITableViewController {
     }
 
     deinit {
+        self.preferences.dispose()
         self.task?.cancel()
         self.monitoring.dispose()
         self.connection.dispose()
@@ -69,6 +72,12 @@ final class AuraGramProxyPicker: UITableViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         self.title = "Telegram без VPN"
+        #if !AURAGRAM_PREVIEW
+        self.preferences.set((auraProxySettings(self.accountManager) |> deliverOnMainQueue).start(next:{ [weak self] settings in
+            self?.automatic = settings.auraAuto
+            self?.tableView.reloadData()
+        }))
+        #endif
         self.navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(self.close))
     }
 
@@ -77,7 +86,7 @@ final class AuraGramProxyPicker: UITableViewController {
     override func numberOfSections(in tableView: UITableView) -> Int { return self.results.isEmpty ? 1 : 2 }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        return section == 0 ? 1 : self.results.count
+        return section == 0 ? 2 : self.results.count
     }
 
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
@@ -91,6 +100,21 @@ final class AuraGramProxyPicker: UITableViewController {
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
         cell.textLabel?.numberOfLines = 0
+        if indexPath.section == 0 && indexPath.row == 1 {
+            let toggle = UISwitch()
+            #if !AURAGRAM_PREVIEW
+            toggle.isOn = self.automatic
+            toggle.addAction(UIAction { [weak self,weak toggle] _ in
+                guard let self else { return }
+                toggle?.setOn(self.automatic,animated:true)
+                self.toggleAuto()
+            },for:.valueChanged)
+            #endif
+            cell.imageView?.image = UIImage(systemName:"arrow.triangle.2.circlepath")
+            cell.textLabel?.text = "Автоподбор при сбое"
+            cell.accessoryView = toggle
+            return cell
+        }
         if indexPath.section == 0 {
             cell.imageView?.image = UIImage(systemName: "network")
             cell.textLabel?.text = self.busy ? "Проверяем…" : (self.results.isEmpty ? "Подобрать прокси" : "Проверить другие")
@@ -108,6 +132,12 @@ final class AuraGramProxyPicker: UITableViewController {
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: false)
+        if indexPath.section == 0 && indexPath.row == 1 {
+            #if !AURAGRAM_PREVIEW
+            self.toggleAuto()
+            #endif
+            return
+        }
         guard !self.busy else { return }
         if indexPath.section == 0 {
             #if !AURAGRAM_PREVIEW
@@ -123,6 +153,27 @@ final class AuraGramProxyPicker: UITableViewController {
     }
 
     #if !AURAGRAM_PREVIEW
+    private func toggleAuto() {
+        let enabled = !self.automatic
+        let manager = self.accountManager
+        let apply: () -> Void = {
+            let _ = updateProxySettingsInteractively(accountManager:manager,auraSelection:true,{ current in
+                var next = current
+                next.auraAuto = enabled
+                if !enabled, let managed = next.auraManaged {
+                    next.servers.removeAll { $0 == managed }
+                    if next.activeServer == managed { next.activeServer = nil; next.enabled = false }
+                    next.auraManaged = nil
+                }
+                return next
+            }).startStandalone()
+        }
+        if !enabled { apply(); return }
+        let alert = UIAlertController(title:"Подбирать прокси автоматически?",message:"Если Telegram долго не подключается, пока приложение открыто, AuraGram проверит публичные серверы из каталога GitHub и сменит маршрут всех аккаунтов. Серверы увидят IP. Возможны каналы спонсоров. При ручной смене прокси автоподбор отключится.",preferredStyle:.alert)
+        alert.addAction(UIAlertAction(title:"Отмена",style:.cancel))
+        alert.addAction(UIAlertAction(title:"Включить",style:.default) { _ in apply() })
+        self.present(alert,animated:true)
+    }
     private func fetch() {
         guard let url = URL(string: "https://iwizard7.github.io/MTProxy_list/best.txt") else { return }
         self.generation += 1
@@ -206,6 +257,8 @@ final class AuraGramProxyPicker: UITableViewController {
         let _ = (updateProxySettingsInteractively(accountManager: self.accountManager, { previous in
             var value = previous
             if !value.servers.contains(server) { value.servers.insert(server, at: 0) }
+            value.auraAuto = false
+            value.auraManaged = nil
             value.activeServer = server
             value.enabled = true
             return value
@@ -229,3 +282,148 @@ final class AuraGramProxyPicker: UITableViewController {
     }
     #endif
 }
+
+#if !AURAGRAM_PREVIEW
+private func auraProxySettings(_ manager: AccountManager<TelegramAccountManagerTypes>) -> Signal<ProxySettings, NoError> {
+    return manager.sharedData(keys:[SharedDataKeys.proxySettings]) |> map { data in
+        data.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings
+    } |> distinctUntilChanged
+}
+
+/// Owned by the foreground account, independently of whether Settings is visible.
+public final class AuraAutoProxy {
+    private let network: Network
+    private let manager: AccountManager<TelegramAccountManagerTypes>
+    private let watch = MetaDisposable()
+    private let monitoring = MetaDisposable()
+    private var probe: ProxyServersStatuses?
+    private var task: URLSessionDataTask?
+    private var generation = 0
+    private var lastBatch = Set<String>()
+    private var failed = Set<String>()
+    private var pause: TimeInterval = 15
+    private var pending: ProxySettings?
+    private static let key = "auragram.proxy.public.v1"
+    private static let catalog = URL(string:"https://iwizard7.github.io/MTProxy_list/best.txt")!
+
+    public init(network: Network, manager: AccountManager<TelegramAccountManagerTypes>, foreground: Signal<Bool,NoError>) {
+        self.network = network
+        self.manager = manager
+        self.watch.set((combineLatest(auraProxySettings(manager),network.connectionStatus,foreground)
+        |> deliverOnMainQueue).start(next: { [weak self] settings, state, active in
+            guard let self else { return }
+            guard settings.auraAuto && active else { self.cancel(); return }
+            switch state {
+            case .online, .updating:
+                self.cancel()
+                self.failed.removeAll()
+                self.pause = 15
+            case .waitingForNetwork:
+                self.cancel()
+            case let .connecting(_, issues):
+                if self.pending == settings { return }
+                self.cancel()
+                self.pending = settings
+                let token = self.generation
+                DispatchQueue.main.asyncAfter(deadline:.now() + (issues ? 3.0 : 11.0)) { [weak self] in
+                    guard let self, self.generation == token else { return }
+                    if let host = settings.effectiveActiveServer?.host { self.failed.insert(host) }
+                    let lines = UserDefaults.standard.stringArray(forKey:Self.key) ?? []
+                    self.check(lines,token:token,cached:true)
+                }
+            }
+        }))
+    }
+    deinit { self.watch.dispose(); self.task?.cancel(); self.monitoring.dispose() }
+
+    private func cancel() {
+        self.generation += 1
+        self.pending = nil
+        self.task?.cancel()
+        self.task = nil
+        self.monitoring.set(nil)
+        self.probe = nil
+    }
+    private func fetch(_ token:Int) {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForResource = 15
+        config.httpCookieStorage = nil
+        let session = URLSession(configuration:config)
+        self.task = session.dataTask(with:Self.catalog) { [weak self] data,response,_ in
+            DispatchQueue.main.async {
+                guard let self, token == self.generation else { return }
+                guard let response = response as? HTTPURLResponse, response.statusCode == 200,response.url == Self.catalog,
+                      let data, data.count <= 65536, let text = String(data:data,encoding:.utf8) else { self.retry(token); return }
+                let lines = text.split(whereSeparator:{ $0.isNewline }).map(String.init).filter { AuraGramProxyCandidate.parse($0) != nil }
+                if !lines.isEmpty { UserDefaults.standard.set(Array(lines.prefix(40)),forKey:Self.key) }
+                self.check(lines,token:token,cached:false)
+            }
+        }
+        self.task?.resume()
+        session.finishTasksAndInvalidate()
+    }
+    private func retry(_ token:Int) {
+        guard token == self.generation else { return }
+        let delay = self.pause
+        self.pause = min(300,delay*2)
+        DispatchQueue.main.asyncAfter(deadline:.now()+delay) { [weak self] in
+            guard let self, token == self.generation else { return }
+            if self.pause >= 120 { self.failed.removeAll(); self.lastBatch.removeAll() }
+            self.check(UserDefaults.standard.stringArray(forKey:Self.key) ?? [],token:token,cached:true)
+        }
+    }
+    private func check(_ lines:[String], token:Int, cached:Bool) {
+        guard token == self.generation, let previous = self.pending else { return }
+        var batch:[ProxyServerSettings] = []
+        for line in lines {
+            guard let item = AuraGramProxyCandidate.parse(line),item.host != previous.effectiveActiveServer?.host,
+                  !self.failed.contains(item.host), !self.lastBatch.contains(item.host),
+                  let secret = MTProxySecret.parse(item.secret) else { continue }
+            self.lastBatch.insert(item.host)
+            batch.append(ProxyServerSettings(host:item.host,port:item.port,connection:.mtp(secret:secret.serialize())))
+            if batch.count == 5 { break }
+        }
+        if batch.isEmpty {
+            if cached { self.fetch(token) } else { self.lastBatch.removeAll(); self.retry(token) }
+            return
+        }
+        let servers = batch
+        let probe = ProxyServersStatuses(network:self.network,servers:.single(servers))
+        self.probe = probe
+        var fastest: (ProxyServerSettings,Double)?
+        let finish: () -> Void = { [weak self,weak probe] in
+            guard let self, let probe, token == self.generation, self.probe === probe else { return }
+            self.probe = nil
+            self.monitoring.set(nil)
+            guard let candidate = fastest?.0 else {
+                if cached { self.fetch(token) } else { self.retry(token) }
+                return
+            }
+            let _ = updateProxySettingsInteractively(accountManager:self.manager, auraSelection:true, { current in
+                guard current.auraAuto && current == previous else { return current }
+                var updated = current
+                if let managed = current.auraManaged { updated.servers.removeAll { $0 == managed } }
+                updated.auraManaged = updated.servers.contains(candidate) ? nil : candidate
+                if updated.auraManaged != nil { updated.servers.insert(candidate,at:0) }
+                updated.activeServer = candidate
+                updated.enabled = true
+                return updated
+            }).startStandalone()
+        }
+        self.monitoring.set((probe.statuses() |> deliverOnMainQueue).start(next: { values in
+            var complete = 0
+            for server in servers {
+                switch values[server] ?? .checking {
+                case .checking: continue
+                case .notAvailable: complete += 1
+                case let .available(delay):
+                    complete += 1
+                    if delay < (fastest?.1 ?? .infinity) { fastest = (server, delay) }
+                }
+            }
+            if complete == servers.count { finish() }
+        }))
+        DispatchQueue.main.asyncAfter(deadline:.now()+8,execute:finish)
+    }
+}
+#endif

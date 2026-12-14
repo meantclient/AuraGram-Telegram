@@ -31,6 +31,8 @@ final class AuraGramCloudGiftsController: UIViewController {
     private let unpublish = UIButton(type: .system)
     private let status = UILabel()
     private let connect = UIButton(type: .custom)
+    private let collectionButton = UIButton(type: .system)
+    private var collectionName: String?
     private let recipient = UITextField()
     private let template = UITextField()
     private let number = UITextField()
@@ -180,6 +182,9 @@ final class AuraGramCloudGiftsController: UIViewController {
         self.accountPanel.addArrangedSubview(self.connect)
         self.accountPanel.addArrangedSubview(self.label("При входе сервер получает подписанные данные профиля Telegram. Для синхронизации отправляются ID открытых профилей. Сообщения и контакты не передаются."))
         self.creator.addArrangedSubview(self.designer)
+        self.collectionButton.isHidden = true
+        self.collectionButton.showsMenuAsPrimaryAction = true
+        self.creator.addArrangedSubview(self.collectionButton)
         self.designer.setSource = { [weak self] slug in
             self?.template.text = slug.isEmpty ? nil : "https://t.me/nft/" + slug
         }
@@ -322,6 +327,21 @@ final class AuraGramCloudGiftsController: UIViewController {
         self.publish.isHidden = !connected
         self.unpublish.isHidden = !connected
         self.isCreator = admin
+        #if !AURAGRAM_PREVIEW
+        if admin {
+            AuraGramCloudGifts.dashboard(self.accountId) { [weak self] result in
+                guard let self, case let .success(data) = result, data.creator, !data.collections.isEmpty else { return }
+                self.collectionButton.isHidden = false
+                self.collectionButton.setTitle("Коллекция · " + (self.collectionName ?? "По образцу"), for: .normal)
+                self.collectionButton.menu = UIMenu(children: (["По образцу"] + data.collections).enumerated().map { index, name in
+                    UIAction(title: name) { [weak self] _ in
+                        self?.collectionName = index == 0 ? nil : name
+                        self?.collectionButton.setTitle("Коллекция · " + name, for: .normal)
+                    }
+                })
+            }
+        }
+        #endif
         self.tryAgain.isHidden = true
         self.tabs.isHidden = !admin
         self.tabs.selectedSegmentIndex = admin && self.requestedIssue ? 1 : 0
@@ -374,7 +394,7 @@ final class AuraGramCloudGiftsController: UIViewController {
             switch result {
             case let .success(items):
                 for item in items {
-                    self.addGrant(id: item.id, recipient: item.recipient_id, slug: item.template_slug, number: item.display_number, variants: item.variants)
+                    self.addGrant(id: item.id, recipient: item.recipient_id, slug: item.template_slug, number: item.display_number, variants: item.variants, collection: item.collection_name)
                 }
                 if items.isEmpty && self.cursor == nil {
                     self.issuedList.addArrangedSubview(self.label("Ты ещё не выдавал подарки или все выдачи отозваны."))
@@ -389,8 +409,8 @@ final class AuraGramCloudGiftsController: UIViewController {
         #endif
     }
 
-    private func addGrant(id: Int64, recipient: Int64, slug: String, number: Int32, variants: [String]? = nil) {
-        let name = slug.components(separatedBy: "-").first ?? slug
+    private func addGrant(id: Int64, recipient: Int64, slug: String, number: Int32, variants: [String]? = nil, collection: String? = nil) {
+        let name = collection ?? slug.components(separatedBy: "-").first ?? slug
         let details = "\(name) #\(number)\nПолучатель \(recipient) · Выдача №\(id)"
         let box = UIStackView()
         box.axis = .vertical
@@ -404,6 +424,8 @@ final class AuraGramCloudGiftsController: UIViewController {
         repeatButton.setTitle("Заполнить форму", for: .normal)
         repeatButton.addAction(UIAction { [weak self] _ in
             guard let self else { return }
+            self.collectionName = collection
+            self.collectionButton.setTitle("Коллекция · " + (collection ?? "По образцу"), for: .normal)
             self.recipient.text = String(recipient)
             self.template.text = "https://t.me/nft/" + slug
             self.number.text = String(number)
@@ -591,14 +613,15 @@ final class AuraGramCloudGiftsController: UIViewController {
             guard gift.slug == self.designer.slug else { self.alert("Подарок изменился. Проверь предпросмотр."); return }
             let variants = self.designer.variants
             let detail = self.designer.details
-            let payload = "\(recipientId)/\(gift.slug)/\(display)/" + (variants ?? []).joined(separator: "/")
+            let collection = self.collectionName
+            let payload = "\(recipientId)/\(gift.slug)/\(display)/" + (variants ?? []).joined(separator: "/") + "/" + (collection ?? "")
             let key = self.retry?.payload == payload ? self.retry?.key ?? UUID().uuidString : UUID().uuidString
             let target = name == String(recipientId) ? "ID \(recipientId)" : "\(name) · ID \(recipientId)"
-            self.alert("\(gift.title) #\(display)\n\(detail)\nПолучатель — \(target)\n\nПодарок AuraGram", confirm: "Выдать") { [weak self] in
+            self.alert("\(collection ?? gift.title) #\(display)\n\(detail)\nПолучатель — \(target)\n\nПодарок AuraGram", confirm: "Выдать") { [weak self] in
                 guard let self else { return }
                 self.retry = (payload, key)
                 self.busy("Выдаём…")
-                AuraGramCloudGifts.issue(accountId: self.accountId, requestKey: key, recipientId: recipientId, templateSlug: gift.slug, number: display, variants: variants) { [weak self] result in
+                AuraGramCloudGifts.issue(accountId: self.accountId, requestKey: key, recipientId: recipientId, templateSlug: gift.slug, number: display, variants: variants, collection: collection) { [weak self] result in
                     switch result {
                     case let .success(grant):
                         self?.retry = nil

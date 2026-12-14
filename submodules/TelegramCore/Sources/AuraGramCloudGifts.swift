@@ -16,6 +16,33 @@ public extension StarGift.UniqueGift.Attribute {
     }
 }
 
+public struct AuraMember: Decodable, Equatable {
+    public struct Recommendation: Decodable, Equatable {
+        public let reason: String
+        public let date: String
+        public let by: String
+    }
+    public let recommendation: Recommendation?
+    public let badges: [String]
+    public let number: Int64
+    public let mood: String?
+}
+public struct AuraDashboard: Decodable {
+    public struct News: Decodable { public let id: Int64; public let title: String; public let posted: String }
+    public struct Item: Decodable { public let id: Int64; public let name: String; public let featured: Bool }
+    public let creator: Bool
+    public let number: Int64
+    public let since: String
+    public let published: Bool
+    public let mood: String?
+    public let badges: [String]
+    public let news: [News]
+    public let features: [String: Bool]
+    public let collections: [String]
+    public let stats: [String: Int]?
+    public let shelf: [Item]
+}
+
 public struct AuraGramCloudGrant: Codable, Equatable {
     public let id: Int64
     public let recipient_id: Int64
@@ -24,6 +51,8 @@ public struct AuraGramCloudGrant: Codable, Equatable {
     public let variants: [String]?
     public let created_at: Int32
     public let visible: Bool
+    public let featured: Bool?
+    public let collection_name: String?
 }
 
 public struct AuraGramIssuedGift: Decodable {
@@ -32,6 +61,7 @@ public struct AuraGramIssuedGift: Decodable {
     public let template_slug: String
     public let display_number: Int32
     public let variants: [String]?
+    public let collection_name: String?
 }
 
 private final class AuraGramCloudRedirectDelegate: NSObject, URLSessionTaskDelegate {
@@ -55,6 +85,24 @@ public struct AuraGramProfileStyle: Codable, Equatable {
 }
 
 public enum AuraGramCloudGifts {
+    private static let members = Atomic<[String: AuraMember]>(value: [:])
+    public static func member(account: Account, peerId: EnginePeer.Id) -> AuraMember? {
+        return self.members.with { $0[self.cacheKey(account: account, peerId: peerId)] }
+    }
+
+    @discardableResult public static func dashboard(_ accountId: Int64, completion: @escaping (Result<AuraDashboard, Error>) -> Void) -> URLSessionDataTask? {
+        return self.request(path: "v1/dashboard", token: self.token(accountId)) { result in
+            completion(result.flatMap { data in Result { try JSONDecoder().decode(AuraDashboard.self, from: data) } })
+        }
+    }
+
+    public static func edit(_ accountId: Int64, _ values: [String: Any], completion: @escaping (Result<Void, Error>) -> Void) {
+        self.request(path: "v1/dashboard", method: "POST", body: values, token: self.token(accountId)) { result in
+            if case .success = result { NotificationCenter.default.post(name: self.changed, object: nil) }
+            completion(result.map { _ in () })
+        }
+    }
+
     public static let changed = Notification.Name("AuraGramCloudGiftsChanged")
     public static let botUsername = "auraloginbot"
     public static let serverURL = "https://swhirqzalxugltqmsxey.supabase.co/functions/v1/auragram"
@@ -77,6 +125,7 @@ public enum AuraGramCloudGifts {
 
     private static func clearStyles(accountId: Int64) {
         let prefix = "\(self.serverURL)/\(accountId)/"
+        _ = self.members.modify { $0.filter { !$0.key.hasPrefix(prefix) } }
         _ = self.styles.modify { $0.filter { !$0.key.hasPrefix(prefix) } }
         NotificationCenter.default.post(name: self.styleChanged, object: nil)
     }
@@ -207,8 +256,9 @@ public enum AuraGramCloudGifts {
         }
     }
 
-    public static func issue(accountId: Int64, requestKey: String, recipientId: Int64, templateSlug: String, number: Int32, variants: [String]?, completion: @escaping (Result<AuraGramCloudGrant, Error>) -> Void) {
+    public static func issue(accountId: Int64, requestKey: String, recipientId: Int64, templateSlug: String, number: Int32, variants: [String]?, collection: String? = nil, completion: @escaping (Result<AuraGramCloudGrant, Error>) -> Void) {
         var body: [String: Any] = ["recipient_id": recipientId, "template_slug": templateSlug, "display_number": number, "request_key": requestKey]
+        if let collection { body["collection"] = collection }
         if let variants { body["variants"] = variants }
         self.request(path: "v1/creator/grants", method: "POST", body: body, token: self.token(accountId)) { result in
             let decoded = result.flatMap { data in Result { try JSONDecoder().decode(AuraGramCloudGrant.self, from: data) } }
@@ -391,11 +441,19 @@ public enum AuraGramCloudGifts {
                         }
                     case let .success(data):
                         struct Response: Decodable {
+                            let member: AuraMember?
+                            let showcase: Bool?
                             let gifts: [AuraGramCloudGrant]
                             let style: AuraGramProfileStyle?
                         }
                         guard let response = try? JSONDecoder().decode(Response.self, from: data), response.gifts.count <= 100 else { return }
-                        if self.styles.with({ $0[key] }) != response.style {
+                        if self.styles.with({ $0[key] }) != response.style || self.members.with({ $0[key] }) != response.member {
+                            _ = self.members.modify { values in
+                                var updated = values
+                                if updated.count >= 200 { updated.removeAll() }
+                                updated[key] = response.member
+                                return updated
+                            }
                             _ = self.styles.modify { values in
                                 var values = values
                                 values[key] = response.style
@@ -423,7 +481,7 @@ public enum AuraGramCloudGifts {
                                         return gift.id == Int64.min + grant.id && value.savedToProfile == grant.visible
                                     }
                                 }
-                                return self.makeItem(grant: grant, template: template, peerId: peerId)
+                                return self.makeItem(grant: grant, template: template, peerId: peerId, showcase: response.showcase ?? false)
                             }
                             _ = self.cache.modify { value in
                                 var value = value
@@ -449,8 +507,8 @@ public enum AuraGramCloudGifts {
         } |> runOn(.mainQueue())
     }
 
-    private static func makeItem(grant: AuraGramCloudGrant, template: StarGift.UniqueGift, peerId: EnginePeer.Id) -> ProfileGiftsContext.State.StarGift {
-        let gift = StarGift.UniqueGift(id: Int64.min + grant.id, giftId: template.giftId, title: template.title,
+    private static func makeItem(grant: AuraGramCloudGrant, template: StarGift.UniqueGift, peerId: EnginePeer.Id, showcase: Bool) -> ProfileGiftsContext.State.StarGift {
+        let gift = StarGift.UniqueGift(id: Int64.min + grant.id, giftId: template.giftId, title: grant.collection_name ?? template.title,
             number: grant.display_number, slug: "AuraGram-\(grant.id)", owner: .peerId(peerId),
             attributes: template.attributes.filter {
                 if case .originalInfo = $0 { return false }
@@ -461,7 +519,7 @@ public enum AuraGramCloudGifts {
             hostPeerId: nil, minOfferStars: nil, craftChancePermille: nil)
         return ProfileGiftsContext.State.StarGift(gift: .unique(gift), reference: nil, fromPeer: nil,
             date: grant.created_at, text: nil, entities: nil, nameHidden: false,
-            savedToProfile: grant.visible, pinnedToTop: false, convertStars: nil, canUpgrade: false,
+            savedToProfile: grant.visible, pinnedToTop: showcase && grant.visible && grant.featured == true, convertStars: nil, canUpgrade: false,
             canExportDate: nil, upgradeStars: nil, transferStars: nil, canTransferDate: nil,
             canResaleDate: nil, collectionIds: nil, prepaidUpgradeHash: nil, upgradeSeparate: false,
             dropOriginalDetailsStars: nil, number: grant.display_number, isRefunded: false, canCraftAt: nil)

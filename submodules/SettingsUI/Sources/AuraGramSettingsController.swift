@@ -5,6 +5,7 @@
 
 import Foundation
 import UIKit
+import UniformTypeIdentifiers
 import AsyncDisplayKit
 import Display
 import SwiftSignalKit
@@ -33,7 +34,15 @@ private func applyAuraGramTheme(context: AccountContext) {
         var updated = current
         let reference: PresentationThemeReference = style == .nothing ? .builtin(.night) : .builtin(.nightAccent)
         let background: UInt32 = style == .nothing ? 0x000000 : 0x0D111A
-        let bubbles: [UInt32] = style == .nothing ? [0x1C1C1F, 0x161618] : [accent, accent]
+        let bubbles: [UInt32]
+        switch AuraOptions.choice("bubbles") {
+        case 1: bubbles = [accent,0x6454CC]
+        case 2: bubbles = [0x263855,0x1F2A46]
+        default: bubbles = style == .nothing ? [0x1C1C1F,0x161618] : [accent,accent]
+        }
+        let wall = AuraOptions.choice("wall")
+        let colors: [UInt32] = wall == 1 ? [0x152B4A,0x0C434A,0x24316C,0x111526] : [0x522840,0x422A62,0x1B234B,0x182446]
+        let wallpaper: TelegramWallpaper = wall == 0 ? .color(background) : .gradient(.init(id:nil,colors:colors,settings:WallpaperSettings(motion:AuraGramAppearance.modBool("parallax"))))
         updated.currentModeTheme = reference
         updated.currentModeAutomaticThemeSwitchSetting = AutomaticThemeSwitchSetting(force: false, trigger: .explicitNone, theme: reference)
         updated.themeSpecificAccentColors[reference.index] = PresentationThemeAccentColor(
@@ -41,9 +50,9 @@ private func applyAuraGramTheme(context: AccountContext) {
             baseColor: .custom,
             accentColor: accent,
             bubbleColors: bubbles,
-            wallpaper: .color(background)
+            wallpaper: wallpaper
         )
-        updated.themeSpecificChatWallpapers[reference.index] = .color(background)
+        updated.themeSpecificChatWallpapers[reference.index] = wallpaper
         return updated
     }) |> deliverOnMainQueue).start()
 }
@@ -118,7 +127,26 @@ private func makeEnvironment(
         onOpenMAX: { [weak controller] in
             guard let controller else { return }
             AuraGramMAX.manage(account: context.account.peerId.toInt64(), from: controller)
-        }
+        },
+        onCommunity: { [weak controller] admin in
+            guard let controller else { return }
+            if !AuraGramCloudGifts.isConnected(accountId: context.account.peerId.id._internalGetInt64Value()) {
+                let page = AuraGramCloudGiftsController(context:context,username:username,openIssue:false)
+                controller.present(UINavigationController(rootViewController: page),animated:AuraOptions.motion,completion:nil)
+                return
+            }
+            controller.present(UINavigationController(rootViewController:AuraCommunityController(context:context,admin:admin)),animated:AuraOptions.motion,completion:nil)
+        },
+        onBanner: { [weak controller] in
+            guard let controller else { return }
+            let picker = AuraBannerPicker(account:context.account.peerId.toInt64())
+            controller.present(UINavigationController(rootViewController:picker),animated:AuraOptions.motion,completion:nil)
+        },
+        onUpdates: { [weak controller] in
+            guard let controller else { return }
+            controller.present(UINavigationController(rootViewController:AuraUpdatesController()),animated:AuraOptions.motion,completion:nil)
+        },
+        cloudId: context.account.peerId.id._internalGetInt64Value()
     )
 }
 
@@ -135,6 +163,14 @@ private final class AuraGramModRootController: ViewController {
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         self.languageName = presentationData.strings.primaryComponent.localizedName
         super.init(navigationBarPresentationData: nil)
+        let uid = context.account.peerId.id._internalGetInt64Value()
+        if AuraGramCloudGifts.isConnected(accountId:uid) {
+            AuraGramCloudGifts.dashboard(uid) { [weak self] result in
+                guard case let .success(board) = result else { return }
+                UserDefaults.standard.set(board.badges,forKey:"auragram.earned.\(uid)")
+                self?.refreshEnvironment()
+            }
+        }
         AuraGramCosmetics.activeUsername = "account_\(context.account.peerId.toInt64())"
         self.statusBar.statusBarStyle = .White
         self.navigationPresentation = .default
@@ -301,4 +337,127 @@ public func auraGramSettingsController(context: AccountContext) -> ViewControlle
 public func auraGramSectionSettingsController(context: AccountContext, sectionRawValue: String) -> ViewController {
     let section = AuraGramDestinationID(rawValue: sectionRawValue) ?? .appearance
     return AuraGramSectionController(context: context, section: section, userDisplayName: "AuraGram", username: nil, languageName: "Русский")
+}
+
+private final class AuraBannerPicker: UIViewController, UIDocumentPickerDelegate {
+    private let file: URL
+    private let preview = UIImageView()
+    private let hint = UILabel()
+    init(account: Int64) {
+        self.file = AuraOptions.bannerURL(account:account)
+        super.init(nibName:nil,bundle:nil)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        self.title = "Баннер профиля"
+        self.view.backgroundColor = .systemGroupedBackground
+        self.navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem:.done,target:self,action:#selector(self.close))
+        self.preview.contentMode = .scaleAspectFill
+        self.preview.clipsToBounds = true
+        self.preview.layer.cornerRadius = 20
+        self.preview.backgroundColor = .secondarySystemGroupedBackground
+        self.preview.heightAnchor.constraint(equalToConstant:146).isActive = true
+        self.hint.text = "GIF до 6 МБ. Баннер виден тебе на этом устройстве."
+        self.hint.numberOfLines = 0
+        self.hint.font = .preferredFont(forTextStyle:.footnote)
+        let choose = UIButton(type:.system)
+        choose.setTitle("Выбрать GIF из файлов",for:.normal)
+        choose.addAction(UIAction { [weak self] _ in
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes:[.gif],asCopy:true)
+            picker.delegate = self
+            self?.present(picker,animated:true)
+        },for:.touchUpInside)
+        let clear = UIButton(type:.system)
+        clear.setTitle("Снять баннер",for:.normal)
+        clear.tintColor = .systemRed
+        clear.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            if FileManager.default.fileExists(atPath:self.file.path) {
+                do { try FileManager.default.removeItem(at:self.file) } catch { self.hint.text = "Не удалось удалить файл."; return }
+            }
+            self.preview.image = nil
+            self.hint.text = "Баннер снят"
+            NotificationCenter.default.post(name:AuraGramAppearance.changed,object:nil)
+        },for:.touchUpInside)
+        let stack = UIStackView(arrangedSubviews:[self.preview, self.hint, choose, clear])
+        stack.axis = .vertical
+        stack.spacing = 14
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        self.view.addSubview(stack)
+        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo:self.view.safeAreaLayoutGuide.leadingAnchor,constant:20),stack.trailingAnchor.constraint(equalTo:self.view.safeAreaLayoutGuide.trailingAnchor,constant:-20),stack.topAnchor.constraint(equalTo:self.view.safeAreaLayoutGuide.topAnchor,constant:16)])
+        self.show(self.file)
+    }
+    @objc private func close() { self.dismiss(animated:true) }
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        if let source = urls.first { self.show(source) }
+    }
+    private func show(_ source: URL) {
+        let motion = AuraOptions.motion
+        let target = self.file
+        DispatchQueue.global(qos:.userInitiated).async { [weak self] in
+            guard let size = try? source.resourceValues(forKeys:[.fileSizeKey]).fileSize, size <= 6_000_000,
+                  let data = try? Data(contentsOf:source), let image = AuraOptions.gif(data,animate:motion) else {
+                if source != target { DispatchQueue.main.async { [weak self] in self?.hint.text = "Выбери корректный GIF до 6 МБ." } }
+                return
+            }
+            if source != target {
+                do {
+                    try FileManager.default.createDirectory(at:target.deletingLastPathComponent(),withIntermediateDirectories:true)
+                    try data.write(to:target,options:[.atomic,.completeFileProtection])
+                } catch { DispatchQueue.main.async { [weak self] in self?.hint.text = "Ошибка сохранения." }; return }
+            }
+            DispatchQueue.main.async { [weak self] in
+                self?.preview.image = image
+                if source != target {
+                    self?.hint.text = "Баннер сохранён"
+                    NotificationCenter.default.post(name:AuraGramAppearance.changed,object:nil)
+                }
+            }
+        }
+    }
+}
+
+private final class AuraUpdatesController: UIViewController {
+    private var task: URLSessionDataTask?
+    deinit { self.task?.cancel() }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        self.title = "AuraStore"
+        self.navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem:.done,target:self,action:#selector(self.close))
+        self.view.backgroundColor = .systemGroupedBackground
+        let text = UILabel()
+        text.text = "Проверяем каталог AuraStore…"
+        text.numberOfLines = 0
+        text.textAlignment = .center
+        let open = UIButton(type:.system)
+        open.setTitle("Открыть выпуск", for:.normal)
+        open.isHidden = true
+        let stack = UIStackView(arrangedSubviews:[text,open])
+        stack.axis = .vertical
+        stack.spacing = 16
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        self.view.addSubview(stack)
+        NSLayoutConstraint.activate([stack.centerYAnchor.constraint(equalTo:self.view.centerYAnchor),stack.leadingAnchor.constraint(equalTo:self.view.leadingAnchor,constant:25),stack.trailingAnchor.constraint(equalTo:self.view.trailingAnchor,constant:-25)])
+        guard let url = URL(string:AuraGramCloudGifts.serverURL)?.deletingLastPathComponent().appendingPathComponent("auratok/api/release") else { return }
+        self.task = URLSession.shared.dataTask(with:URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:12)) { data,response,_ in
+            DispatchQueue.main.async {
+                guard let data, data.count < 65536, (response as? HTTPURLResponse)?.statusCode == 200,
+                      let json = (try? JSONSerialization.jsonObject(with:data)) as? [String:Any] else {
+                    text.text = "Не удалось проверить обновления. Открой раздел позже."
+                    return
+                }
+                guard let path = json["auragram_url"] as? String, let file = URL(string:path), file.scheme == "https",
+                      file.host == "github.com", file.user == nil, file.password == nil, file.path.hasPrefix("/meantclient/AuraStore-Releases/releases/") else {
+                    text.text = "AuraGram 0.9 Beta\nВ каталоге пока нет публичного выпуска."
+                    return
+                }
+                text.text = "Установлена AuraGram 0.9 Beta\nВ каталоге · " + file.lastPathComponent + "\nДля установки потребуется подпись."
+                open.addAction(UIAction { _ in UIApplication.shared.open(file) },for:.touchUpInside)
+                open.isHidden = false
+            }
+        }
+        self.task?.resume()
+    }
+    @objc private func close() { self.dismiss(animated:true) }
 }

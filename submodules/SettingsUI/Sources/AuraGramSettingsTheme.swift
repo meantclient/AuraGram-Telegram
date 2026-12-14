@@ -67,14 +67,14 @@ struct AuraGramThemePalette {
             )
         case .material3:
             return AuraGramThemePalette(
-                backgroundTop: UIColor(red: 0.067, green: 0.075, blue: 0.094, alpha: 1),
-                backgroundBottom: UIColor(red: 0.039, green: 0.043, blue: 0.059, alpha: 1),
-                card: UIColor(red: 0.102, green: 0.114, blue: 0.141, alpha: 1),
+                backgroundTop: UIColor(red: 0.172, green: 0.246, blue: 0.382, alpha: 1),
+                backgroundBottom: UIColor(red: 0.028, green: 0.046, blue: 0.080, alpha: 1),
+                card: UIColor(red: 0.064, green: 0.099, blue: 0.153, alpha: 1),
                 cardElevated: UIColor(red: 0.141, green: 0.157, blue: 0.192, alpha: 1),
                 border: UIColor(white: 1.0, alpha: 0.10),
                 separator: UIColor(white: 1.0, alpha: 0.09),
                 primaryText: UIColor(red: 0.953, green: 0.957, blue: 0.973, alpha: 1),
-                secondaryText: UIColor(red: 0.682, green: 0.706, blue: 0.761, alpha: 1),
+                secondaryText: UIColor(red: 0.662, green: 0.738, blue: 0.724, alpha: 1),
                 mutedText: UIColor(red: 0.506, green: 0.533, blue: 0.596, alpha: 1),
                 accent: accent,
                 activeTile: accent,
@@ -168,6 +168,10 @@ enum AuraGramUI {
     static func makeCard(palette: AuraGramThemePalette, radius: CGFloat = 22, background: UIColor? = nil) -> UIView {
         let view = UIView()
         view.backgroundColor = background ?? palette.card
+        if background == nil && AuraGramAppearance.style == .liquidGlass && !UIAccessibility.isReduceTransparencyEnabled {
+            view.backgroundColor = .clear
+            AuraOptions.glass(view, radius: radius)
+        }
         view.layer.cornerRadius = radius
         view.layer.cornerCurve = .continuous
         view.layer.borderWidth = 0.5

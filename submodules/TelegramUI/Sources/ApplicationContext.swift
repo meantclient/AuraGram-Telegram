@@ -44,6 +44,7 @@ final class UnauthorizedApplicationContext {
     
     var authorizationCompleted: Bool = false
 
+    private var auraProxy: AuraAutoProxy?
     private var serviceNotificationEventsDisposable: Disposable?
     
     init(apiId: Int32, apiHash: String, sharedContext: SharedAccountContextImpl, account: UnauthorizedAccount, otherAccountPhoneNumbers: ((String, AccountRecordId, Bool)?, [(String, AccountRecordId, Bool)])) {
@@ -82,6 +83,9 @@ final class UnauthorizedApplicationContext {
             ApplicationSpecificNotice.setPermissionWarning(accountManager: sharedContext.accountManager, permission: .cellularData, value: 0)
         })
 
+        if otherAccountPhoneNumbers.1.isEmpty {
+            self.auraProxy = AuraAutoProxy(network:account.network,manager:sharedContext.accountManager,foreground:sharedContext.applicationBindings.applicationInForeground)
+        }
         self.serviceNotificationEventsDisposable = (account.serviceNotificationEvents
         |> deliverOnMainQueue).start(next: { [weak self] text in
             if let strongSelf = self {
@@ -149,6 +153,7 @@ final class AuthorizedApplicationContext {
     private var displayAlertsDisposable: Disposable?
     private var removeNotificationsDisposable: Disposable?
     
+    private var auraProxy: AuraAutoProxy?
     private var applicationInForegroundDisposable: Disposable?
     
     private var showCallsTab: Bool
@@ -847,6 +852,7 @@ final class AuthorizedApplicationContext {
             self.rootController.updateRootControllers(showCallsTab: self.showCallsTab, showNewsTab: value)
         })
         
+        self.auraProxy = AuraAutoProxy(network:context.account.network,manager:accountManager,foreground:context.sharedContext.applicationBindings.applicationInForeground)
         self.rootController.setForceInCallStatusBar((self.context.sharedContext as! SharedAccountContextImpl).currentCallStatusBarNode)
         if let groupCallController = self.context.sharedContext.currentGroupCallController as? VoiceChatController {
             if let overlayController = groupCallController.currentOverlayController {

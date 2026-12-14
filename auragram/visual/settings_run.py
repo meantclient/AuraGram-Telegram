@@ -23,6 +23,8 @@ run(
     'xcrun', '--sdk', 'iphonesimulator', 'swiftc',
     '-D', 'AURAGRAM_PREVIEW', '-swift-version', '5', '-warnings-as-errors', '-parse-as-library',
     '-target', 'arm64-apple-ios18.0-simulator', '-sdk', sdk,
+    ROOT / 'submodules/TelegramCore/Sources/AuraTimeline.swift',
+    ROOT / 'submodules/TelegramPresentationData/Sources/AuraOptions.swift',
     ROOT / 'submodules/TelegramPresentationData/Sources/AuraGramAppearance.swift',
     ROOT / 'submodules/TelegramPresentationData/Sources/AuraGramCosmetics.swift',
     ROOT / 'submodules/TelegramPresentationData/Sources/AuraGramMarket.swift',

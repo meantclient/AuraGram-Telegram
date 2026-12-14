@@ -22,6 +22,7 @@ sdk = run('xcrun', '--sdk', 'iphonesimulator', '--show-sdk-path', capture=True).
 run('xcrun', '--sdk', 'iphonesimulator', 'swiftc', '-D', 'AURAGRAM_PREVIEW', '-swift-version', '5', '-parse-as-library',
     '-target', 'arm64-apple-ios18.0-simulator', '-sdk', sdk,
     ROOT / 'submodules/TelegramPresentationData/Sources/AuraGramAppearance.swift',
+    ROOT / 'submodules/TelegramPresentationData/Sources/AuraOptions.swift',
     ROOT / 'submodules/TelegramPresentationData/Sources/AuraGramCosmetics.swift',
     ROOT / 'submodules/TelegramPresentationData/Sources/AuraGramMarket.swift',
     ROOT / 'submodules/TabBarUI/Sources/AuraGramDockView.swift',

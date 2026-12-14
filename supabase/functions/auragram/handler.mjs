@@ -57,7 +57,7 @@ function style(input) {
     return data
 }
 const headers = { "cache-control": "no-store" }
-const errors = {400:"Проверь данные профиля или подарка.",401:"Подключись заново через @auraloginbot.",403:"Только для создателей AuraGram.",404:"Запись не найдена.",409:"Повтор выдачи или превышен лимит в 100 подарков.",413:"Слишком большой запрос.",503:"Сервер временно недоступен."}
+const errors = {400:"Проверь данные профиля или подарка.",401:"Подключись заново через @auraloginbot.",403:"Только для создателей AuraGram.",404:"Запись не найдена.",409:"Номер занят, запрос повторён или достигнут лимит.",413:"Слишком большой запрос.",503:"Сервер временно недоступен."}
 async function readBody(req) {
     const reader = req.body?.getReader()
     if (!reader) return {}
@@ -102,7 +102,34 @@ export async function handle(req, bot, rpc) {
         const profile = /^GET \/v1\/profiles\/([1-9]\d*)\/gifts$/.exec(route)
         const gift = /^POST \/v1\/gifts\/([1-9]\d*)\/(visibility|revoke)$/.exec(route)
         let action, data = {}
-        if (route === "GET /v1/me") action = "me"
+        if (route === "GET /v1/dashboard") action = "dashboard"
+        else if (route === "POST /v1/dashboard") {
+            const input = await readBody(req)
+            action = input.action
+            check(["featureGift","mood","number","recommend","badge","news","unnews","flag","collection"].includes(action))
+            if (["number","recommend","badge"].includes(action)) {
+                check(positive(input.uid))
+                data.uid = input.uid
+            }
+            if (["number","featureGift","unnews"].includes(action)) {
+                check(positive(input.id) && (action !== "number" || input.id < 1000))
+                data.id = input.id
+            }
+            if (["featureGift","flag","badge"].includes(action)) {
+                check(typeof input.enabled === "boolean")
+                data.enabled = input.enabled
+            }
+            if (["recommend","badge","news","flag","collection","mood"].includes(action)) {
+                const value = input.value
+                check(typeof value === "string" && !/[\p{Cc}\u2028-\u202e\u2066-\u2069]/u.test(value))
+                data.value = value.trim()
+                check(data.value.length <= ({news:450,recommend:150,collection:36,mood:40}[action] ?? 24))
+                check(data.value || action === "recommend" || action === "mood")
+                if (action === "flag") check(["mood","recommendations","showcase"].includes(value))
+                if (action === "badge") check(["developer","manager","bughunter","supporter","feature","media","helper"].includes(value))
+            }
+        }
+        else if (route === "GET /v1/me") action = "me"
         else if (route === "POST /v1/logout") action = "logout"
         else if (route === "POST /v1/me/style") {
             action = "style"
@@ -120,11 +147,15 @@ export async function handle(req, bot, rpc) {
             }
         } else if (route === "POST /v1/creator/grants") {
             action = "grant"
-            const {recipient_id,display_number,request_key,template_slug,variants} = await readBody(req)
+            const {recipient_id,display_number,request_key,template_slug,variants,collection} = await readBody(req)
             check(positive(recipient_id) && positive(display_number) && display_number <= 2147483647)
             check(typeof template_slug === "string" && /^[a-zA-Z0-9_]{1,80}-[1-9]\d{0,9}$/.test(template_slug))
             check(typeof request_key === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(request_key))
             data = {recipient_id,display_number,request_key,template_slug}
+            if (collection !== undefined) {
+                check(typeof collection === "string" && collection.length <= 36)
+                data.collection = collection
+            }
             // Document IDs must stay strings end-to-end to retain all 64 bits.
             if (variants !== undefined) {
                 check(Array.isArray(variants) && variants.length === 3)

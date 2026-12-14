@@ -4,9 +4,9 @@ import SwiftSignalKit
 import MtProtoKit
 import WebProxyTransport
 
-public func updateProxySettingsInteractively(accountManager: AccountManager<TelegramAccountManagerTypes>, _ f: @escaping (ProxySettings) -> ProxySettings) -> Signal<Bool, NoError> {
+public func updateProxySettingsInteractively(accountManager: AccountManager<TelegramAccountManagerTypes>, auraSelection: Bool = false, _ f: @escaping (ProxySettings) -> ProxySettings) -> Signal<Bool, NoError> {
     return accountManager.transaction { transaction -> Bool in
-        return updateProxySettingsInteractively(transaction: transaction, f)
+        return updateProxySettingsInteractively(transaction: transaction, auraSelection:auraSelection, f)
     }
 }
 
@@ -156,11 +156,15 @@ private func webProxyPercentEncodedAddress(_ value: String) -> String {
     return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
 }
 
-public func updateProxySettingsInteractively(transaction: AccountManagerModifier<TelegramAccountManagerTypes>, _ f: @escaping (ProxySettings) -> ProxySettings) -> Bool {
+public func updateProxySettingsInteractively(transaction: AccountManagerModifier<TelegramAccountManagerTypes>, auraSelection: Bool = false, _ f: @escaping (ProxySettings) -> ProxySettings) -> Bool {
     var hasChanges = false
     transaction.updateSharedData(SharedDataKeys.proxySettings, { current in
         let previous = current?.get(ProxySettings.self) ?? ProxySettings.defaultSettings
-        let updated = f(previous)
+        var updated = f(previous)
+        if !auraSelection && (updated.enabled != previous.enabled || updated.activeServer != previous.activeServer) {
+            updated.auraAuto = false
+            updated.auraManaged = nil
+        }
         hasChanges = previous != updated
         return PreferencesEntry(updated)
     })

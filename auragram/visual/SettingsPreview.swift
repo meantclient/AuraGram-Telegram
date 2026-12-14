@@ -29,7 +29,19 @@ final class SettingsPreviewScene: UIResponder, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
-        AuraGramAppearance.style = .liquidGlass
+        var timeline = AuraTimeline()
+        let today = AuraTimeline.day(Date())
+        for n in 0..<3 {
+            let when = Calendar.current.date(byAdding:.day,value:-n,to:Date())!
+            timeline.record(id:Int32(1+n*2),date:when,incoming:true,text:"A")
+            timeline.record(id:Int32(2+n*2),date:when,incoming:false)
+        }
+        precondition(timeline.streak(today:today) == 3 && timeline.streak(today:today+1) == 3 && timeline.streak(today:today+2) == 0)
+        timeline.record(id:1,date:Date(),incoming:true,text:"B",edited:true)
+        precondition(timeline.history(1).count == 2 && timeline.days[today]?.received == 1)
+        timeline.clearText()
+        precondition(timeline.history(1).isEmpty)
+        AuraGramAppearance.style = .material3
         AuraGramAppearance.accentHex = nil
         let window = UIWindow(windowScene: scene)
         window.overrideUserInterfaceStyle = .dark

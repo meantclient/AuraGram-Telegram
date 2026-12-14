@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import Foundation
+
+/// Gregorian civil days, independent of DST and of the system calendar's era.
+public struct AuraTimeline: Codable {
+    public struct Version: Codable {
+        public let text: String
+        public let time: Date
+    }
+    public struct Day: Codable {
+        public var received = 0
+        public var sent = 0
+        public var both: Bool { self.received > 0 && self.sent > 0 }
+    }
+    private var seen: [Int32:Int] = [:]
+    private var versions: [Int32:[Version]] = [:]
+    public private(set) var days: [Int:Day] = [:]
+    public init() {}
+
+    public static func day(_ date: Date, zone: TimeZone = .current) -> Int {
+        return Int(floor((date.timeIntervalSince1970 + Double(zone.secondsFromGMT(for:date))) / 86400.0))
+    }
+    public func streak(today: Int) -> Int {
+        var cursor = self.days[today]?.both == true ? today : today - 1
+        let last = cursor
+        while self.days[cursor]?.both == true { cursor -= 1 }
+        return last - cursor
+    }
+    public func history(_ id: Int32) -> [Version] { self.versions[id] ?? [] }
+    public mutating func removeText(_ id: Int32) { self.versions[id] = nil }
+    public mutating func clearText() { self.versions.removeAll() }
+
+    @discardableResult public mutating func record(id:Int32, date:Date, incoming:Bool, text:String? = nil, edited:Bool = false) -> Bool {
+        guard id > 0 else { return false }
+        let day = Self.day(date)
+        var changed = false
+        if self.seen[id] == nil {
+            if self.seen.count >= 30000 {
+                // Prune complete old days, never count a replay twice.
+                let first = self.seen.values.min() ?? day
+                if day <= first { return false }
+                self.days[first] = nil
+                self.seen = self.seen.filter { $0.value > first }
+                self.versions = self.versions.filter { self.seen[$0.key] != nil }
+            }
+            self.seen[id] = day
+            var value = self.days[day] ?? Day()
+            if incoming { value.received += 1 } else { value.sent += 1 }
+            self.days[day] = value
+            changed = true
+        }
+        if let text, !text.isEmpty, text.utf8.count <= 16384 {
+            var entries = self.versions[id] ?? []
+            if entries.isEmpty || (edited && entries.last?.text != text) {
+                if entries.isEmpty && self.versions.count >= 300, let oldest = self.versions.keys.min() {
+                    if id < oldest { return changed }
+                    self.versions[oldest] = nil
+                }
+                entries.append(Version(text:text,time:Date()))
+                self.versions[id] = Array(entries.suffix(6))
+                changed = true
+            }
+        }
+        return changed
+    }
+}

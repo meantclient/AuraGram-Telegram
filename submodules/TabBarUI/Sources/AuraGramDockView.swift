@@ -151,7 +151,8 @@ final class AuraGramDockView: UIView {
         }
         let style = AuraGramAppearance.style
         let accentHex = AuraGramAppearance.accentHex
-        let accentColor = AuraGramAppearance.effectiveAccent
+        let accentColor: UIColor = AuraOptions.choice("dockTint") == 1 ? .systemIndigo : (AuraOptions.choice("dockTint") == 2 ? UIColor(white:0.31,alpha:1) : AuraGramAppearance.effectiveAccent)
+        let gearName = AuraOptions.choice("dockIcon") == 1 ? "slider.horizontal.3" : (AuraOptions.choice("dockIcon") == 2 ? "star.fill" : "gearshape.fill")
         let showLabels = AuraGramAppearance.showTabLabels
         let motionDisabled = self.reduceMotionOverride || UIAccessibility.isReduceMotionEnabled || !AuraGramAppearance.animationsEnabled
         let key = LayoutKey(identities: items.map { ObjectIdentifier($0) }, titles: items.map { $0.title }, selected: selected, maximumWidth: maximumWidth, style: style, accentHex: accentHex, showLabels: showLabels, reduceMotion: motionDisabled, reduceTransparency: UIAccessibility.isReduceTransparencyEnabled)
@@ -196,7 +197,7 @@ final class AuraGramDockView: UIView {
             let width: CGFloat = isSettings ? 62 : (isSelected ? activeWidth : 50)
             let target = CGRect(x: isSettings ? 0 : x, y: isSettings ? 0 : 6, width: width, height: isSettings ? 62 : 50)
             targetFrames.append(target)
-            let symbol = isSettings ? UIImage(systemName: "gearshape.fill") : (items[index].image ?? UIImage(systemName: "bubble.left.and.bubble.right"))
+            let symbol = isSettings ? UIImage(systemName: gearName) : (items[index].image ?? UIImage(systemName: "bubble.left.and.bubble.right"))
             button.icon.image = symbol?.withRenderingMode(.alwaysTemplate)
             button.icon.tintColor = .white
             button.label.text = items[index].title

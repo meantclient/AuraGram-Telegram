@@ -96,6 +96,8 @@ public struct ProxySettings: Codable, Equatable {
     public var servers: [ProxyServerSettings]
     public var activeServer: ProxyServerSettings?
     public var useForCalls: Bool
+    public var auraAuto = false
+    public var auraManaged: ProxyServerSettings?
     
     public static var defaultSettings: ProxySettings {
         return ProxySettings(enabled: false, servers: [], activeServer: nil, useForCalls: false)
@@ -114,12 +116,16 @@ public struct ProxySettings: Codable, Equatable {
         self.enabled = ((try? container.decode(Int32.self, forKey: "enabled")) ?? 0) != 0
         self.servers = try container.decode([ProxyServerSettings].self, forKey: "servers")
         self.activeServer = try container.decodeIfPresent(ProxyServerSettings.self, forKey: "activeServer")
+        self.auraAuto = ((try? container.decode(Int32.self,forKey:"auraAuto")) ?? 0) != 0
+        self.auraManaged = try? container.decode(ProxyServerSettings.self,forKey:"auraManaged")
         self.useForCalls = ((try? container.decode(Int32.self, forKey: "useForCalls")) ?? 0) != 0
     }
     
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: StringCodingKey.self)
 
+        try container.encode((self.auraAuto ? 1 : 0) as Int32,forKey:"auraAuto")
+        try container.encodeIfPresent(self.auraManaged,forKey:"auraManaged")
         try container.encode((self.enabled ? 1 : 0) as Int32, forKey: "enabled")
         try container.encode(self.servers, forKey: "servers")
         try container.encodeIfPresent(self.activeServer, forKey: "activeServer")

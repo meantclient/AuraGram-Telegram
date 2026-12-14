@@ -311,6 +311,7 @@ public enum AuraGramAppearance {
     }
 
     public static func resetAll() {
+        for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix("auragram.choice.") { UserDefaults.standard.removeObject(forKey: key) }
         for key in self.managedKeys {
             UserDefaults.standard.removeObject(forKey: key)
         }
