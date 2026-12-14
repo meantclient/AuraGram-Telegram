@@ -20,10 +20,25 @@ private final class AuraGramCloudRedirectDelegate: NSObject, URLSessionTaskDeleg
 }
 
 /// Shared AuraGram grants are kept separate from Telegram's ownership and payment APIs.
+public struct AuraGramProfileStyle: Codable, Equatable {
+    public var badge: String?
+    public var frame: String?
+    public var gradient: String?
+    public var particles: String?
+    public var title: String?
+    public var stars: Int?
+    public var premium = false
+    public var nft: String?
+
+    public init() {}
+}
+
 public enum AuraGramCloudGifts {
     public static let changed = Notification.Name("AuraGramCloudGiftsChanged")
     public static let botUsername = "auraloginbot"
-    private static let endpointKey = "auragram.cloud.endpoint.v1"
+    public static let serverURL = "https://swhirqzalxugltqmsxey.supabase.co/functions/v1/auragram"
+    public static let styleChanged = Notification.Name("AuraGramProfileStyleChanged")
+    private static let styles = Atomic<[String: AuraGramProfileStyle]>(value: [:])
     private static let cache = Atomic<[String: [ProfileGiftsContext.State.StarGift]]>(value: [:])
     private static let redirectDelegate = AuraGramCloudRedirectDelegate()
     private static let session: URLSession = {
@@ -35,18 +50,29 @@ public enum AuraGramCloudGifts {
         return URLSession(configuration: configuration, delegate: redirectDelegate, delegateQueue: nil)
     }()
 
-    public static var serverURL: String { UserDefaults.standard.string(forKey: endpointKey) ?? "" }
+    public static func style(account: Account, peerId: EnginePeer.Id) -> AuraGramProfileStyle? {
+        return self.styles.with { $0[self.cacheKey(account: account, peerId: peerId)] }
+    }
 
-    public static func configure(server: String) throws {
-        let value = server.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: value), url.scheme == "https", let host = url.host, !host.isEmpty,
-              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
-              url.path.isEmpty || url.path == "/" else {
-            throw NSError(domain: "AuraGramCloud", code: 400, userInfo: [NSLocalizedDescriptionKey: "Укажи HTTPS-адрес сервера без пути, например https://gifts.example.org"])
+    private static func clearStyles(accountId: Int64) {
+        let prefix = "\(self.serverURL)/\(accountId)/"
+        _ = self.styles.modify { $0.filter { !$0.key.hasPrefix(prefix) } }
+        NotificationCenter.default.post(name: self.styleChanged, object: nil)
+    }
+
+    public static func publish(_ style: AuraGramProfileStyle?, accountId: Int64, completion: @escaping (Result<Void, Error>) -> Void) {
+        let payload: Any
+        do {
+            if let style {
+                payload = try JSONSerialization.jsonObject(with: JSONEncoder().encode(style))
+            } else {
+                payload = NSNull()
+            }
+        } catch { completion(.failure(error)); return }
+        self.request(path: "v1/me/style", method: "POST", body: ["style": payload], token: self.token(accountId)) { result in
+            if case .success = result { NotificationCenter.default.post(name: self.changed, object: nil) }
+            completion(result.map { _ in () })
         }
-        UserDefaults.standard.set("https://" + host.lowercased() + (url.port.map { ":\($0)" } ?? ""), forKey: endpointKey)
-        _ = self.cache.modify { _ in [:] }
-        NotificationCenter.default.post(name: self.changed, object: nil)
     }
 
     private static func keychainQuery(_ accountId: Int64) -> [String: Any] {
@@ -83,6 +109,7 @@ public enum AuraGramCloudGifts {
             _ = self.request(path: "v1/logout", method: "POST", body: [:], token: token, completion: { _ in })
         }
         SecItemDelete(self.keychainQuery(accountId) as CFDictionary)
+        self.clearStyles(accountId: accountId)
         _ = self.cache.modify { _ in [:] }
         NotificationCenter.default.post(name: self.changed, object: nil)
     }
@@ -261,12 +288,24 @@ public enum AuraGramCloudGifts {
                     case let .failure(error):
                         if (error as NSError).domain == "AuraGramCloud" && (error as NSError).code == 401 {
                             SecItemDelete(self.keychainQuery(accountId) as CFDictionary)
+                            self.clearStyles(accountId: accountId)
                             _ = self.cache.swap([:])
                             NotificationCenter.default.post(name: self.changed, object: nil)
                         }
                     case let .success(data):
-                        struct Response: Decodable { let gifts: [AuraGramCloudGrant] }
+                        struct Response: Decodable {
+                            let gifts: [AuraGramCloudGrant]
+                            let style: AuraGramProfileStyle?
+                        }
                         guard let response = try? JSONDecoder().decode(Response.self, from: data), response.gifts.count <= 100 else { return }
+                        if self.styles.with({ $0[key] }) != response.style {
+                            _ = self.styles.modify { values in
+                                var values = values
+                                values[key] = response.style
+                                return values
+                            }
+                            NotificationCenter.default.post(name: self.styleChanged, object: nil)
+                        }
                         let grants = response.gifts.filter { $0.id > 0 && $0.display_number > 0 && $0.created_at >= 0 && $0.template_slug.count <= 100 && $0.recipient_id == peerId.id._internalGetInt64Value() }
                         if grants.isEmpty {
                             _ = self.cache.modify { value in var value = value; value.removeValue(forKey: key); return value }

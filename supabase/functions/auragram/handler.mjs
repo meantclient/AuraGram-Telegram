@@ -1,0 +1,135 @@
+const encoder = new TextEncoder()
+const hex = data => Array.from(new Uint8Array(data), b => b.toString(16).padStart(2, "0")).join("")
+const digest = async text => hex(await crypto.subtle.digest("SHA-256", encoder.encode(text)))
+const positive = value => Number.isSafeInteger(value) && value > 0
+function check(value, code = 400) {
+    if (!value) throw code
+}
+async function key(bytes) {
+    return crypto.subtle.importKey("raw", bytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"])
+}
+async function verify(body, bot) {
+    check(typeof body.init_data === "string" && positive(body.expected_user_id))
+    const fields = new URLSearchParams(body.init_data)
+    const proof = fields.get("hash")
+    check(/^[0-9a-f]{64}$/.test(proof) && new Set(fields.keys()).size === fields.size, 401)
+    fields.delete("hash")
+    fields.sort()
+    const lines = Array.from(fields, ([name, value]) => {
+        check(/^[a-z_]+$/.test(name) && !/[\r\n]/.test(value), 401)
+        return name + "=" + value
+    })
+    const secret = await crypto.subtle.sign("HMAC", await key(encoder.encode("WebAppData")), encoder.encode(bot))
+    const mac = Uint8Array.from(proof.match(/../g), byte => parseInt(byte, 16))
+    check(await crypto.subtle.verify("HMAC", await key(secret), mac, encoder.encode(lines.join("\n"))), 401)
+    const age = Date.now() / 1000 - Number(fields.get("auth_date"))
+    check(age >= -30 && age <= 300, 401)
+    const user = JSON.parse(fields.get("user"))
+    check(user?.id === body.expected_user_id && !user.is_bot, 401)
+    return { uid: user.id, username: user.username || "", proof: await digest(proof) }
+}
+function style(input) {
+    if (input === null) return null
+    check(typeof input === "object" && !Array.isArray(input) && typeof input.premium === "boolean")
+    const data = { premium: input.premium }
+    for (const [field, values] of Object.entries({
+        badge: ["developer","manager","bughunter","supporter","feature","media","helper"],
+        frame: ["none","angel","neon","gold","crimson","cyber","flame"],
+        gradient: ["solid","aurora","sunset","gold","nothing","ice","matrix"],
+        particles: ["none","sparkles","snow","matrix","hearts"]
+    })) {
+        if (input[field] != null) {
+            check(values.includes(input[field]))
+            data[field] = input[field]
+        }
+    }
+    for (const field of ["title","nft"]) {
+        const value = input[field]
+        if (value != null) {
+            check(typeof value === "string" && value.length <= 96 && !/[\p{Cc}\u2028-\u202e\u2066-\u2069]/u.test(value))
+            data[field] = value.trim()
+        }
+    }
+    if (input.stars != null) {
+        check(Number.isSafeInteger(input.stars) && input.stars >= 0 && input.stars <= 2147483647)
+        data.stars = input.stars
+    }
+    return data
+}
+const headers = { "cache-control": "no-store" }
+const errors = {400:"Проверь данные профиля или подарка.",401:"Подключись заново через @auraloginbot.",403:"Только для создателей AuraGram.",404:"Запись не найдена.",409:"Повтор выдачи или превышен лимит в 100 подарков.",413:"Слишком большой запрос.",503:"Сервер временно недоступен."}
+async function readBody(req) {
+    const reader = req.body?.getReader()
+    if (!reader) return {}
+    const decoder = new TextDecoder()
+    let bytes = 0, text = ""
+    for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        bytes += value.length
+        check(bytes <= 16384, 413)
+        text += decoder.decode(value, {stream:true})
+    }
+    try {
+        const body = JSON.parse(text + decoder.decode())
+        check(body && typeof body === "object" && !Array.isArray(body))
+        return body
+    } catch { throw 400 }
+}
+export async function handle(req, bot, rpc) {
+    try {
+        check(bot, 503)
+        const path = new URL(req.url).pathname.replace(/^\/(?:functions\/v1\/)?auragram(?=\/|$)/, "")
+        const route = req.method + " " + path
+        if (route === "GET " || route === "GET /") {
+            return new Response("AuraGram\n\nОткройте настройки мода в AuraGram → Профиль Telegram → Подключить через @auraloginbot.\nПодключение доступно внутри клиента AuraGram.", {headers: {...headers,"content-type":"text/plain; charset=utf-8"}})
+        }
+        const call = async (action, data, session) => {
+            const result = await rpc(action, data, session)
+            check(result && !result.status, result?.status || 503)
+            return result
+        }
+        if (route === "GET /health") return Response.json(await call("health", {}, ""), {headers})
+        if (route === "POST /v1/auth/telegram") {
+            const identity = await verify(await readBody(req), bot)
+            const token = hex(crypto.getRandomValues(new Uint8Array(32)))
+            const me = await call("login", identity, await digest(token))
+            return Response.json({token,user_id:me.id,is_creator:me.is_creator}, {headers})
+        }
+        const match = /^Bearer ([0-9a-f]{64})$/.exec(req.headers.get("authorization"))
+        check(match, 401)
+        const session = await digest(match[1])
+        const profile = /^GET \/v1\/profiles\/([1-9]\d*)\/gifts$/.exec(route)
+        const gift = /^POST \/v1\/gifts\/([1-9]\d*)\/(visibility|revoke)$/.exec(route)
+        let action, data = {}
+        if (route === "GET /v1/me") action = "me"
+        else if (route === "POST /v1/logout") action = "logout"
+        else if (route === "POST /v1/me/style") {
+            action = "style"
+            data.style = style((await readBody(req)).style)
+        } else if (profile) {
+            action = "profile"
+            data.uid = Number(profile[1])
+            check(positive(data.uid))
+        } else if (route === "POST /v1/creator/grants") {
+            action = "grant"
+            const {recipient_id,display_number,request_key,template_slug} = await readBody(req)
+            check(positive(recipient_id) && positive(display_number) && display_number <= 2147483647)
+            check(typeof template_slug === "string" && /^[a-zA-Z0-9_]{1,80}-[1-9]\d{0,9}$/.test(template_slug))
+            check(typeof request_key === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(request_key))
+            data = {recipient_id,display_number,request_key,template_slug}
+        } else if (gift) {
+            action = gift[2]
+            data.id = Number(gift[1])
+            check(positive(data.id))
+            if (action === "visibility") {
+                data.visible = (await readBody(req)).visible
+                check(typeof data.visible === "boolean")
+            }
+        } else throw 404
+        return Response.json(await call(action, data, session), {headers})
+    } catch (e) {
+        const status = typeof e === "number" && errors[e] ? e : 503
+        return Response.json({error:errors[status]}, {status,headers})
+    }
+}

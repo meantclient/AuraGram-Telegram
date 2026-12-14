@@ -66,6 +66,7 @@ public enum AuraGramMarket {
     private static let key = "auragram.market.wallets.v1"
     private static let exchangeKey = "auragram.market.exchange.v2"
     private static let lock = NSLock()
+    #if AURAGRAM_LEGACY_MARKET
     public static let offers: [AuraGramMarketOffer] = {
         let originals: [AuraGramMarketOffer] = [
         .init(id: "aurora", title: "Северное сияние", price: 35, symbol: "sparkles", color: "#5987FF", premium: false),
@@ -98,6 +99,8 @@ public enum AuraGramMarket {
         return result
     }()
 
+    #endif
+
     private struct Exchange: Codable {
         var wallets: [String: AuraGramWallet] = [:]
         var listings: [AuraGramMarketListing] = []
@@ -123,6 +126,7 @@ public enum AuraGramMarket {
         return load()[identity(username)] ?? AuraGramWallet()
     }
 
+    #if AURAGRAM_LEGACY_MARKET
     private static func mutate(_ username: String?, _ action: (inout AuraGramWallet) throws -> Void) throws {
         try mutateExchange { state in
             let id = identity(username)
@@ -191,11 +195,14 @@ public enum AuraGramMarket {
         }
     }
 
+    #endif
+
     public static func managedNFTIds() -> Set<String> {
         lock.lock(); defer { lock.unlock() }
         return Set(load().values.flatMap { $0.ownedNFTs.values.map { $0.id } })
     }
 
+    #if AURAGRAM_LEGACY_MARKET
     public static func offer(for nft: AuraGramVisualNFT) -> AuraGramMarketOffer? {
         let attributes = nft.rarity.components(separatedBy: " · ")
         return offers.first(where: { !$0.premium && $0.title == nft.name && $0.model == attributes.first && $0.backdropHex == nft.backdropHex && $0.pattern == attributes.last })
@@ -309,4 +316,5 @@ public enum AuraGramMarket {
             wallet.history.append(.init(id: promo.id, title: "Промокод Aura", amount: promo.amount, date: Date().timeIntervalSince1970))
         }
     }
+    #endif
 }

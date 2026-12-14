@@ -117,6 +117,75 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     var ignoreCollapse = false
     
     let avatarClippingNode: SparseNode
+    private var auraStyleKey: String?
+    private var auraStyle: AuraGramProfileStyle?
+    private var auraRing: CAGradientLayer?
+    private var auraParticles: CAEmitterLayer?
+    private var auraDecorationKey: String?
+
+    func invalidateAuraStyle() {
+        self.auraStyleKey = nil
+    }
+
+    private func updateAuraDecoration(style: AuraGramProfileStyle?, size: CGFloat) {
+        let container = self.avatarListNode.avatarContainerNode
+        let hasStory = (container.avatarNode.storyStats?.totalCount ?? 0) > 0
+        let frameId = hasStory ? "none" : (style?.frame ?? "none")
+        let particles = UIAccessibility.isReduceMotionEnabled ? "none" : (style?.particles ?? "none")
+        let key = "\(frameId)/\(particles)/\(size)"
+        if self.auraDecorationKey == key { return }
+        self.auraDecorationKey = key
+        self.auraRing?.removeFromSuperlayer()
+        self.auraRing = nil
+        self.auraParticles?.removeFromSuperlayer()
+        self.auraParticles = nil
+        if frameId != "none", let frame = AuraGramCosmetics.frames.first(where: { $0.id == frameId }),
+           let start = AuraGramAppearance.color(fromHex: frame.startHex), let end = AuraGramAppearance.color(fromHex: frame.endHex) {
+            let ring = CAGradientLayer()
+            ring.frame = container.containerNode.bounds.insetBy(dx: -4.0, dy: -4.0)
+            ring.startPoint = CGPoint(x: 0.1, y: 0.0)
+            ring.endPoint = CGPoint(x: 0.9, y: 1.0)
+            ring.colors = [start.cgColor, end.cgColor]
+            let mask = CAShapeLayer()
+            mask.frame = ring.bounds
+            mask.path = UIBezierPath(ovalIn: mask.bounds.insetBy(dx: 1.5, dy: 1.5)).cgPath
+            mask.lineWidth = 2.5
+            mask.fillColor = nil
+            mask.strokeColor = UIColor.white.cgColor
+            ring.mask = mask
+            container.containerNode.layer.addSublayer(ring)
+            self.auraRing = ring
+        }
+        let symbol: String
+        let color: UIColor
+        switch particles {
+        case "sparkles": symbol = "sparkle"; color = .systemYellow
+        case "hearts": symbol = "heart.fill"; color = .systemPink
+        case "snow": symbol = "snowflake"; color = .systemTeal
+        case "matrix": symbol = "circle.fill"; color = .systemGreen
+        default: return
+        }
+        if #available(iOS 13.0, *), let image = UIImage(systemName: symbol)?.withTintColor(color, renderingMode: .alwaysOriginal) {
+            let emitter = CAEmitterLayer()
+            emitter.frame = container.containerNode.bounds
+            emitter.emitterShape = .circle
+            emitter.emitterMode = .outline
+            emitter.emitterPosition = CGPoint(x: emitter.bounds.midX, y: emitter.bounds.midY)
+            emitter.emitterSize = CGSize(width: size + 8.0, height: size + 8.0)
+            let cell = CAEmitterCell()
+            cell.contents = image.cgImage
+            cell.contentsScale = image.scale
+            cell.scale = 0.5
+            cell.birthRate = 7
+            cell.lifetime = 1.4
+            cell.alphaSpeed = -0.75
+            cell.velocity = 9
+            emitter.emitterCells = [cell]
+            container.containerNode.layer.addSublayer(emitter)
+            self.auraParticles = emitter
+        }
+    }
+
     let avatarListNode: PeerInfoAvatarListNode
     
     let backgroundBannerView: UIView
@@ -1237,7 +1306,23 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         self.expansionGlassTint = navigationContentsCanBeExpanded ? nil : headerButtonBackgroundColor
         self.updateNavigationGlass?(navigationContentsCanBeExpanded ? .plain : .tinted(headerButtonBackgroundColor), navigationTransition)
         
-        self.titleNode.updateTintColor(color: navigationContentsPrimaryColor, transition: navigationTransition)
+        let displayAuraStyle: AuraGramProfileStyle?
+        if let peer, !isSettings, !isMediaOnly, !state.isEditing, !self.isAvatarExpanded, threadData == nil {
+            let key = "\(peer.id.toInt64())/\(peer.addressName ?? "")/\(peer.isFake)/\(peer.isScam)"
+            if self.auraStyleKey != key {
+                self.auraStyleKey = key
+                self.auraStyle = auraGramProfileStyle(context: self.context, peer: peer, isMyProfile: self.isMyProfile)
+            }
+            displayAuraStyle = self.auraStyle
+        } else {
+            displayAuraStyle = nil
+        }
+        var titleTint = navigationContentsPrimaryColor
+        if let id = displayAuraStyle?.gradient, let gradient = AuraGramCosmetics.gradients.first(where: { $0.id == id }),
+           let start = AuraGramAppearance.color(fromHex: gradient.startHex), let end = AuraGramAppearance.color(fromHex: gradient.endHex) {
+            titleTint = start.mixedWith(end, alpha: min(1.0, max(0.0, contentOffset / 100.0)))
+        }
+        self.titleNode.updateTintColor(color: titleTint, transition: navigationTransition)
         self.subtitleNode.updateTintColor(color: navigationContentsSecondaryColor, transition: navigationTransition)
         self.panelSubtitleNode.updateTintColor(color: navigationContentsSecondaryColor, transition: navigationTransition)
         var titleBrightness: CGFloat = 0.0
@@ -1970,6 +2055,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         }
         
         self.avatarListNode.update(size: CGSize(), avatarSize: avatarSize, isExpanded: self.isAvatarExpanded, peer: peer, isForum: isForum, threadId: self.forumTopicThreadId, threadInfo: threadData?.info, theme: presentationData.theme, transition: transition)
+        self.updateAuraDecoration(style: displayAuraStyle, size: avatarSize)
         self.editingContentNode.avatarNode.update(peer: peer, threadData: threadData, chatLocation: self.chatLocation, item: self.avatarListNode.item, updatingAvatar: state.updatingAvatar, uploadProgress: state.avatarUploadProgress, theme: presentationData.theme, avatarSize: avatarSize, isEditing: state.isEditing)
         self.avatarOverlayNode.update(peer: peer, threadData: threadData, chatLocation: self.chatLocation, item: self.avatarListNode.item, updatingAvatar: state.updatingAvatar, uploadProgress: state.avatarUploadProgress, theme: presentationData.theme, avatarSize: avatarSize, isEditing: state.isEditing)
         if additive {

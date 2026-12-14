@@ -104,7 +104,7 @@ private func makeEnvironment(
             controller?.present(share, animated: true, completion: nil)
         },
         onOpenCloudGifts: { [weak controller] in
-            let page = AuraGramCloudGiftsController(context: context)
+            let page = AuraGramCloudGiftsController(context: context, username: username)
             let animated = !UIAccessibility.isReduceMotionEnabled && AuraGramAppearance.animationsEnabled
             controller?.present(UINavigationController(rootViewController: page), animated: animated, completion: nil)
         }

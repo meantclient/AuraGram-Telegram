@@ -2,6 +2,9 @@
 // Additional terms: AURAGRAM-TERMS.md, limited to GPLv3 section 7(b)-(e).
 import Foundation
 import UIKit
+#if !AURAGRAM_PREVIEW
+import TelegramCore
+#endif
 
 public struct AuraGramBadgeInfo: Codable, Equatable {
     public let id: String
@@ -234,6 +237,26 @@ public enum AuraGramCosmetics {
         }
     }
 
+    #if !AURAGRAM_PREVIEW
+    public static func style(for username: String, requireSaved: Bool = false) -> AuraGramProfileStyle? {
+        guard let key = self.normalizeUsername(username) else { return nil }
+        if requireSaved && self.loadAllProfiles()[key] == nil { return nil }
+        let profile = self.profile(for: key)
+        var value = AuraGramProfileStyle()
+        value.badge = profile.activeBadgeId
+        value.frame = profile.activeFrameId
+        value.gradient = profile.activeGradientId
+        value.particles = profile.particlesEffect
+        value.title = profile.customTitle?.components(separatedBy: .newlines).joined(separator: " ")
+        value.stars = profile.fakeStarsDisplay
+        value.premium = profile.fakePremium
+        if let item = profile.visualNFTs.first(where: { $0.id == profile.activeNFTId }) {
+            value.nft = "\(item.name) #\(item.number)"
+        }
+        return value
+    }
+    #endif
+
     public static func profile(for username: String? = nil) -> AuraGramUserCosmeticsProfile {
         let key = self.normalizeUsername(username) ?? self.activeUsername
         let all = self.loadAllProfiles()
@@ -243,7 +266,7 @@ public enum AuraGramCosmetics {
             if starter.activeBadgeId == nil { starter.activeBadgeId = "developer" }
             starter.unlockedFrames = self.frames.map { $0.id }
             starter.unlockedGradients = self.gradients.map { $0.id }
-            starter.fakePremium = true
+            if all[key] == nil { starter.fakePremium = true }
         }
         let wallet = AuraGramMarket.wallet(for: key)
         let ownedIds = Set(wallet.ownedNFTs.values.map { $0.id })

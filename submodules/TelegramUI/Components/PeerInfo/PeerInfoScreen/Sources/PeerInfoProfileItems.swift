@@ -55,6 +55,16 @@ enum InfoSection: Int, CaseIterable {
     case botAffiliateProgram
 }
 
+func auraGramProfileStyle(context: AccountContext, peer: EnginePeer, isMyProfile: Bool) -> AuraGramProfileStyle? {
+    guard case let .user(user) = peer, user.botInfo == nil, !peer.isFake, !peer.isScam else { return nil }
+    let own = peer.id == context.account.peerId
+    guard !own || isMyProfile else { return nil }
+    let name = user.addressName ?? "account_\(peer.id.toInt64())"
+    if own, let local = AuraGramCosmetics.style(for: name, requireSaved: true) { return local }
+    if let shared = AuraGramCloudGifts.style(account: context.account, peerId: peer.id) { return shared }
+    return AuraGramCosmetics.style(for: name, requireSaved: !own)
+}
+
 func infoItems(
     data: PeerInfoScreenData?,
     context: AccountContext,
@@ -230,6 +240,26 @@ func infoItems(
             )
         }
         
+        if let style = auraGramProfileStyle(context: context, peer: .user(user), isMyProfile: isMyProfile) {
+            var details: [String] = []
+            if let badge = AuraGramCosmetics.badges.first(where: { $0.id == style.badge }) {
+                details.append(badge.title)
+            }
+            if style.premium { details.append("★ Aura Premium") }
+            if let stars = style.stars { details.append("\(stars) ★") }
+            var lines: [String] = []
+            if !details.isEmpty { lines.append(details.joined(separator: "  ·  ")) }
+            if let title = style.title, !title.isEmpty { lines.append(title) }
+            if let nft = style.nft, !nft.isEmpty { lines.append("✦ " + nft) }
+            if !lines.isEmpty {
+                items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(
+                    id: 3010, label: "AuraGram", text: lines.joined(separator: "\n"), textColor: .primary,
+                    textBehavior: .multiLine(maxLines: 8, enabledEntities: []), action: nil,
+                    requestLayout: { animated in interaction.requestLayout(animated) }
+                ))
+            }
+        }
+
         if let cachedData = data.cachedData as? CachedUserData {
             if let birthday = cachedData.birthday {
                 let isBirthdayToday = hasBirthdayToday(birthday: birthday)

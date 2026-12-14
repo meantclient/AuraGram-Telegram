@@ -6,61 +6,14 @@ import UIKit
 @main
 final class SettingsPreviewApp: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        let buyer = "auragram_fixture_buyer"
-        do {
-            try AuraGramMarket.grant(200, to: buyer, by: "yuanqisup")
-            try AuraGramMarket.purchase("aurora", for: buyer)
-            precondition(AuraGramMarket.wallet(for: buyer).balance == 165)
-            do { try AuraGramMarket.purchase("aurora", for: buyer); preconditionFailure("Double purchase") } catch {}
-            let promo = try AuraGramMarket.createPromo(amount: 50, recipient: buyer, by: "aurasnowy")
-            try AuraGramMarket.redeem(promo, for: buyer)
-            do { try AuraGramMarket.redeem(promo, for: buyer); preconditionFailure("Double redemption") } catch {}
-            try AuraGramMarket.purchase("aura-premium", for: buyer)
-            precondition(AuraGramMarket.wallet(for: buyer).balance == 65)
-            precondition(AuraGramCosmetics.profile(for: buyer).fakePremium)
-            precondition(AuraGramCosmetics.profile(for: buyer).visualNFTs.count == 1)
-            do { try AuraGramMarket.purchase("heart", for: buyer); preconditionFailure("Negative balance") } catch {}
-            let recipient = "auragram_fixture_receiver"
-            let giftRecipient = "auragram_fixture_gift"
-            let nft = AuraGramMarket.wallet(for: buyer).ownedNFTs["aurora"]!
-            AuraGramCosmetics.updateProfile(for: buyer) { $0.activeNFTId = nft.id }
-            try AuraGramMarket.list(nftId: nft.id, price: 60, by: buyer)
-            let listing = AuraGramMarket.listings().first(where: { $0.nft.id == nft.id })!
-            do { try AuraGramMarket.buyListing(listing.id, for: buyer); preconditionFailure("Own listing purchase") } catch {}
-            do { try AuraGramMarket.unlist(listing.id, by: recipient); preconditionFailure("Another owner's listing") } catch {}
-            try AuraGramMarket.grant(200, to: recipient, by: "yuanqisup")
-            try AuraGramMarket.buyListing(listing.id, for: recipient)
-            precondition(AuraGramMarket.wallet(for: buyer).balance == 125)
-            precondition(AuraGramMarket.wallet(for: recipient).balance == 140)
-            precondition(AuraGramCosmetics.profile(for: buyer).visualNFTs.isEmpty)
-            precondition(AuraGramCosmetics.profile(for: buyer).activeNFTId == nil)
-            do { try AuraGramMarket.buyListing(listing.id, for: recipient); preconditionFailure("Listing sold twice") } catch {}
-            try AuraGramMarket.list(nftId: nft.id, price: 80, by: recipient)
-            try AuraGramMarket.transfer(nftId: nft.id, to: giftRecipient, by: recipient)
-            precondition(AuraGramMarket.listings().isEmpty)
-            precondition(AuraGramMarket.wallet(for: recipient).ownedNFTs.isEmpty)
-            precondition(AuraGramMarket.wallet(for: giftRecipient).ownedNFTs.values.contains(where: { $0.id == nft.id }))
-            do { try AuraGramMarket.list(nftId: nft.id, price: 10, by: recipient); preconditionFailure("Listing transferred gift") } catch {}
-            try AuraGramMarket.grant(500, to: buyer, by: "aurasnowy")
-            try AuraGramMarket.giftPremium(months: 3, to: giftRecipient, by: buyer)
-            precondition(AuraGramMarket.wallet(for: buyer).balance == 475)
-            precondition(AuraGramMarket.wallet(for: giftRecipient).isPremium)
-            let expiry = AuraGramMarket.wallet(for: giftRecipient).premiumUntil!
-            try AuraGramMarket.giftPremium(months: 3, to: giftRecipient, by: buyer)
-            precondition(AuraGramMarket.wallet(for: giftRecipient).premiumUntil! > expiry)
-            precondition(AuraGramMarket.wallet(for: buyer).balance == 325)
-            precondition(AuraGramMarket.offers.filter { $0.collection == "candle" }.count == 27)
-            do { try AuraGramMarket.grant(10, to: buyer, by: buyer); preconditionFailure("Unauthorized grant") } catch {}
-            precondition(AuraGramMarket.wallet(for: buyer).balance == 325)
-        } catch { preconditionFailure("Local market regression: \(error)") }
         AuraGramCosmetics.activeUsername = "itz_yuanqi"
-        do {
-            try AuraGramMarket.grant(1000, to: "itz_yuanqi", by: "yuanqisup")
-            try AuraGramMarket.purchase("candle", for: "itz_yuanqi")
-            try AuraGramMarket.purchase("candle:gold:bg1:pt1", for: "itz_yuanqi")
-            let nft = AuraGramMarket.wallet(for: "itz_yuanqi").ownedNFTs["candle:gold:bg1:pt1"]!
-            try AuraGramMarket.list(nftId: nft.id, price: 120, by: "itz_yuanqi")
-        } catch { preconditionFailure("Preview market seed: \(error)") }
+        AuraGramCosmetics.updateProfile { value in
+            value.activeBadgeId = "bughunter"
+            value.activeFrameId = "gold"
+            value.activeGradientId = "gold"
+            value.fakeStarsDisplay = 1000000
+            value.customTitle = "овнер"
+        }
         return true
     }
 
@@ -90,7 +43,7 @@ final class SettingsPreviewScene: UIResponder, UIWindowSceneDelegate {
 
 private func previewEnvironment(for controller: UIViewController) -> AuraGramSettingsEnvironment {
     return AuraGramSettingsEnvironment(
-        userDisplayName: "yuanqi",
+        userDisplayName: "@yuanqisup поддержка AuraGram",
         username: "itz_yuanqi",
         languageName: "Русский",
         isPersonalTest: true,
@@ -180,26 +133,8 @@ private final class PreviewHubController: UIViewController {
                         self.navigationController?.pushViewController(privacy, animated: false)
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                             self.capture(name: "section-privacy.png", to: docs)
-                            let market = PreviewSectionController(section: .market)
-                            self.navigationController?.pushViewController(market, animated: false)
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                                self.capture(name: "section-market.png", to: docs)
-                                market.previewCollection()
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                                    self.capture(name: "market-collection.png", to: docs)
-                                    market.previewFilters()
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                                        self.capture(name: "market-filtered.png", to: docs)
-                                        market.previewDetail()
-                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                                            self.capture(name: "market-detail.png", to: docs)
-                                            market.presentedViewController?.dismiss(animated: false)
-                                            let onboarding = PreviewOnboardingController()
-                                            self.navigationController?.pushViewController(onboarding, animated: false)
-                                        }
-                                    }
-                                }
-                            }
+                            let onboarding = PreviewOnboardingController()
+                            self.navigationController?.pushViewController(onboarding, animated: false)
                         }
                     }
                 }
@@ -249,17 +184,7 @@ private final class PreviewSectionController: UIViewController {
         self.view.addSubview(page)
     }
 
-    private func marketView() -> AuraGramMarketView? {
-        func find(_ root: UIView) -> AuraGramMarketView? {
-            if let view = root as? AuraGramMarketView { return view }
-            for child in root.subviews { if let view = find(child) { return view } }
-            return nil
-        }
-        return find(self.view)
-    }
-    func previewCollection() { self.marketView()?.previewCollection("candle") }
-    func previewFilters() { self.marketView()?.previewVerifyFilters() }
-    func previewDetail() { self.marketView()?.previewDetail() }
+
 }
 
 private final class PreviewOnboardingController: UIViewController {

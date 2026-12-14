@@ -1,0 +1,68 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import {createHmac,randomUUID} from "node:crypto"
+import {createRequire} from "node:module"
+import {readFileSync} from "node:fs"
+import {handle} from "./functions/auragram/handler.mjs"
+const {PGlite} = createRequire(import.meta.url)("@electric-sql/pglite")
+const bot = "test-only"
+function proof(id, username, age=0) {
+    const fields = new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)-age), query_id:randomUUID(), signature:"test", user:JSON.stringify({id,username})})
+    const key = createHmac("sha256","WebAppData").update(bot).digest()
+    const lines = Array.from(fields, ([k,v])=> k+"="+v).join("\n")
+    fields.set("hash",createHmac("sha256",key).update(lines).digest("hex"))
+    return {init_data:fields.toString(),expected_user_id:id}
+}
+test("Telegram login, private RPC, profile and grant lifecycle", async t => {
+    const db = new PGlite()
+    t.after(()=>db.close())
+    await db.exec("create role anon;create role authenticated;create role service_role;")
+    const sql = readFileSync(new URL("./auragram.sql",import.meta.url),"utf8")
+    await db.exec(sql)
+    await db.exec(sql)
+    const rpc = async (action,data,session) => (await db.query("select public.auragram_api($1,$2,$3) as result",[action,JSON.stringify(data),session])).rows[0].result
+    await db.exec("set role anon")
+    await assert.rejects(rpc("health",{},""),/permission denied/)
+    await db.exec("reset role;set role service_role")
+    const run = async (path, token, body, expected=200) => {
+        const req = new Request("https://example.test/auragram/v1/"+path,{method:body?"POST":"GET",headers:{authorization:"Bearer "+token},body:body ? JSON.stringify(body) : undefined})
+        const res = await handle(req,bot,rpc)
+        assert.equal(res.status,expected,path)
+        return res.json()
+    }
+    const login = (data,status)=>run("auth/telegram",null,data,status)
+    const sample = proof(11,"yuanqisup")
+    await login({...sample,expected_user_id:12},401)
+    await login({...sample,init_data:sample.init_data.replace("yuanqisup","other")},401)
+    await login(proof(11,"yuanqisup",360),401)
+    const admin = await login(sample)
+    assert.equal(admin.is_creator,true)
+    await login(sample,401)
+    const owner = (await login(proof(12,"ordinary"))).token
+    const visitor = await login(proof(13,"yuanqisup"))
+    assert.equal(visitor.is_creator,false)
+    const grant={recipient_id:12,display_number:321,template_slug:"PlushPepe-234",request_key:randomUUID()}
+    await run("creator/grants",owner,grant,403)
+    const gift = await run("creator/grants",admin.token,grant)
+    assert.equal(gift.id,1)
+    assert.deepEqual(await run("creator/grants",admin.token,grant),gift)
+    await run("creator/grants",admin.token,{...grant,display_number:2},409)
+    const profile = token=>run("profiles/12/gifts",token)
+    assert.deepEqual((await profile(visitor.token)).gifts,[gift])
+    await run("gifts/1/visibility",visitor.token,{visible:false},404)
+    await run("gifts/1/visibility",owner,{visible:false})
+    assert.equal((await profile(owner)).gifts[0].visible,false)
+    assert.deepEqual((await profile(visitor.token)).gifts,[])
+    const style={badge:"bughunter",title:"snow",premium:true,stars:1000000,nft:"Aura Crown #321",gradient:"gold"}
+    await run("me/style",owner,{style:{...style,badge:"developer"}},403)
+    await run("me/style",owner,{style:{...style,title:"bad\nname"}},400)
+    await run("me/style",owner,{style})
+    assert.deepEqual((await profile(visitor.token)).style,style)
+    await run("me/style",owner,{style:null})
+    assert.equal((await profile(visitor.token)).style,null)
+    await run("gifts/1/revoke",owner,{},403)
+    await run("gifts/1/revoke",admin.token,{})
+    assert.deepEqual((await profile(owner)).gifts,[])
+    await run("logout",owner,{})
+    await run("me",owner,null,401)
+})

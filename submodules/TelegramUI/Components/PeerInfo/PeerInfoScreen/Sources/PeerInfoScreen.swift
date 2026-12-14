@@ -546,6 +546,9 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
         
         super.init()
         
+        for name in [AuraGramCloudGifts.styleChanged, AuraGramAppearance.changed, UIAccessibility.reduceMotionStatusDidChangeNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(self.auraProfileChanged), name: name, object: nil)
+        }
         self.paneContainerNode.parentController = controller
         
         self._interaction = PeerInfoInteraction(
@@ -4709,6 +4712,13 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
         return result
     }
     
+    @objc private func auraProfileChanged() {
+        DispatchQueue.main.async { [weak self] in
+            self?.headerNode.invalidateAuraStyle()
+            self?.requestLayout(animated: false)
+        }
+    }
+
     private func requestLayout(animated: Bool = false) {
         self.headerNode.requestUpdateLayout?(animated)
     }

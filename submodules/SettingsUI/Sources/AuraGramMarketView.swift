@@ -1,3 +1,4 @@
+#if AURAGRAM_LEGACY_MARKET
 // SPDX-License-Identifier: GPL-3.0-only
 import UIKit
 #if !AURAGRAM_PREVIEW
@@ -359,3 +360,4 @@ private final class AuraGramGiftTile: UIButton {
         self.corner.transform = CGAffineTransform(rotationAngle: .pi / 4)
     }
 }
+#endif

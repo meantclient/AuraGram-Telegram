@@ -98,3 +98,5 @@ submodules/TelegramCore/Sources/State/Core/SwiftPMGenerated/
 /auragram/cloud/*.env
 /auragram/cloud/.env*
 /auragram/cloud/*.sqlite3*
+
+/supabase/.temp/

@@ -4,12 +4,15 @@ import UIKit
 import AccountContext
 import SwiftSignalKit
 import TelegramCore
+import TelegramPresentationData
 #endif
 
 final class AuraGramCloudGiftsController: UIViewController {
     private let scroll = UIScrollView()
     private let stack = UIStackView()
     private let creator = UIStackView()
+    private let publish = UIButton(type: .custom)
+    private let unpublish = UIButton(type: .system)
     private let status = UILabel()
     private let connect = UIButton(type: .custom)
     private let recipient = UITextField()
@@ -25,7 +28,9 @@ final class AuraGramCloudGiftsController: UIViewController {
     private let operation = MetaDisposable()
     private var accountId: Int64 { self.context.account.peerId.id._internalGetInt64Value() }
 
-    init(context: AccountContext) {
+    private let username: String
+    init(context: AccountContext, username: String?) {
+        self.username = username ?? "account_\(context.account.peerId.toInt64())"
         self.context = context
         super.init(nibName: nil, bundle: nil)
     }
@@ -92,7 +97,7 @@ final class AuraGramCloudGiftsController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        self.title = "Подарки AuraGram"
+        self.title = "Профиль Telegram"
         self.navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(self.closePage))
         self.view.backgroundColor = .systemGroupedBackground
         let scroll = self.scroll
@@ -125,11 +130,17 @@ final class AuraGramCloudGiftsController: UIViewController {
         self.status.font = .preferredFont(forTextStyle: .headline)
         self.status.textAlignment = .center
         self.stack.addArrangedSubview(self.status)
-        let note = self.label("Подключённые пользователи видят визуальные подарки во вкладке «Подарки». Они не дают прав на NFT, их нельзя продать или перевести.")
+        let note = self.label("В AuraGram оформление видно в профиле Telegram, а визуальные копии — во вкладке «Подарки». Права на NFT, Premium и баланс Telegram не меняются.")
         note.textAlignment = .center
         self.stack.addArrangedSubview(note)
         self.button(self.connect, "", #selector(self.connectTapped))
         self.stack.addArrangedSubview(self.connect)
+        self.button(self.publish, "Опубликовать оформление", #selector(self.publishTapped))
+        self.stack.addArrangedSubview(self.publish)
+        self.unpublish.setTitle("Снять с публикации", for: .normal)
+        self.unpublish.setTitleColor(.systemRed, for: .normal)
+        self.unpublish.addTarget(self, action: #selector(self.unpublishTapped), for: .touchUpInside)
+        self.stack.addArrangedSubview(self.unpublish)
         self.creator.axis = .vertical
         self.creator.spacing = 10
         self.stack.addArrangedSubview(self.creator)
@@ -183,6 +194,8 @@ final class AuraGramCloudGiftsController: UIViewController {
 
     private func setRole(_ connected: Bool, admin: Bool) {
         self.connected = connected
+        self.publish.isHidden = !connected
+        self.unpublish.isHidden = !connected
         self.creator.isHidden = !admin
         UIView.performWithoutAnimation {
             self.connect.setTitle(connected ? "Отключить" : "Подключить через @auraloginbot", for: .normal)
@@ -210,6 +223,35 @@ final class AuraGramCloudGiftsController: UIViewController {
         self.present(dialog, animated: !UIAccessibility.isReduceMotionEnabled)
     }
 
+    @objc private func publishTapped() {
+        #if !AURAGRAM_PREVIEW
+        guard let style = AuraGramCosmetics.style(for: self.username) else { return }
+        self.alert("Бейдж, рамка, цвет имени, эффекты, подпись, звёзды и выбранное украшение будут видны другим пользователям AuraGram. После изменений нажми эту кнопку снова.", confirm: "Опубликовать") { [weak self] in
+            self?.submit(style)
+        }
+        #endif
+    }
+
+    @objc private func unpublishTapped() {
+        #if !AURAGRAM_PREVIEW
+        self.alert("Удалить оформление с сервера? На этом устройстве настройки сохранятся. Выданные подарки останутся во вкладке «Подарки».", confirm: "Снять") { [weak self] in
+            self?.submit(nil)
+        }
+        #endif
+    }
+
+    #if !AURAGRAM_PREVIEW
+    private func submit(_ style: AuraGramProfileStyle?) {
+        self.busy("Сохраняем…")
+        AuraGramCloudGifts.publish(style, accountId: self.accountId) { [weak self] result in
+            switch result {
+            case .success: self?.alert(style == nil ? "Оформление снято с публикации." : "Оформление опубликовано.")
+            case let .failure(error): self?.alert(error.localizedDescription)
+            }
+        }
+    }
+    #endif
+
     @objc private func connectTapped() {
         #if !AURAGRAM_PREVIEW
         if self.connected {
@@ -220,11 +262,11 @@ final class AuraGramCloudGiftsController: UIViewController {
         self.busy("Открываем @auraloginbot…")
         self.resolve(AuraGramCloudGifts.botUsername, bot: true) { [weak self] peer in
             guard let self else { return }
-            self.operation.set((self.context.engine.messages.requestMainWebView(peerId: peer.id, botId: peer.id, source: .generic, themeParams: nil, compact: false, fullscreen: false)
+            self.operation.set((self.context.engine.messages.requestWebView(peerId: peer.id, botId: peer.id, url: AuraGramCloudGifts.serverURL, payload: nil, themeParams: nil, fromMenu: true, replyToMessageId: nil, threadId: nil)
             |> deliverOnMainQueue).start(next: { [weak self] result in
                 self?.confirmLogin(result.url)
             }, error: { [weak self] _ in
-                self?.alert("Не удалось открыть Mini App @auraloginbot. Проверь сеть и настройку Main Mini App у бота.")
+                self?.alert("Не удалось подтвердить вход. Открой чат с @auraloginbot, нажми «Старт» и повтори попытку.")
             }))
         }
         #endif
@@ -277,7 +319,7 @@ final class AuraGramCloudGiftsController: UIViewController {
         self.resolution.set((self.context.engine.peers.resolvePeerByName(name: name, referrer: nil, ageLimit: 0)
         |> deliverOnMainQueue).start(next: { [weak self] result in
             guard case let .result(peer) = result else { return }
-            guard let peer, case let .user(user) = peer, (user.botInfo != nil) == bot else {
+            guard let peer, case let .user(user) = peer, (user.botInfo != nil) == bot, !bot || peer.id.id._internalGetInt64Value() == 8745873057 else {
                 self?.alert(bot ? "Бот @auraloginbot недоступен." : "Пользователь не найден.")
                 return
             }
@@ -286,20 +328,19 @@ final class AuraGramCloudGiftsController: UIViewController {
     }
 
     private func confirmLogin(_ url: String) {
-        // Only the HTTPS origin returned by Telegram for this bot can receive the proof.
+        // Accept proofs for the configured bot menu only.
         guard let parts = URLComponents(string: url), parts.scheme == "https",
-              let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil,
+              let endpoint = URL(string: AuraGramCloudGifts.serverURL),
+              parts.host == endpoint.host, parts.path == endpoint.path, parts.port == nil,
+              parts.user == nil, parts.password == nil,
               let fragment = parts.percentEncodedFragment,
               let fields = URLComponents(string: "https://localhost/?" + fragment)?.queryItems?.filter({ $0.name == "tgWebAppData" }),
               fields.count == 1, let proof = fields[0].value, !proof.isEmpty else {
             self.alert("Telegram не вернул данные для входа. Проверь настройки Mini App.")
             return
         }
-        let origin = "https://" + host + (parts.port.map { ":\($0)" } ?? "")
-        self.alert("Подключить профиль к \(origin) через @auraloginbot? Сервер получит данные профиля и ID просматриваемых профилей.", confirm: "Подключить") { [weak self] in
+        self.alert("Подключить профиль к серверу AuraGram через @auraloginbot? Сервер получит данные профиля и ID просматриваемых профилей.", confirm: "Подключить") { [weak self] in
             guard let self else { return }
-            do { try AuraGramCloudGifts.configure(server: origin) }
-            catch { self.alert(error.localizedDescription); return }
             self.busy("Подтверждаем аккаунт…")
             AuraGramCloudGifts.authenticate(initData: proof, accountId: self.accountId) { [weak self] result in
                 switch result {
