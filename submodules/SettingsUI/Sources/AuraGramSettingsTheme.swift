@@ -149,7 +149,11 @@ enum AuraGramUI {
 
     static func circleButton(systemName: String, palette: AuraGramThemePalette, accessibilityLabel: String) -> UIButton {
         let button = UIButton(type: .system)
-        button.backgroundColor = palette.cardElevated
+        if AuraGramAppearance.style == .liquidGlass && !UIAccessibility.isReduceTransparencyEnabled {
+            AuraOptions.glass(button,radius:20)
+        } else {
+            button.backgroundColor = palette.cardElevated
+        }
         button.tintColor = palette.primaryText
         button.setImage(self.iconImage(systemName, pointSize: 16, weight: .bold), for: .normal)
         button.layer.cornerRadius = 20

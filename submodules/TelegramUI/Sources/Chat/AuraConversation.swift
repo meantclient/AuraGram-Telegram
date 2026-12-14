@@ -24,8 +24,11 @@ final class AuraConversation: NSObject {
     private var dirty = false
     private var active = false
     private var request: Disposable?
-    private var ticker: Timer?
-    private var delayTimer: Timer?
+    private var nextPage: Int32? = 0
+    private var loading = false
+    private var generation = 0
+    private var ticker: Foundation.Timer?
+    private var delayTimer: Foundation.Timer?
     private weak var cancelButton: UIButton?
     private var cover: UIButton?
     private var authenticating = false
@@ -44,7 +47,9 @@ final class AuraConversation: NSObject {
     }
     deinit { ticker?.invalidate(); delayTimer?.invalidate(); request?.dispose() }
     func attach(_ owner:ChatControllerImpl) {
-        guard case let .peer(id) = owner.chatLocation, id.namespace == Namespaces.Peer.CloudUser, id != owner.context.account.peerId, owner.presentationInterfaceState.subject == nil else { return }
+        guard case let .peer(id) = owner.chatLocation, id.namespace == Namespaces.Peer.CloudUser, id != owner.context.account.peerId else { return }
+        if case .messageOptions = owner.presentationInterfaceState.subject { return }
+        if case .customChatContents = owner.presentationInterfaceState.subject { return }
         self.owner = owner
         self.peer = id
         account = owner.context.account.peerId.toInt64()
@@ -79,6 +84,10 @@ final class AuraConversation: NSObject {
             button.tintColor = .white
             button.backgroundColor = UIColor(red:0.065,green:0.11,blue:0.18,alpha:0.88)
             button.layer.cornerRadius = 16
+            if AuraGramAppearance.style == .liquidGlass && !UIAccessibility.isReduceTransparencyEnabled {
+                button.backgroundColor = .clear
+                AuraOptions.glass(button,radius:16)
+            }
             button.titleLabel?.font = .monospacedDigitSystemFont(ofSize:13,weight:.bold)
             button.widthAnchor.constraint(greaterThanOrEqualToConstant:34).isActive = true
             button.heightAnchor.constraint(equalToConstant:32).isActive = true
@@ -92,6 +101,7 @@ final class AuraConversation: NSObject {
     func resume() {
         guard let owner else { return }
         active = true
+        if let cover { owner.view.bringSubviewToFront(cover) }
         started = Date()
         if loaded { begin() }
         if AuraOptions.motion && AuraGramAppearance.modBool("parallax") && motion == nil {
@@ -110,13 +120,14 @@ final class AuraConversation: NSObject {
         clip?.stop()
         ticker?.invalidate()
         cancel()
-        request?.dispose()
+        stopHistory()
         if let motion { owner?.chatDisplayNode.backgroundNode.view.removeMotionEffect(motion); self.motion = nil }
         flush()
     }
     @objc private func background() {
         cancel()
         clip?.stop()
+        stopHistory()
         if locked && active {
             if let navigation = owner?.presentedViewController as? UINavigationController, navigation.viewControllers.first is AuraChatTools { navigation.dismiss(animated:false) }
             conceal()
@@ -136,16 +147,52 @@ final class AuraConversation: NSObject {
         guard let owner, let peer, cover == nil, active else { return }
         ticker?.invalidate()
         scan()
-        ticker = Timer.scheduledTimer(withTimeInterval:1,repeats:true) { [weak self] _ in self?.scan() }
-        guard -lastBatch.timeIntervalSinceNow > 180 else { return }
+        ticker = Foundation.Timer.scheduledTimer(withTimeInterval:1,repeats:true) { [weak self] _ in self?.scan() }
+        guard !loading, -lastBatch.timeIntervalSinceNow > 180 else { return }
         lastBatch = Date()
         request = (AuraHistory.page(account:owner.context.account,peerId:peer) |> deliverOnMainQueue).start(next:{ [weak self] rows in
             guard let self, let rows else { return }
-            for row in rows {
+            if self.nextPage == 0 { self.nextPage = rows.next }
+            for row in rows.entries {
                 if self.timeline.record(id:row.id,date:Date(timeIntervalSince1970:Double(row.timestamp)),incoming:row.incoming) { self.dirty = true }
             }
             self.update()
             self.flush()
+        })
+    }
+    private func stopHistory() {
+        request?.dispose()
+        generation += 1
+        loading = false
+    }
+    // A user-initiated batch is bounded. Stop on dismissal, background, or a request failure.
+    private func older(_ page:AuraChatTools, remaining:Int, generation:Int) {
+        guard self.generation == generation, active, let owner, let peer, let offset = nextPage, cover == nil else { return }
+        page.title = "Подсчёт · \(timeline.count)"
+        loading = true
+        request?.dispose()
+        request = (AuraHistory.page(account:owner.context.account,peerId:peer,before:offset) |> deliverOnMainQueue).start(next:{ [weak self,weak page] result in
+            guard let self, self.generation == generation else { return }
+            guard let page, page.viewIfLoaded?.window != nil else { self.stopHistory(); return }
+            guard let result else { self.stopHistory(); page.title = "Пауза · попробуй позже"; return }
+            for row in result.entries {
+                if self.timeline.record(id:row.id,date:Date(timeIntervalSince1970:Double(row.timestamp)),incoming:row.incoming) { self.dirty = true }
+            }
+            self.nextPage = result.next.flatMap { offset == 0 || $0 < offset ? $0 : nil }
+            self.update()
+            page.days = self.timeline.days
+            page.count = self.timeline.streak(today:AuraTimeline.day(Date()))
+            page.renderChart()
+            if remaining > 1, self.nextPage != nil, self.timeline.count < 30000 {
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.85) { [weak self, weak page] in
+                    guard let page else { self?.stopHistory(); return }
+                    self?.older(page,remaining:remaining-1,generation:generation)
+                }
+            } else {
+                self.loading = false
+                self.flush()
+                page.title = self.nextPage == nil ? "До начала переписки" : "Учтено · \(self.timeline.count)"
+            }
         })
     }
     private func scan() {
@@ -215,7 +262,7 @@ final class AuraConversation: NSObject {
         cancelButton = button
         var left = seconds
         button.setTitle("Отменить отправку · \(left) с",for:.normal)
-        delayTimer = Timer.scheduledTimer(withTimeInterval:1,repeats:true) { [weak self,weak chat,weak button] timer in
+        delayTimer = Foundation.Timer.scheduledTimer(withTimeInterval:1,repeats:true) { [weak self,weak chat,weak button] timer in
             guard let self, chat?.view.window != nil, UIApplication.shared.applicationState == .active, self.cover == nil else {
                 timer.invalidate()
                 self?.cancel()
@@ -286,13 +333,21 @@ final class AuraConversation: NSObject {
         let today = AuraTimeline.day(Date())
         page.days = timeline.days
         page.count = timeline.streak(today:today)
+        page.onClose = { [weak self] in self?.stopHistory(); self?.flush() }
         page.rows = [
+            ("chart.bar","Учесть ещё до 1000 сообщений",{ [weak self,weak page] in
+                guard let self, let page, !self.loading else { return }
+                if self.timeline.count >= 30000 { page.title = "Достигнут лимит истории"; return }
+                guard self.nextPage != nil else { page.title = "Начало достигнуто"; return }
+                self.stopHistory()
+                self.older(page,remaining:10,generation:self.generation)
+            }),
             ("arrow.up.to.line","К первому сообщению",{ [weak owner, weak self, weak page] in
                 guard let owner, let self else { return }
                 page?.title = "Поиск…"
-                self.request?.dispose()
+                self.stopHistory()
                 self.request = (AuraHistory.page(account:owner.context.account,peerId:peer,first:true) |> deliverOnMainQueue).start(next:{ [weak owner, weak page] items in
-                    guard let row = items?.first else { page?.title = "Начало не найдено"; return }
+                    guard let row = items?.entries.first else { page?.title = "Начало не найдено"; return }
                     page?.dismiss(animated:true) {
                         owner?.navigateToMessage(from:nil,to:.index(MessageIndex(id:MessageId(peerId:peer,namespace:Namespaces.Message.Cloud,id:row.id),timestamp:row.timestamp)),scrollPosition:.bottom(0.0),rememberInStack:false,forceInCurrentChat:true,animated:true,completion:nil)
                     }
@@ -319,7 +374,8 @@ final class AuraConversation: NSObject {
                 alert.addAction(UIAlertAction(title:"Отмена",style:.cancel))
                 alert.addAction(UIAlertAction(title:"Очистить",style:.destructive) { _ in
                     guard let self else { return }
-                    self.request?.dispose()
+                    self.stopHistory()
+                    self.nextPage = 0
                     self.timeline = AuraTimeline()
                     self.dirty = true
                     self.flush()
@@ -353,6 +409,11 @@ final class AuraConversation: NSObject {
 
 private final class AuraChatTools: UITableViewController {
     typealias Row = (String,String,()->Void)
+    var onClose: (() -> Void)?
+    override func viewDidDisappear(_ animated:Bool) {
+        super.viewDidDisappear(animated)
+        if isBeingDismissed || navigationController?.isBeingDismissed == true || navigationController == nil { onClose?() }
+    }
     var rows: [Row] = []
     var messages: [Row] = []
     var count = 0
@@ -361,7 +422,10 @@ private final class AuraChatTools: UITableViewController {
         super.viewDidLoad()
         title = "Переписка"
         navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem:.done,target:self,action:#selector(close))
-        let header = UIView(frame:CGRect(x:0,y:0,width:view.bounds.width,height:210))
+        renderChart()
+    }
+    func renderChart() {
+        let header = UIView(frame:CGRect(x:0,y:0,width:view.bounds.width,height:224))
         let stack = UIStackView()
         stack.axis = .vertical
         stack.spacing = 8
@@ -410,7 +474,7 @@ private final class AuraChatTools: UITableViewController {
     @objc private func close() { dismiss(animated:true) }
     override func numberOfSections(in tableView:UITableView) -> Int { messages.isEmpty ? 1 : 2 }
     override func tableView(_ tableView:UITableView,titleForFooterInSection section:Int) -> String? {
-        section == 0 ? "Учтены последние 100 и ранее просмотренные сообщения. Защита входа использует биометрию или код iPhone. Поиск и уведомления остаются доступны." : nil
+        section == 0 ? "Сначала учитываются 100 последних и просмотренные. Подгружай предыдущие порциями до 1000. Всего до 30 000 сообщений на устройстве. Защита входа использует биометрию или код iPhone. Поиск и уведомления остаются доступны." : nil
     }
     override func tableView(_ tableView:UITableView,titleForHeaderInSection section:Int) -> String? {
         section == 1 ? "На экране · выделение текста и правки" : nil

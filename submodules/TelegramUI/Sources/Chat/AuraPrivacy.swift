@@ -20,7 +20,11 @@ final class AuraPrivacy: NSObject {
     }
     private func refresh() {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let wasCaptured = AuraOptions.captured
         AuraOptions.captured = scenes.contains { $0.screen.isCaptured }
+        if wasCaptured != AuraOptions.captured {
+            NotificationCenter.default.post(name:AuraOptions.captureChanged,object:nil)
+        }
         let cover = (inactive && AuraGramAppearance.modBool("switcher")) || (AuraOptions.stream && AuraOptions.captured)
         for id in Array(curtains.keys) where !cover || !scenes.contains(where: { $0.session.persistentIdentifier == id }) {
             curtains.removeValue(forKey:id)?.isHidden = true

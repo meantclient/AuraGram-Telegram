@@ -47,7 +47,8 @@ private final class PreviewController: UIViewController, UITableViewDataSource {
     override func viewDidLoad() {
         super.viewDidLoad()
         self.table.dataSource = self
-        self.table.rowHeight = 76
+        self.table.rowHeight = 66
+        self.table.separatorStyle = .none
         self.table.separatorInset.left = 72
         self.heading.font = .systemFont(ofSize: 32, weight: .bold)
         self.heading.textColor = .white
@@ -162,6 +163,56 @@ private final class PreviewController: UIViewController, UITableViewDataSource {
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
         cell.backgroundColor = .clear
+        if self.selected == 0 {
+            let style = AuraGramAppearance.style
+            let pinned = indexPath.row < 2
+            let height = self.table.rowHeight
+            let width = tableView.bounds.width
+            let side = AuraRowStyle.outerInset
+            let plate = UIView(frame:CGRect(x:side,y:1,width:width - 2 * side,height:height - 2))
+            plate.backgroundColor = AuraRowStyle.fill(style,pinned:pinned)
+            plate.layer.cornerRadius = AuraRowStyle.radius(style)
+            plate.layer.cornerCurve = .continuous
+            cell.contentView.addSubview(plate)
+            let avatar = UILabel()
+            let diameter = AuraRowStyle.diameter(17)
+            let name = self.names[indexPath.row % self.names.count]
+            avatar.frame = CGRect(x:AuraRowStyle.avatarInset,y:(height-diameter)/2,width:diameter,height:diameter)
+            avatar.layer.cornerRadius = diameter/2
+            avatar.clipsToBounds = true
+            avatar.textColor = .white
+            avatar.backgroundColor = [UIColor.systemBlue,.systemPurple,.systemPink,.systemTeal][indexPath.row % 4]
+            avatar.text = String(name.prefix(1))
+            avatar.textAlignment = .center
+            avatar.font = .systemFont(ofSize:20,weight:.bold)
+            cell.contentView.addSubview(avatar)
+            let time = UILabel()
+            time.text = "22:19"
+            time.textColor = .white
+            time.font = .systemFont(ofSize:12,weight:.bold)
+            time.backgroundColor = UIColor(white:1,alpha:0.14)
+            time.textAlignment = .center
+            let tw = ceil(time.intrinsicContentSize.width) + 2 * AuraRowStyle.timePadding
+            time.frame = CGRect(x:width-20-tw,y:10,width:tw,height:20)
+            time.layer.cornerRadius = 10
+            time.clipsToBounds = true
+            cell.contentView.addSubview(time)
+            let trailing = UILabel(frame:time.frame.offsetBy(dx:0,dy:24))
+            trailing.textAlignment = .right
+            trailing.text = pinned ? "⚑" : (indexPath.row % 2 == 0 ? " 54 " : "")
+            trailing.textColor = .white
+            trailing.font = .systemFont(ofSize:13,weight:.bold)
+            cell.contentView.addSubview(trailing)
+            for i in 0...1 {
+                let x = avatar.frame.maxX + 12
+                let label = UILabel(frame:CGRect(x:x,y:i == 0 ? 9 : 32,width:max(0,time.frame.minX-x-12),height:21))
+                label.font = .systemFont(ofSize:i == 0 ? 16 : 14,weight:i == 0 ? .bold : .medium)
+                label.textColor = i == 0 ? .white : UIColor(white:0.91,alpha:1)
+                label.text = i == 0 ? name : ["Это лучше","Фото","Новая версия готова","Созвонимся сегодня?"][indexPath.row % 4]
+                cell.contentView.addSubview(label)
+            }
+            return cell
+        }
         cell.textLabel?.textColor = .white
         cell.textLabel?.font = .systemFont(ofSize: 17, weight: .semibold)
         cell.detailTextLabel?.textColor = .lightGray

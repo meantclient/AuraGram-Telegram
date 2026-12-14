@@ -474,6 +474,10 @@ private final class ChatListItemTagListComponent: Component {
 }
 
 public class ChatListItem: ListViewItem {
+    fileprivate var auraProtected: Bool {
+        guard case let .peer(data) = self.content else { return false }
+        return AuraContacts.locked(self.context.account.peerId.toInt64(),data.peer.peerId.toInt64())
+    }
     fileprivate var auraCard: Bool {
         guard case .chatList = self.chatListLocation, case let .peer(data) = self.content,
               data.customMessageListData == nil, !self.useCommunityViewLayout,
@@ -482,7 +486,7 @@ public class ChatListItem: ListViewItem {
     }
     fileprivate var auraAvatar: CGFloat {
         let scale = self.presentationData.fontSize.baseDisplaySize / 17
-        return self.auraCard ? min(54, max(42, floor(48 * scale))) : min(60, floor(60 * scale))
+        return self.auraCard ? AuraRowStyle.diameter(self.presentationData.fontSize.baseDisplaySize) : min(60, floor(60 * scale))
     }
 
     public enum EnabledContextActions {
@@ -1794,6 +1798,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             if case .loading = item.content {
                 return nil
             }
+            if item.auraProtected { return "Защищённый чат" }
             // The typing line and a draft stand where the last message is shown, so they are read in its place.
             var result: String?
             if case .peer = item.content, let accessibilityActivityText = self.accessibilityActivityText {
@@ -2088,6 +2093,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     threadId = topicItem.id
                 }
             }
+            guard !item.auraProtected else { return }
             item.interaction.activateChatPreview?(item, threadId, strongSelf.contextContainer, gesture, nil)
         }
         
@@ -2109,6 +2115,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
         guard let item = self.item else {
             return
         }
+        guard !item.auraProtected else { return }
         item.interaction.activateChatPreview?(item, nil, self.contextContainer, nil, point)
     }
     
@@ -2155,7 +2162,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             self.avatarNode.setPeer(context: item.context, theme: item.presentationData.theme, peer: peer, overrideImage: .archivedChatsIcon(hiddenByDefault: groupReferenceData.hiddenByDefault), emptyColor: item.presentationData.theme.list.mediaPlaceholderColor, synchronousLoad: synchronousLoads)
         }
         
-        if item.interaction.activateChatPreview == nil || item.peerSelection != nil {
+        if item.auraProtected || item.interaction.activateChatPreview == nil || item.peerSelection != nil {
             enablePreview = false
         }
         if case let .peer(peerData) = item.content, peerData.isSideListAllThreadsItem, case .savedMessagesChats = item.chatListLocation {
@@ -2893,7 +2900,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             
             // if changed, adjust setupItem accordingly
             var avatarDiameter = item.auraAvatar
-            let avatarLeftEdgeInset: CGFloat = isAuraCard ? 21 : (item.useCommunityViewLayout ? 10.0 : 16.0)
+            let avatarLeftEdgeInset: CGFloat = isAuraCard ? AuraRowStyle.avatarInset : (item.useCommunityViewLayout ? 10.0 : 16.0)
             let avatarLeftInset: CGFloat
             
             if case let .peer(peerData) = item.content, let customMessageListData = peerData.customMessageListData, customMessageListData.commandPrefix != nil {
@@ -3734,6 +3741,14 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             
             attributedText = renderInstantPagePreviewIcons(attributedText, font: textFont, textColor: theme.messageTextColor)
             textAttributedString = attributedText
+            if item.auraProtected {
+                textAttributedString = NSAttributedString(string:"Защищённый чат",font:textFont,textColor:theme.messageTextColor)
+                contentImageSpecs.removeAll()
+                authorAttributedString = nil
+                textLeftCutout = 0
+                currentMessageTypeIcon = nil
+                currentMessageTypeIconTintSource = nil
+            }
             
             let dateText: String
             var topIndex: EngineMessage.Index?
@@ -4284,7 +4299,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 titleAttributedString = NSAttributedString(string: " ", font: titleFont, textColor: theme.titleColor)
             }
                         
-            let platePadding: CGFloat = isAuraCard && dateLayout.size.width > 0 ? 7 : 0
+            let platePadding: CGFloat = isAuraCard && dateLayout.size.width > 0 ? AuraRowStyle.timePadding : 0
             var titleRectWidth = rawContentWidth - 2 * platePadding - dateLayout.size.width - 10.0 - statusWidth - titleIconsWidth - titleLeftOffset
             var titleCutout: TextNodeCutout?
             if !titleLeftCutout.isZero {
@@ -5125,7 +5140,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     }
                     strongSelf.statusNode.applyTint(item.tintsText && statusIsChecks ? item.presentationData.theme.chatList.checkmarkColor : nil, transition: tintTransition)
                     
-                    let rightAccessoryVerticalOffset: CGFloat = compactPreview ? -1 : floorToScreenPixels(-4.0 * min(1.0, item.presentationData.fontSize.itemListBaseFontSize / 17.0))
+                    let rightAccessoryVerticalOffset: CGFloat = compactPreview ? -2 : floorToScreenPixels(-4.0 * min(1.0, item.presentationData.fontSize.itemListBaseFontSize / 17.0))
                     var nextBadgeX: CGFloat = contentRect.maxX
                     if let _ = currentBadgeBackgroundImage {
                         let badgeFrame = CGRect(x: nextBadgeX - badgeLayout.width, y: contentRect.maxY - badgeLayout.height + rightAccessoryVerticalOffset, width: badgeLayout.width, height: badgeLayout.height)
@@ -5996,7 +6011,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         glowLayer.shadowOffset = .zero
                         glowLayer.shadowRadius = 6
                     }
-                    let cardRadius: CGFloat = AuraGramAppearance.style == .nothing ? 8 : 13
+                    let cardRadius = AuraRowStyle.radius(AuraGramAppearance.style)
                     if isAuraCard {
                         strongSelf.separatorNode.isHidden = true
                         strongSelf.backgroundNode.cornerRadius = cardRadius
@@ -6011,7 +6026,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     strongSelf.updateSideListSeparatorVisibility()
                     
                     let cardFrame = isAuraCard
-                        ? CGRect(origin: CGPoint(x: params.leftInset + 8, y: 1), size: CGSize(width: max(0, layout.contentSize.width - params.leftInset - params.rightInset - 16), height: max(0, itemHeight - 2)))
+                        ? CGRect(origin: CGPoint(x: params.leftInset + AuraRowStyle.outerInset, y: 1), size: CGSize(width: max(0, layout.contentSize.width - params.leftInset - params.rightInset - AuraRowStyle.outerInset * 2), height: max(0, itemHeight - 2)))
                         : CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: layout.contentSize.width, height: itemHeight))
                     transition.updateFrame(node: strongSelf.backgroundNode, frame: cardFrame)
                     let backgroundColor: UIColor
@@ -6025,7 +6040,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                             highlightedBackgroundColor = groupReferenceData.appearsPinned ? theme.pinnedItemHighlightedBackgroundColor : theme.itemHighlightedBackgroundColor
                         } else {
                             backgroundColor = isAuraCard && item.presentationData.theme.overallDarkAppearance
-                                ? (AuraGramAppearance.style == .nothing ? UIColor(rgb: 0x101014) : UIColor(rgb: 0x555C6C))
+                                ? AuraRowStyle.fill(AuraGramAppearance.style,pinned:true)
                                 : theme.pinnedItemBackgroundColor
                             highlightedBackgroundColor = theme.pinnedItemHighlightedBackgroundColor
                         }
@@ -6034,7 +6049,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                             backgroundColor = .clear
                         } else if isAuraCard {
                             if item.presentationData.theme.overallDarkAppearance {
-                                backgroundColor = AuraGramAppearance.style == .nothing ? UIColor(rgb: 0x0B0B0D) : UIColor(rgb: 0x2C3039)
+                                backgroundColor = AuraRowStyle.fill(AuraGramAppearance.style,pinned:false)
                             } else {
                                 backgroundColor = UIColor(white: 0.0, alpha: 0.045)
                             }
@@ -6143,7 +6158,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                             // The long-press menu (pin, mute, ...), as `secondaryAction` opens it: no gesture, so the menu
                             // shows without peeking into the chat. Off in edit mode, as the gesture is (`setupItem`).
                             accessibilityCustomActions.append(UIAccessibilityCustomAction(name: item.presentationData.strings.Common_More, actionHandler: { [weak strongSelf] _ in
-                                guard let strongSelf, let item = strongSelf.item, let activateChatPreview = item.interaction.activateChatPreview else {
+                                guard let strongSelf, let item = strongSelf.item, !item.auraProtected, let activateChatPreview = item.interaction.activateChatPreview else {
                                     return false
                                 }
                                 activateChatPreview(item, nil, strongSelf.contextContainer, nil, nil)

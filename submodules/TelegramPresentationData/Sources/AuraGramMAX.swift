@@ -141,8 +141,8 @@ private final class AuraGramMAXList: UITableViewController {
     }
 
     private func addLink(title: String = "", link: String = "", error: String? = nil) {
-        let dialog = UIAlertController(title: "Добавить чат MAX", message: error ?? "Укажи название и ссылку на диалог. Для смены имени добавь ту же ссылку ещё раз.", preferredStyle: .alert)
-        dialog.addTextField { field in field.placeholder = "Имя или название чата"; field.text = title }
+        let dialog = UIAlertController(title: "Добавить чат MAX", message: error ?? "Вставь ссылку MAX. Имя можно оставить пустым или изменить, повторно добавив ту же ссылку.", preferredStyle: .alert)
+        dialog.addTextField { field in field.placeholder = "Название по желанию"; field.text = title }
         dialog.addTextField { field in
             field.placeholder = "https://web.max.ru/…"
             field.text = link
@@ -153,14 +153,15 @@ private final class AuraGramMAXList: UITableViewController {
         dialog.addAction(UIAlertAction(title: "Отмена", style: .cancel))
         dialog.addAction(UIAlertAction(title: "Добавить", style: .default) { [weak self, weak dialog] _ in
             guard let self, let fields = dialog?.textFields else { return }
-            let name = String((fields[0].text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(64))
+            var name = String((fields[0].text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(64))
             let raw = fields[1].text ?? ""
             let old = self.entries.first { $0.link == raw.trimmingCharacters(in: .whitespacesAndNewlines) }
-            guard !name.isEmpty, let url = AuraGramMAX.checkedURL(raw), old != nil || self.entries.count < 20 else {
-                let message = self.entries.count >= 20 && old == nil ? "Можно закрепить до 20 чатов. Удали одну из ссылок." : "Введи имя и прямую ссылку https://max.ru/… или https://web.max.ru/… без дополнительных параметров."
+            guard let url = AuraGramMAX.checkedURL(raw), old != nil || self.entries.count < 20 else {
+                let message = self.entries.count >= 20 && old == nil ? "Можно закрепить до 20 чатов. Удали одну из ссылок." : "Введи прямую ссылку https://max.ru/… или https://web.max.ru/… без дополнительных параметров."
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.addLink(title: name, link: raw, error: message) }
                 return
             }
+            if name.isEmpty { name = old?.title ?? String(url.lastPathComponent.prefix(64)) }
             let id = old?.id ?? ((self.entries.map { $0.id }.min() ?? 0) - 1)
             self.entries.removeAll { $0.link == url.absoluteString }
             self.entries.insert(AuraGramMAXChat(id: id, title: name, link: url.absoluteString), at: 0)

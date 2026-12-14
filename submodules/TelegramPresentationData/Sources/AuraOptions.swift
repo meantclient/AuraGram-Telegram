@@ -12,6 +12,7 @@ public enum AuraOptions {
     }
     public static var motion: Bool { AuraGramAppearance.animationsEnabled && !UIAccessibility.isReduceMotionEnabled }
     public static var stream: Bool { AuraGramAppearance.modBool("streamer") }
+    public static let captureChanged = Notification.Name("AuraGram.captureChanged")
     public static var captured = false
     public static var hideNumber: Bool { stream || (captured && AuraGramAppearance.modBool("hidePhone")) }
 
@@ -150,4 +151,17 @@ public enum AuraContacts {
     }
     public static func lockKey(_ account:Int64,_ id:Int64) -> String { "auragram.lock.\(account).\(id)" }
     public static func locked(_ account:Int64,_ id:Int64) -> Bool { UserDefaults.standard.bool(forKey:lockKey(account,id)) }
+}
+
+/// Metrics shared by the native row renderer and the offline UIKit layout fixture.
+public enum AuraRowStyle {
+    public static let outerInset: CGFloat = 8
+    public static let avatarInset: CGFloat = 21
+    public static let timePadding: CGFloat = 7
+    public static func radius(_ style:AuraGramAppearanceStyle) -> CGFloat { style == .nothing ? 8 : 13 }
+    public static func diameter(_ base:CGFloat) -> CGFloat { min(54,max(42,floor(base * 48 / 17))) }
+    public static func fill(_ style:AuraGramAppearanceStyle, pinned:Bool) -> UIColor {
+        if style == .nothing { return UIColor(white:pinned ? 0.14 : 0.065,alpha:1) }
+        return pinned ? UIColor(red:85/255,green:92/255,blue:108/255,alpha:1) : UIColor(red:44/255,green:48/255,blue:57/255,alpha:1)
+    }
 }

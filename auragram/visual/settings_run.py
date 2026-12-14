@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import plistlib
+import platform
 import signal
 import shutil
 import subprocess
@@ -22,7 +23,7 @@ sdk = run('xcrun', '--sdk', 'iphonesimulator', '--show-sdk-path', capture=True).
 run(
     'xcrun', '--sdk', 'iphonesimulator', 'swiftc',
     '-D', 'AURAGRAM_PREVIEW', '-swift-version', '5', '-warnings-as-errors', '-parse-as-library',
-    '-target', 'arm64-apple-ios18.0-simulator', '-sdk', sdk,
+    '-target', f'{platform.machine()}-apple-ios18.0-simulator', '-sdk', sdk,
     ROOT / 'submodules/TelegramCore/Sources/AuraTimeline.swift',
     ROOT / 'submodules/TelegramPresentationData/Sources/AuraOptions.swift',
     ROOT / 'submodules/TelegramPresentationData/Sources/AuraGramAppearance.swift',
@@ -55,7 +56,7 @@ with (APP / 'Info.plist').open('wb') as f:
         'MinimumOSVersion': '18.0',
         'UIDeviceFamily': [1],
         'UILaunchScreen': {},
-        'UIRequiredDeviceCapabilities': ['arm64'],
+        'UIRequiredDeviceCapabilities': ['arm64'] if platform.machine() == 'arm64' else [],
         'UIApplicationSceneManifest': {
             'UIApplicationSupportsMultipleScenes': False,
             'UISceneConfigurations': {'UIWindowSceneSessionRoleApplication': [{'UISceneConfigurationName': 'Default'}]}

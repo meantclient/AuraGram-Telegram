@@ -2,6 +2,10 @@ name: AuraGram native dock visual check
 on:
   workflow_dispatch:
     inputs:
+      intel:
+        description: Use an Intel Mac for simulator checks if arm64 capacity is unavailable
+        type: boolean
+        default: false
       fallback:
         description: Use the macOS 26 default SDK for the standalone UIKit fixture only
         type: boolean
@@ -18,11 +22,11 @@ permissions:
   contents: read
 jobs:
   visual:
-    runs-on: ${{ inputs.fallback && 'macos-26' || 'xcode-27' }}
+    runs-on: ${{ inputs.intel && 'macos-26-intel' || inputs.fallback && 'macos-26' || 'xcode-27' }}
     timeout-minutes: 20
     steps:
       - name: Select pinned Xcode on the primary runner
-        if: inputs.fallback != true
+        if: inputs.fallback != true && inputs.intel != true
         run: echo "DEVELOPER_DIR=/Applications/Xcode_27.1.app/Contents/Developer" >> "$GITHUB_ENV"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -54,6 +58,10 @@ jobs:
             submodules/TelegramUI/Components/Gifts/GiftViewScreen/Sources/GiftViewScreen.swift \
             submodules/TelegramUI/Components/PeerInfo/PeerInfoData/Sources/PeerInfoData.swift \
             submodules/TelegramUI/Components/PeerInfo/PeerInfoVisualMediaPaneNode/Sources/GiftsListView.swift
+      - name: Check streaks, day boundaries and protected local history
+        run: |
+          xcrun swiftc -swift-version 5 -warnings-as-errors submodules/TelegramCore/Sources/AuraTimeline.swift auragram/TimelineTests.swift -o "$RUNNER_TEMP/aura-timeline"
+          TZ=Asia/Sakhalin "$RUNNER_TEMP/aura-timeline"
       - name: Compile real dock, check geometry, record simulator
         if: inputs.mode != 'settings'
         run: python3 auragram/visual/run.py ${{ inputs.mode == 'compile' && '--compile-only' || '' }}

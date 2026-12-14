@@ -11,14 +11,18 @@ public enum AuraHistory {
         public let timestamp: Int32
         public let incoming: Bool
     }
-    public static func page(account: Account, peerId: PeerId, first: Bool = false, before: Int32 = 0) -> Signal<[Entry]?, NoError> {
+    public struct Page {
+        public let entries: [Entry]
+        public let next: Int32?
+    }
+    public static func page(account: Account, peerId: PeerId, first: Bool = false, before: Int32 = 0) -> Signal<Page?, NoError> {
         return account.postbox.transaction { transaction -> Api.InputPeer? in
             guard peerId.namespace == Namespaces.Peer.CloudUser, let peer = transaction.getPeer(peerId) as? TelegramUser, peer.botInfo == nil else { return nil }
             return apiInputPeer(peer)
-        } |> mapToSignal { input -> Signal<[Entry]?, NoError> in
+        } |> mapToSignal { input -> Signal<Page?, NoError> in
             guard let input else { return .single(nil) }
             return account.network.request(Api.functions.messages.getHistory(peer: input, offsetId: first ? 1 : before, offsetDate: 0, addOffset: first ? -1 : 0, limit: first ? 1 : 100, maxId: 0, minId: 0, hash: 0), automaticFloodWait: false)
-            |> map { response -> [Entry]? in
+            |> map { response -> Page? in
                 let messages: [Api.Message]
                 switch response {
                 case let .messages(data): messages = data.messages
@@ -26,16 +30,21 @@ public enum AuraHistory {
                 case let .channelMessages(data): messages = data.messages
                 case .messagesNotModified: return nil
                 }
-                return messages.compactMap { message -> Entry? in
+                var last: Int32?
+                let entries = messages.compactMap { message -> Entry? in
                     switch message {
                     case let .message(value):
+                        last = value.id
                         guard value.ttlPeriod == nil else { return nil }
                         return Entry(id:value.id, timestamp:value.date, incoming:value.flags & 2 == 0)
-                    case let .messageService(value) where first:
+                    case let .messageService(value):
+                        last = value.id
+                        guard first else { return nil }
                         return Entry(id:value.id, timestamp:value.date, incoming:value.flags & 2 == 0)
-                    default: return nil
+                    case let .messageEmpty(value): last = value.id; return nil
                     }
                 }
+                return Page(entries: entries, next: messages.count == 100 ? last : nil)
             } |> `catch` { _ in .single(nil) }
         }
     }
