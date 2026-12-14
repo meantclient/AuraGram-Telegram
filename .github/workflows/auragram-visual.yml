@@ -35,6 +35,9 @@ jobs:
         run: |
           xcodebuild -version
           xcrun swiftc -frontend -parse -swift-version 5 \
+            submodules/ChatListUI/Sources/ChatListNeighborFacets.swift \
+            submodules/ChatListUI/Sources/Node/ChatListPresentationData.swift \
+            submodules/TelegramUI/Components/ChatList/ChatListV2Screen/Sources/ChatListV2PageView.swift \
             submodules/ChatListUI/Sources/Node/ChatListItem.swift \
             submodules/TelegramUI/Components/ChatList/ChatListFilterTabContainerNode/Sources/ChatListFilterTabContainerNode.swift \
             submodules/TelegramUI/Components/ChatList/ChatListV2Screen/Sources/ChatListV2ScreenComponent.swift \

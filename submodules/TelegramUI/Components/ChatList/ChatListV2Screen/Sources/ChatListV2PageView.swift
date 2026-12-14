@@ -16,6 +16,7 @@ import ItemListUI
 /// (`chatListV2WindowRequest`), from the loaded rows and from a flight's planned rest.
 final class ChatListV2PageView: UIView {
     private let auraBackdrop = AuraListBackdrop()
+    private var auraRefresh: AuraChatListRefresh?
     let listView: ChatListV2ListView
     let data: ChatListV2PageData
     /// Taps and highlight on the hosted rows (`ListViewImpl`'s 0.08 s highlight, a touch that stopped moving content
@@ -85,6 +86,13 @@ final class ChatListV2PageView: UIView {
             return strings.VoiceOver_ScrollStatus(row, count).string
         }
         self.addSubview(self.listView)
+        if case .chatList = data.interactionHost.location, !data.interactionHost.isSideList {
+            self.auraRefresh = AuraChatListRefresh { [weak self] in
+                guard let self else { return }
+                let current = self.data.interactionHost.currentState.presentationData
+                self.data.updatePresentationData(current.refreshingAuraRows())
+            }
+        }
         self.listView.coreList.scrollGestureHostView.addGestureRecognizer(self.selectionRecognizer)
         // The rows' swipe recognizers make a scroll view's pan wait for them; this names CoreList's pan as one.
         self.listView.coreList.physicsScrollEngine?.panGestureRecognizer.name = itemListRevealListScrollPanName
@@ -277,12 +285,16 @@ final class ChatListV2PageView: UIView {
         }
     }
 
-    func update(size: CGSize, insets: UIEdgeInsets, transition: CoreListTransition) {
+    private func updateAuraBackdrop(size: CGSize) {
         let host = self.data.interactionHost
         if case .chatList = host.location {
             let visible = !host.isSideList && !host.isInlineMode && host.currentState.presentationData.theme.overallDarkAppearance && AuraGramAppearance.chatCardsEnabled
             self.auraBackdrop.update(in: self.layer, size: size, visible: visible)
         }
+    }
+
+    func update(size: CGSize, insets: UIEdgeInsets, transition: CoreListTransition) {
+        self.updateAuraBackdrop(size: size)
         self.layout = (size, insets)
         self.layoutEmptyNodes(transition: .immediate)
         self.listView.frame = CGRect(origin: CGPoint(), size: size)
@@ -326,6 +338,7 @@ final class ChatListV2PageView: UIView {
         }
         #endif
         // Before the pass, which lays the fill out against the first row.
+        self.updateAuraBackdrop(size: layout.size)
         self.listView.topFillColor = update.topFillColor
         if let pendingTopScroll = self.pendingTopScroll, !update.hasLater {
             self.pendingTopScroll = nil

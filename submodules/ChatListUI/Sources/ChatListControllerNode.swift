@@ -124,6 +124,7 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
     private var panRecognizer: InteractiveTransitionGestureRecognizer?
     
     private let auraBackdrop = AuraListBackdrop()
+    private var auraRefresh: AuraChatListRefresh?
     let leftSeparatorLayer: SimpleLayer
     
     private let _ready = Promise<Bool>()
@@ -615,6 +616,23 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
         self.view.addGestureRecognizer(panRecognizer)
         
         self.view.layer.addSublayer(self.leftSeparatorLayer)
+        if case .chatList = self.location, case .chatList = self.chatListMode, !self.isInlineMode, !self.previewing {
+            self.auraRefresh = AuraChatListRefresh { [weak self] in
+                guard let self else { return }
+                if let layout = self.validLayout {
+                    self.updateAuraBackdrop(size: layout.layout.size, inline: layout.inlineNavigationLocation != nil)
+                }
+                var pages = Array(self.itemNodes.values)
+                if let pending = self.pendingItemNode?.1 { pages.append(pending) }
+                for page in pages {
+                    page.listNode.updateState { state in
+                        var next = state
+                        next.presentationData = state.presentationData.refreshingAuraRows()
+                        return next
+                    }
+                }
+            }
+        }
     }
     
     deinit {
@@ -907,8 +925,17 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
         self.currentItemNode.fixContentOffset(offset: offset)
     }
     
+    private func updateAuraBackdrop(size: CGSize, inline: Bool) {
+        let visible = self.auraRefresh != nil && !inline &&
+            self.presentationData.theme.overallDarkAppearance && AuraGramAppearance.chatCardsEnabled
+        self.auraBackdrop.update(in: self.layer, size: size, visible: visible)
+    }
+
     public func updatePresentationData(_ presentationData: PresentationData) {
         self.presentationData = presentationData
+        if case .chatList = self.location, let layout = self.validLayout {
+            self.updateAuraBackdrop(size: layout.layout.size, inline: layout.inlineNavigationLocation != nil)
+        }
         
         if let validLayout = self.validLayout {
             if let _ = validLayout.inlineNavigationLocation {
@@ -1195,9 +1222,7 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
         }
         
         if case .chatList = self.location {
-            let visible = !self.isInlineMode && !self.previewing && inlineNavigationLocation == nil &&
-                self.presentationData.theme.overallDarkAppearance && AuraGramAppearance.chatCardsEnabled
-            self.auraBackdrop.update(in: self.layer, size: layout.size, visible: visible)
+            self.updateAuraBackdrop(size: layout.size, inline: inlineNavigationLocation != nil)
         }
 
         self.panRecognizer?.isEnabled = !isEditing

@@ -480,7 +480,7 @@ public class ChatListItem: ListViewItem {
     }
     fileprivate var auraCard: Bool {
         guard case .chatList = self.chatListLocation, case let .peer(data) = self.content,
-              data.customMessageListData == nil, !self.useCommunityViewLayout,
+              data.customMessageListData == nil, self.peerSelection == nil, !self.useCommunityViewLayout,
               !self.interaction.isSideListMode, !self.interaction.isInlineMode, !self.interaction.isSearchMode else { return false }
         return AuraGramAppearance.chatCardsEnabled
     }
@@ -570,7 +570,7 @@ public class ChatListItem: ListViewItem {
     public let selectable: Bool = true
     
     public var approximateHeight: CGFloat {
-        return self.hiddenOffset ? 0.0 : 44.0
+        return self.hiddenOffset ? 0.0 : (self.auraCard ? self.auraAvatar + 28 : 44.0)
     }
     
     let header: ListViewItemHeader?
@@ -2347,7 +2347,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             } else if avatarPeer.smallProfileImage != nil && overrideImage == nil {
                 self.avatarNode.setPeerV2(context: item.context, theme: item.presentationData.theme, peer: avatarPeer, overrideImage: overrideImage, emptyColor: item.presentationData.theme.list.mediaPlaceholderColor, clipStyle: avatarClipStyle, synchronousLoad: synchronousLoads, displayDimensions: CGSize(width: avatarDiameter, height: avatarDiameter))
             } else {
-                self.avatarNode.setPeer(context: item.context, theme: item.baseTheme ?? item.presentationData.theme, peer: avatarPeer, overrideImage: overrideImage, emptyColor: item.presentationData.theme.list.mediaPlaceholderColor, clipStyle: avatarClipStyle, synchronousLoad: synchronousLoads, displayDimensions: CGSize(width: 60.0, height: 60.0))
+                let placeholderSize = item.auraCard ? avatarDiameter : 60.0
+                self.avatarNode.setPeer(context: item.context, theme: item.baseTheme ?? item.presentationData.theme, peer: avatarPeer, overrideImage: overrideImage, emptyColor: item.presentationData.theme.list.mediaPlaceholderColor, clipStyle: avatarClipStyle, synchronousLoad: synchronousLoads, displayDimensions: CGSize(width: placeholderSize, height: placeholderSize))
             }
             
             if peer.isPremium && peer.id != item.context.account.peerId {
@@ -3193,7 +3194,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         accessibilityDraftText = "\(item.presentationData.strings.DialogList_Draft)\n\(draftState.text)"
                         let draftText = stringWithAppliedEntities(draftState.text, entities: draftState.entities, baseColor: theme.messageTextColor, linkColor: theme.messageTextColor, baseFont: textFont, linkFont: textFont, boldFont: textFont, italicFont: textFont, boldItalicFont: textFont, fixedFont: textFont, blockQuoteFont: textFont, message: nil)
                         
-                        if !itemTags.isEmpty {
+                        if isAuraCard || !itemTags.isEmpty {
                             let tempAttributedText = foldLineBreaks(draftText)
                             let attributedTextWithDraft = NSMutableAttributedString()
                             attributedTextWithDraft.append(NSAttributedString(string: item.presentationData.strings.DialogList_Draft + ": ", font: textFont, textColor: theme.messageDraftTextColor))
@@ -3279,6 +3280,12 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         var previewPrefix: NSAttributedString?
                         if let inlineAuthorPrefix {
                             previewPrefix = NSAttributedString(string: "\(inlineAuthorPrefix): ", font: textFont, textColor: theme.titleColor)
+                        } else if isAuraCard, !hideAuthor, !authorIsCurrentChat, let peerText,
+                                  itemTags.isEmpty, forumThread == nil, topForumTopicItems.isEmpty, communitySource == nil {
+                            // Use the native prefix path so emoji, spoiler and thumbnail offsets follow the name.
+                            let shortName = peerText.count > 12 ? String(peerText.prefix(11)) + "…" : peerText
+                            previewPrefix = NSAttributedString(string: "\(shortName): ", font: textFont, textColor: surfaces?.primaryText ?? theme.titleColor)
+                            sideListInlineAuthor = true
                         } else if sideListInlineAuthor, !hideAuthor, !authorIsCurrentChat, let peerText {
                             // An author that is not a user (a channel posting in the group) keeps its name too.
                             previewPrefix = NSAttributedString(string: "\(peerText): ", font: textFont, textColor: theme.titleColor)
@@ -4254,7 +4261,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             }
             
             let textLineSpacing: CGFloat = min(0.2, item.presentationData.fontSize.itemListBaseFontSize * 0.2 / 17.0)
-            let compactPreview = isAuraCard && authorAttributedString == nil && itemTags.isEmpty && forumThread == nil && topForumTopicItems.isEmpty
+            let compactPreview = isAuraCard && effectiveAuthorTitle == nil && forumThreads.isEmpty && itemTags.isEmpty && forumThread == nil && topForumTopicItems.isEmpty
             if let surfaces, let value = textAttributedString {
                 let bright = NSMutableAttributedString(attributedString: value)
                 value.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: value.length)) { color, range, _ in
