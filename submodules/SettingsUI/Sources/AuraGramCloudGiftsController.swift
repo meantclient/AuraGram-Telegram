@@ -11,6 +11,17 @@ final class AuraGramCloudGiftsController: UIViewController {
     private let scroll = UIScrollView()
     private let stack = UIStackView()
     private let creator = UIStackView()
+    private let accountPanel = UIStackView()
+    private let history = UIStackView()
+    private let issuedList = UIStackView()
+    private let tabs = UISegmentedControl(items: ["Профиль", "Выдать", "Выдано"])
+    private let tryAgain = UIButton(type: .system)
+    private let historyMore = UIButton(type: .system)
+    private var requestedIssue = false
+    private var isCreator = false
+    private var cursor: Int64?
+    private var listRequest: URLSessionDataTask?
+    private var listGeneration = 0
     private let publish = UIButton(type: .custom)
     private let unpublish = UIButton(type: .system)
     private let status = UILabel()
@@ -29,13 +40,15 @@ final class AuraGramCloudGiftsController: UIViewController {
     private var accountId: Int64 { self.context.account.peerId.id._internalGetInt64Value() }
 
     private let username: String
-    init(context: AccountContext, username: String?) {
+    init(context: AccountContext, username: String?, openIssue: Bool) {
+        self.requestedIssue = openIssue
         self.username = username ?? "account_\(context.account.peerId.toInt64())"
         self.context = context
         super.init(nibName: nil, bundle: nil)
     }
 
     deinit {
+        self.listRequest?.cancel()
         self.resolution.dispose()
         self.operation.dispose()
     }
@@ -48,7 +61,13 @@ final class AuraGramCloudGiftsController: UIViewController {
         scroll.setContentOffset(CGPoint(x: 0, y: max(0, bottom)), animated: false)
     }
 
+    func previewHistory() {
+        self.tabs.selectedSegmentIndex = 2
+        self.switchTab()
+    }
+
     func previewCreator() {
+        self.requestedIssue = true
         self.setRole(true, admin: true)
         self.recipient.text = "@example"
         self.template.text = "https://t.me/nft/PlushPepe-1234"
@@ -68,7 +87,7 @@ final class AuraGramCloudGiftsController: UIViewController {
         return view
     }
 
-    private func field(_ field: UITextField, _ hint: String, _ type: UIKeyboardType) {
+    private func field(_ field: UITextField, _ hint: String, _ type: UIKeyboardType, in panel: UIStackView) {
         field.placeholder = hint
         field.accessibilityLabel = hint
         field.keyboardType = type
@@ -80,7 +99,7 @@ final class AuraGramCloudGiftsController: UIViewController {
         field.leftViewMode = .always
         field.clearButtonMode = .whileEditing
         field.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
-        self.creator.addArrangedSubview(field)
+        panel.addArrangedSubview(field)
     }
 
     private func button(_ view: UIButton, _ text: String, _ action: Selector, color: UIColor = .systemBlue) {
@@ -97,7 +116,7 @@ final class AuraGramCloudGiftsController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        self.title = "Профиль Telegram"
+        self.title = "Синхронизация"
         self.navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(self.closePage))
         self.view.backgroundColor = .systemGroupedBackground
         let scroll = self.scroll
@@ -121,55 +140,107 @@ final class AuraGramCloudGiftsController: UIViewController {
             self.stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -24),
             self.stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -40)
         ])
-        let symbol = UIImageView(image: UIImage(systemName: "gift.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 46)))
-        symbol.contentMode = .center
-        symbol.tintColor = .systemBlue
-        symbol.heightAnchor.constraint(equalToConstant: 66).isActive = true
-        self.stack.addArrangedSubview(symbol)
+        self.tabs.addTarget(self, action: #selector(self.switchTab), for: .valueChanged)
+        self.stack.addArrangedSubview(self.tabs)
         self.status.numberOfLines = 0
-        self.status.font = .preferredFont(forTextStyle: .headline)
+        self.status.font = .preferredFont(forTextStyle: .subheadline)
+        self.status.textColor = .secondaryLabel
         self.status.textAlignment = .center
         self.stack.addArrangedSubview(self.status)
-        let note = self.label("В AuraGram оформление видно в профиле Telegram, а визуальные копии — во вкладке «Подарки». Права на NFT, Premium и баланс Telegram не меняются.")
-        note.textAlignment = .center
-        self.stack.addArrangedSubview(note)
-        self.button(self.connect, "", #selector(self.connectTapped))
-        self.stack.addArrangedSubview(self.connect)
+        self.tryAgain.setTitle("Повторить подключение", for: .normal)
+        self.tryAgain.addTarget(self, action: #selector(self.refreshRole), for: .touchUpInside)
+        self.stack.addArrangedSubview(self.tryAgain)
+        for panel in [self.accountPanel, self.creator, self.history, self.issuedList] {
+            panel.axis = .vertical
+            panel.spacing = 12
+        }
+        self.stack.addArrangedSubview(self.accountPanel)
+        self.stack.addArrangedSubview(self.creator)
+        self.stack.addArrangedSubview(self.history)
+        self.accountPanel.addArrangedSubview(self.label("Профиль AuraGram", header: true))
+        self.accountPanel.addArrangedSubview(self.label("Оформление и подарки видны участникам AuraGram. Владение NFT, подписка и баланс Telegram не меняются."))
         self.button(self.publish, "Опубликовать оформление", #selector(self.publishTapped))
-        self.stack.addArrangedSubview(self.publish)
+        self.accountPanel.addArrangedSubview(self.publish)
         self.unpublish.setTitle("Снять с публикации", for: .normal)
         self.unpublish.setTitleColor(.systemRed, for: .normal)
         self.unpublish.addTarget(self, action: #selector(self.unpublishTapped), for: .touchUpInside)
-        self.stack.addArrangedSubview(self.unpublish)
-        self.creator.axis = .vertical
-        self.creator.spacing = 10
-        self.stack.addArrangedSubview(self.creator)
-        self.creator.addArrangedSubview(self.label("Выдать подарок", header: true))
-        self.field(self.recipient, "@имя или Telegram ID", .asciiCapable)
-        self.field(self.template, "https://t.me/nft/PlushPepe-1234", .URL)
-        self.field(self.number, "Номер · можно оставить пустым", .numberPad)
+        self.accountPanel.addArrangedSubview(self.unpublish)
+        self.button(self.connect, "", #selector(self.connectTapped))
+        self.accountPanel.addArrangedSubview(self.connect)
+        self.accountPanel.addArrangedSubview(self.label("При входе сервер получает подписанные данные профиля Telegram. Для синхронизации отправляются ID открытых профилей. Сообщения и контакты не передаются."))
+        self.creator.addArrangedSubview(self.fieldHeading("Получатель", action: "Себе", selector: #selector(self.fillSelf)))
+        self.field(self.recipient, "@имя или Telegram ID", .asciiCapable, in: self.creator)
+        self.creator.addArrangedSubview(self.fieldHeading("Ссылка на подарок", action: "Вставить", selector: #selector(self.pasteGift)))
+        self.field(self.template, "t.me/nft/PlushPepe-1234", .URL, in: self.creator)
+        self.creator.addArrangedSubview(self.label("Номер в профиле", header: true))
+        self.field(self.number, "Как в ссылке", .numberPad, in: self.creator)
+        self.creator.addArrangedSubview(self.label("Оставь номер пустым, чтобы взять его из ссылки. Перед выдачей проверь получателя и подарок."))
         let issue = UIButton(type: .system)
-        self.button(issue, "Проверить подарок", #selector(self.issueTapped))
+        self.button(issue, "Проверить и выдать", #selector(self.issueTapped))
         self.creator.addArrangedSubview(issue)
-        self.creator.addArrangedSubview(self.label("Отозвать подарок", header: true))
-        self.field(self.revokeId, "ID выдачи AuraGram", .numberPad)
+        self.history.addArrangedSubview(self.label("Мои активные выдачи", header: true))
+        self.history.addArrangedSubview(self.issuedList)
+        self.historyMore.addTarget(self, action: #selector(self.loadMore), for: .touchUpInside)
+        self.history.addArrangedSubview(self.historyMore)
+        self.history.addArrangedSubview(self.label("Отозвать по ID", header: true))
+        self.field(self.revokeId, "ID выдачи", .numberPad, in: self.history)
         let revoke = UIButton(type: .system)
-        self.button(revoke, "Отозвать", #selector(self.revokeTapped), color: .systemRed)
-        self.creator.addArrangedSubview(revoke)
-        self.stack.addArrangedSubview(self.label("При подключении сервер получит подписанные Telegram данные профиля, включая ID и имя. Для показа подарков ему передаются ID открытых профилей. Сообщения и контакты не отправляются."))
+        self.button(revoke, "Отозвать по ID", #selector(self.revokeTapped), color: .systemRed)
+        self.history.addArrangedSubview(revoke)
         self.setRole(false, admin: false)
+        self.refreshRole()
+    }
+
+    private func fieldHeading(_ title: String, action: String, selector: Selector) -> UIView {
+        let button = UIButton(type: .system)
+        button.setTitle(action, for: .normal)
+        button.setContentHuggingPriority(.required, for: .horizontal)
+        button.addTarget(self, action: selector, for: .touchUpInside)
+        let row = UIStackView(arrangedSubviews: [self.label(title, header: true), button])
+        row.spacing = 8
+        return row
+    }
+
+    @objc private func fillSelf() {
         #if !AURAGRAM_PREVIEW
-        if AuraGramCloudGifts.isConnected(accountId: self.accountId) {
-            self.busy("Проверяем подключение…")
-            AuraGramCloudGifts.checkRole(accountId: self.accountId) { [weak self] result in
-                guard let self else { return }
-                switch result {
-                case let .success(admin): self.setRole(true, admin: admin)
-                case let .failure(error):
-                    let expired = (error as NSError).domain == "AuraGramCloud" && (error as NSError).code == 401
-                    if expired { AuraGramCloudGifts.disconnect(accountId: self.accountId) }
-                    self.setRole(!expired, admin: false)
-                    self.status.text = expired ? "Подключись заново" : "Сервер временно недоступен"
+        self.recipient.text = String(self.accountId)
+        #else
+        self.recipient.text = "@example"
+        #endif
+    }
+
+    @objc private func pasteGift() {
+        if let value = UIPasteboard.general.string {
+            self.template.text = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            self.number.text = nil
+        } else {
+            self.alert("Скопируй ссылку на подарок в Telegram.")
+        }
+    }
+
+    @objc private func refreshRole() {
+        #if !AURAGRAM_PREVIEW
+        guard AuraGramCloudGifts.isConnected(accountId: self.accountId) else {
+            self.setRole(false, admin: false)
+            return
+        }
+        self.tryAgain.isHidden = true
+        self.busy("Проверяем подключение…")
+        AuraGramCloudGifts.checkRole(accountId: self.accountId) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case let .success(admin):
+                self.setRole(true, admin: admin)
+            case let .failure(error):
+                if (error as NSError).domain == "AuraGramCloud" && (error as NSError).code == 401 {
+                    AuraGramCloudGifts.disconnect(accountId: self.accountId)
+                    self.setRole(false, admin: false)
+                    self.status.text = "Сессия истекла. Подключись заново."
+                } else {
+                    self.busy(nil)
+                    self.accountPanel.isHidden = true
+                    self.tryAgain.isHidden = false
+                    self.status.text = "Не удалось проверить доступ. Вход сохранён."
                 }
             }
         }
@@ -183,7 +254,7 @@ final class AuraGramCloudGiftsController: UIViewController {
         let overlap = notification.name == UIResponder.keyboardWillHideNotification ? 0 : self.scroll.bounds.intersection(keyboard).height
         self.scroll.contentInset.bottom = overlap
         self.scroll.verticalScrollIndicatorInsets.bottom = overlap
-        if overlap > 0, let field = self.creator.arrangedSubviews.first(where: { $0.isFirstResponder }) {
+        if overlap > 0, let field = [self.recipient, self.template, self.number, self.revokeId].first(where: { $0.isFirstResponder }) {
             self.scroll.scrollRectToVisible(field.convert(field.bounds, to: self.scroll).insetBy(dx: 0, dy: -12), animated: !UIAccessibility.isReduceMotionEnabled)
         }
     }
@@ -196,17 +267,106 @@ final class AuraGramCloudGiftsController: UIViewController {
         self.connected = connected
         self.publish.isHidden = !connected
         self.unpublish.isHidden = !connected
-        self.creator.isHidden = !admin
+        self.isCreator = admin
+        self.tryAgain.isHidden = true
+        self.tabs.isHidden = !admin
+        self.tabs.selectedSegmentIndex = admin && self.requestedIssue ? 1 : 0
+        self.switchTab()
         UIView.performWithoutAnimation {
-            self.connect.setTitle(connected ? "Отключить" : "Подключить через @auraloginbot", for: .normal)
+            self.connect.setTitle(connected ? "Отключить аккаунт" : "Подключить через @auraloginbot", for: .normal)
             self.connect.layoutIfNeeded()
         }
         self.connect.backgroundColor = connected ? .systemIndigo : .systemBlue
         self.busy(nil)
     }
 
+    @objc private func switchTab() {
+        self.view.endEditing(true)
+        self.listRequest?.cancel()
+        self.listGeneration += 1
+        let tab = self.tabs.selectedSegmentIndex
+        self.title = tab == 1 ? "Выдать подарок" : (tab == 2 ? "Выданные подарки" : "Синхронизация")
+        self.accountPanel.isHidden = tab != 0
+        self.creator.isHidden = tab != 1
+        self.history.isHidden = tab != 2
+        self.scroll.setContentOffset(CGPoint(x: 0, y: -self.scroll.adjustedContentInset.top), animated: false)
+        if tab == 2 { self.reloadHistory() }
+    }
+
+    private func reloadHistory() {
+        self.cursor = nil
+        self.issuedList.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        self.loadMore()
+    }
+
+    @objc private func loadMore() {
+        self.historyMore.isEnabled = false
+        self.historyMore.isHidden = false
+        self.historyMore.setTitle("Загружаем…", for: .normal)
+        #if AURAGRAM_PREVIEW
+        self.addGrant(id: 12, recipient: 1234567, slug: "PlushPepe-1234", number: 77)
+        self.addGrant(id: 11, recipient: 1234567, slug: "DurovsCap-21", number: 21)
+        self.historyMore.isHidden = true
+        #else
+        self.listRequest?.cancel()
+        self.listGeneration += 1
+        let generation = self.listGeneration
+        self.listRequest = AuraGramCloudGifts.issued(accountId: self.accountId, before: self.cursor) { [weak self] result in
+            guard let self, generation == self.listGeneration else { return }
+            self.historyMore.isEnabled = true
+            switch result {
+            case let .success(items):
+                for item in items {
+                    self.addGrant(id: item.id, recipient: item.recipient_id, slug: item.template_slug, number: item.display_number)
+                }
+                if items.isEmpty && self.cursor == nil {
+                    self.issuedList.addArrangedSubview(self.label("Ты ещё не выдавал подарки или все выдачи отозваны."))
+                }
+                self.cursor = items.last?.id
+                self.historyMore.isHidden = items.count < 20
+                self.historyMore.setTitle("Показать ещё", for: .normal)
+            case .failure:
+                self.historyMore.setTitle("Не удалось загрузить. Повторить", for: .normal)
+            }
+        }
+        #endif
+    }
+
+    private func addGrant(id: Int64, recipient: Int64, slug: String, number: Int32) {
+        let name = slug.components(separatedBy: "-").first ?? slug
+        let details = "\(name) #\(number)\nПолучатель \(recipient) · Выдача №\(id)"
+        let box = UIStackView()
+        box.axis = .vertical
+        box.spacing = 4
+        box.isLayoutMarginsRelativeArrangement = true
+        box.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 14, leading: 14, bottom: 6, trailing: 14)
+        box.backgroundColor = .secondarySystemGroupedBackground
+        box.layer.cornerRadius = 16
+        box.addArrangedSubview(self.label(details))
+        let repeatButton = UIButton(type: .system)
+        repeatButton.setTitle("Заполнить форму", for: .normal)
+        repeatButton.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            self.recipient.text = String(recipient)
+            self.template.text = "https://t.me/nft/" + slug
+            self.number.text = String(number)
+            self.tabs.selectedSegmentIndex = 1
+            self.switchTab()
+        }, for: .touchUpInside)
+        let remove = UIButton(type: .system)
+        remove.setTitle("Отозвать", for: .normal)
+        remove.tintColor = .systemRed
+        remove.addAction(UIAction { [weak self] _ in
+            self?.confirmRevoke(id, details: details)
+        }, for: .touchUpInside)
+        let row = UIStackView(arrangedSubviews: [repeatButton, UIView(), remove])
+        row.spacing = 6
+        box.addArrangedSubview(row)
+        self.issuedList.addArrangedSubview(box)
+    }
+
     private func busy(_ text: String?) {
-        self.status.text = text ?? (self.connected ? (self.creator.isHidden ? "Подключено" : "Подключено · Создатель") : "Подарки в профиле")
+        self.status.text = text ?? (self.connected ? (self.isCreator ? "Подключено · Создатель" : "Подключено") : (self.requestedIssue ? "Для выдачи подтверди аккаунт создателя" : "Аккаунт не подключён"))
         self.stack.isUserInteractionEnabled = text == nil
         self.connect.alpha = text == nil ? 1 : 0.6
     }
@@ -277,8 +437,10 @@ final class AuraGramCloudGiftsController: UIViewController {
         self.view.endEditing(true)
         let recipient = (self.recipient.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let input = (self.template.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let slug = input.hasPrefix("https://t.me/nft/") ? String(input.dropFirst("https://t.me/nft/".count)) : input
-        let number = self.number.text ?? ""
+        let slug = input.components(separatedBy: CharacterSet(charactersIn: "?#")).first?
+            .replacingOccurrences(of: #"^(?:https?://)?(?:www\.)?t\.me/nft/"#, with: "", options: [.regularExpression, .caseInsensitive])
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/")) ?? ""
+        let number = (self.number.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard slug.range(of: #"^[A-Za-z][A-Za-z0-9]{0,63}-[1-9][0-9]{0,9}$"#, options: .regularExpression) != nil,
               number.isEmpty || (Int32(number) ?? 0) > 0 else {
             self.alert("Укажи ссылку t.me/nft/… и положительный номер или оставь номер пустым.")
@@ -288,7 +450,7 @@ final class AuraGramCloudGiftsController: UIViewController {
         if let id = Int64(recipient), id > 0, id < (1 << 52) {
             self.validateGift(slug, number: Int32(number), recipientId: id, name: recipient)
         } else if recipient.range(of: #"^@?[A-Za-z][A-Za-z0-9_]{3,31}$"#, options: .regularExpression) != nil {
-            self.resolve(recipient, bot: false) { [weak self] peer in
+            self.resolve(recipient.hasPrefix("@") ? String(recipient.dropFirst()) : recipient, bot: false) { [weak self] peer in
                 self?.validateGift(slug, number: Int32(number), recipientId: peer.id.id._internalGetInt64Value(), name: recipient)
             }
         } else {
@@ -301,12 +463,18 @@ final class AuraGramCloudGiftsController: UIViewController {
         #if !AURAGRAM_PREVIEW
         self.view.endEditing(true)
         guard let id = Int64(self.revokeId.text ?? ""), id > 0 else { self.alert("Введи ID выдачи из подтверждения."); return }
-        self.alert("Удалить выдачу №\(id) из профиля?", confirm: "Отозвать") { [weak self] in
+        self.confirmRevoke(id, details: "Выдача №\(id)")
+        #endif
+    }
+
+    private func confirmRevoke(_ id: Int64, details: String) {
+        #if !AURAGRAM_PREVIEW
+        self.alert("\(details)\n\nУбрать подарок из профиля?", confirm: "Отозвать") { [weak self] in
             guard let self else { return }
             self.busy("Отзываем…")
             AuraGramCloudGifts.update(accountId: self.accountId, grantId: id, visibility: nil) { [weak self] result in
                 switch result {
-                case .success: self?.revokeId.text = ""; self?.alert("Выдача отозвана.")
+                case .success: self?.revokeId.text = ""; self?.reloadHistory(); self?.alert("Выдача отозвана.")
                 case let .failure(error): self?.alert(error.localizedDescription)
                 }
             }
@@ -353,12 +521,14 @@ final class AuraGramCloudGiftsController: UIViewController {
 
     private func validateGift(_ slug: String, number: Int32?, recipientId: Int64, name: String) {
         self.operation.set((self.context.engine.payments.getUniqueStarGift(slug: slug)
+        |> timeout(15.0, queue: .mainQueue(), alternate: .fail(.generic))
         |> deliverOnMainQueue).start(next: { [weak self] gift in
             guard let self else { return }
             let display = number ?? gift.number
             let payload = "\(recipientId)/\(gift.slug)/\(display)"
             let key = self.retry?.payload == payload ? self.retry?.key ?? UUID().uuidString : UUID().uuidString
-            self.alert("\(gift.title) #\(display)\nПолучатель \(name) · ID \(recipientId)\n\nТолько визуальная копия в AuraGram.", confirm: "Выдать") { [weak self] in
+            let target = name == String(recipientId) ? "ID \(recipientId)" : "\(name) · ID \(recipientId)"
+            self.alert("\(gift.title) #\(display)\nПолучатель — \(target)\n\nПодарок AuraGram", confirm: "Выдать") { [weak self] in
                 guard let self else { return }
                 self.retry = (payload, key)
                 self.busy("Выдаём…")
@@ -366,8 +536,9 @@ final class AuraGramCloudGiftsController: UIViewController {
                     switch result {
                     case let .success(grant):
                         self?.retry = nil
-                        self?.revokeId.text = String(grant.id)
-                        self?.alert("Подарок выдан. ID выдачи \(grant.id). Сохрани этот номер для отзыва.")
+                        self?.template.text = nil
+                        self?.number.text = nil
+                        self?.alert("Подарок выдан. Запись №\(grant.id) доступна во вкладке «Выдано».")
                     case let .failure(error): self?.alert(error.localizedDescription)
                     }
                 }

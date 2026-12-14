@@ -111,6 +111,13 @@ export async function handle(req, bot, rpc) {
             action = "profile"
             data.uid = Number(profile[1])
             check(positive(data.uid))
+        } else if (route === "GET /v1/creator/grants") {
+            action = "history"
+            const before = new URL(req.url).searchParams.get("before")
+            if (before !== null) {
+                data.before = Number(before)
+                check(positive(data.before))
+            }
         } else if (route === "POST /v1/creator/grants") {
             action = "grant"
             const {recipient_id,display_number,request_key,template_slug} = await readBody(req)

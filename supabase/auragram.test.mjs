@@ -45,6 +45,14 @@ test("Telegram login, private RPC, profile and grant lifecycle", async t => {
     await run("creator/grants",owner,grant,403)
     const gift = await run("creator/grants",admin.token,grant)
     assert.equal(gift.id,1)
+    const history = "creator/grants"
+    await run(history,owner,null,403)
+    const second = await login(proof(14,"aurasnowy"))
+    assert.deepEqual((await run(history,second.token)).items,[])
+    const expected = [{id:1,recipient_id:12,display_number:321,template_slug:"PlushPepe-234"}]
+    assert.deepEqual((await run(history,admin.token)).items,expected)
+    assert.deepEqual((await run(history+"?before=1",admin.token)).items,[])
+    await run(history+"?before=x",admin.token,null,400)
     assert.deepEqual(await run("creator/grants",admin.token,grant),gift)
     await run("creator/grants",admin.token,{...grant,display_number:2},409)
     const profile = token=>run("profiles/12/gifts",token)
@@ -63,6 +71,7 @@ test("Telegram login, private RPC, profile and grant lifecycle", async t => {
     await run("gifts/1/revoke",owner,{},403)
     await run("gifts/1/revoke",admin.token,{})
     assert.deepEqual((await profile(owner)).gifts,[])
+    assert.deepEqual((await run(history,admin.token)).items,[])
     await run("logout",owner,{})
     await run("me",owner,null,401)
 })

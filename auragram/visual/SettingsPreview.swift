@@ -99,6 +99,8 @@ private final class PreviewHubController: UIViewController {
                     }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                         gifts.navigationController?.overrideUserInterfaceStyle = .light
+                        gifts.previewHistory()
+                        gifts.view.layoutIfNeeded()
                         gifts.previewScrollToEnd()
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                             self.capture(name: "cloud-bottom-light.png", to: docs)

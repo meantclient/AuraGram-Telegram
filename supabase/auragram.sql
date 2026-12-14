@@ -22,6 +22,7 @@ create table if not exists auragram.gifts (
     visible boolean not null default true, revoked boolean not null default false,
     unique(actor,request_key)
 );
+create index if not exists gifts_by_actor on auragram.gifts(actor,id desc) where not revoked;
 create index if not exists gifts_by_recipient on auragram.gifts(recipient_id,id desc) where not revoked;
 revoke all on all tables in schema auragram from public, anon, authenticated;
 
@@ -73,6 +74,16 @@ begin
         return jsonb_build_object('style',(select data from auragram.styles where uid=target),
             'gifts',coalesce((select jsonb_agg(to_jsonb(g)-'actor'-'request_key'-'revoked' order by g.id desc)
                 from auragram.gifts g where recipient_id=target and not revoked and (visible or caller=target)), '[]'));
+    elsif p_action='history' then
+        if not admin then return '{"status":403}'; end if;
+        -- A creator can see their own active grants, never the owner's visibility choice.
+        return jsonb_build_object('items',coalesce((
+            select jsonb_agg(to_jsonb(recent) order by recent.id desc) from (
+                select id,recipient_id,template_slug,display_number from auragram.gifts
+                where actor=caller and not revoked and id<coalesce((p_input->>'before')::bigint,9223372036854775807)
+                order by id desc limit 20
+            ) recent
+        ),'[]'));
     elsif p_action='grant' then
         if not admin then return '{"status":403}'; end if;
         target := (p_input->>'recipient_id')::bigint;

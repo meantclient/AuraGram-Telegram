@@ -103,10 +103,13 @@ private func makeEnvironment(
             share.popoverPresentationController?.sourceRect = sourceView.bounds
             controller?.present(share, animated: true, completion: nil)
         },
-        onOpenCloudGifts: { [weak controller] in
-            let page = AuraGramCloudGiftsController(context: context, username: username)
+        onOpenCloudGifts: { [weak controller] issue in
+            let page = AuraGramCloudGiftsController(context: context, username: username, openIssue: issue)
             let animated = !UIAccessibility.isReduceMotionEnabled && AuraGramAppearance.animationsEnabled
             controller?.present(UINavigationController(rootViewController: page), animated: animated, completion: nil)
+        },
+        onOpenProxy: { [weak controller] in
+            (controller?.navigationController as? NavigationController)?.pushViewController(proxySettingsController(context: context))
         }
     )
 }
