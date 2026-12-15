@@ -311,6 +311,14 @@ final class AuraConversation: NSObject {
             }
         }
     }
+    private func updateLock(enabled: Bool, for id: Int64) {
+        self.verify { [weak self] in
+            guard let self, self.peer?.toInt64() == id else { return }
+            UserDefaults.standard.set(enabled, forKey: AuraContacts.lockKey(self.account, id))
+            if enabled { self.conceal() } else { self.unlock() }
+        }
+    }
+
     @objc private func unlock() {
         let reveal: () -> Void = { [weak self] in
             guard let self, self.active else { return }
@@ -358,14 +366,9 @@ final class AuraConversation: NSObject {
                 page?.dismiss(animated:true)
             }),
             ("lock.shield",locked ? "Снять блокировку чата" : "Защитить вход в чат",{ [weak self, weak page] in
-                guard let self else { return }
-                let enabled = !self.locked
-                page?.dismiss(animated:true) {
-                    self.verify { [weak self] in
-                        guard let self else { return }
-                        UserDefaults.standard.set(enabled,forKey:AuraContacts.lockKey(self.account,id))
-                        if enabled { self.conceal() } else { self.unlock() }
-                    }
+                guard let wasLocked = self?.locked else { return }
+                page?.dismiss(animated: true) {
+                    self?.updateLock(enabled: !wasLocked, for: id)
                 }
             }),
             ("trash","Очистить статистику и правки",{ [weak self,weak page] in
