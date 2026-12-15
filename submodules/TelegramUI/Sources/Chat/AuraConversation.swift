@@ -4,7 +4,6 @@ import LocalAuthentication
 import AudioToolbox
 import AVFoundation
 import Display
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramPresentationData
@@ -16,7 +15,7 @@ import ChatMessageItemView
 final class AuraConversation: NSObject {
     private static let disk = DispatchQueue(label:"AuraGram.timeline",qos:.utility)
     private weak var owner: ChatControllerImpl?
-    private var peer: PeerId?
+    private var peer: EnginePeer.Id?
     private var account: Int64 = 0
     private var file: URL?
     private var loaded = false
@@ -349,7 +348,7 @@ final class AuraConversation: NSObject {
                 self.request = (AuraHistory.page(account:owner.context.account,peerId:peer,first:true) |> deliverOnMainQueue).start(next:{ [weak owner, weak page] items in
                     guard let row = items?.entries.first else { page?.title = "Начало не найдено"; return }
                     page?.dismiss(animated:true) {
-                        owner?.navigateToMessage(from:nil,to:.index(MessageIndex(id:MessageId(peerId:peer,namespace:Namespaces.Message.Cloud,id:row.id),timestamp:row.timestamp)),scrollPosition:.bottom(0.0),rememberInStack:false,forceInCurrentChat:true,animated:true,completion:nil)
+                        owner?.navigateToMessage(from:nil,to:.index(EngineMessage.Index(id:EngineMessage.Id(peerId:peer,namespace:Namespaces.Message.Cloud,id:row.id),timestamp:row.timestamp)),scrollPosition:.bottom(0.0),rememberInStack:false,forceInCurrentChat:true,animated:true,completion:nil)
                     }
                 })
             }),
