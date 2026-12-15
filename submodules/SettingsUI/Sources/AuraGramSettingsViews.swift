@@ -1440,12 +1440,16 @@ final class AuraGramSectionPageView: UIView {
                 AuraGramRowView(icon: "gift.fill", title: item.title, rightText: "\(item.amount) ★", palette: palette, onTap: { [weak self] in
                     guard let self, self.env.cloudId == account else { return }
                     self.env.onPresent(AuraGramModalAlertController(title: item.title,
-                        message: "Убрать подарок из профиля на этом устройстве? Звёзды Ауры не вернутся.", actions: [
-                            (title: "Убрать", isPrimary: false, isDestructive: true, handler: { [weak self] in
+                        message: "Скрытый подарок можно вернуть. При удалении звёзды Ауры не возвращаются.", actions: [
+                            (title: item.hidden == true ? "Показать в профиле" : "Скрыть из профиля", isPrimary: true, isDestructive: false, handler: { [weak self] in
+                                AuraStarMode.setVisible(account, token: item.token, visible: item.hidden == true)
+                                self?.rebuild()
+                            }),
+                            (title: "Удалить", isPrimary: false, isDestructive: true, handler: { [weak self] in
                                 AuraStarMode.remove(account, token: item.token)
                                 self?.rebuild()
                             }),
-                            (title: "Отмена", isPrimary: true, isDestructive: false, handler: nil)
+                            (title: "Отмена", isPrimary: false, isDestructive: false, handler: nil)
                         ]))
                 })
             }

@@ -19,6 +19,7 @@ public enum AuraStarMode {
         public let amount: Int64
         public let date: Int32
         public let payload: Data
+        public fileprivate(set) var hidden: Bool? = nil
     }
     private struct Wallet: Codable {
         var balance: Int64 = 0
@@ -74,6 +75,14 @@ public enum AuraStarMode {
         wallet.gifts.insert(Purchase(token: token, title: String(title.prefix(80)), amount: amount,
             date: Int32(clamping: Int64(Date().timeIntervalSince1970)), payload: payload), at: 0)
         return writeWallet(id, wallet) ? .added : .unavailable
+    }
+    @discardableResult
+    public static func setVisible(_ id: Int64, token: String, visible: Bool) -> Bool {
+        walletLock.lock()
+        defer { walletLock.unlock() }
+        guard var wallet = readWallet(id), let index = wallet.gifts.firstIndex(where: { $0.token == token }) else { return false }
+        wallet.gifts[index].hidden = !visible
+        return writeWallet(id, wallet)
     }
     public static func remove(_ id: Int64, token: String) {
         walletLock.lock()

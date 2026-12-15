@@ -276,6 +276,18 @@ public enum AuraGramCloudGifts {
     }
 
     public static func update(accountId: Int64, grantId: Int64, visibility: Bool?, completion: @escaping (Result<Void, Error>) -> Void) {
+        if (8_200_000_000_000_000 ... 8_300_000_000_000_000).contains(grantId) {
+            guard let visibility, let item = AuraStarMode.purchases(accountId).first(where: {
+                guard let gift = try? JSONDecoder().decode(StarGift.self, from: $0.payload),
+                      case let .unique(gift) = gift else { return false }
+                return gift.id == Int64.min + grantId
+            }), AuraStarMode.setVisible(accountId, token: item.token, visible: visibility) else {
+                completion(.failure(self.error("Подарок не найден на устройстве.")))
+                return
+            }
+            completion(.success(()))
+            return
+        }
         let action = visibility == nil ? "revoke" : "visibility"
         let body: [String: Any] = visibility.map { ["visible": $0] } ?? [:]
         self.request(path: "v1/gifts/\(grantId)/\(action)", method: "POST", body: body, token: self.token(accountId)) { result in
@@ -321,7 +333,7 @@ public enum AuraGramCloudGifts {
             var number: Int32?
             if case let .unique(unique) = gift { number = unique.number }
             return ProfileGiftsContext.State.StarGift(gift: gift, reference: nil, fromPeer: nil, date: purchase.date,
-                text: nil, entities: nil, nameHidden: false, savedToProfile: true, pinnedToTop: false, convertStars: nil,
+                text: nil, entities: nil, nameHidden: false, savedToProfile: purchase.hidden != true, pinnedToTop: false, convertStars: nil,
                 canUpgrade: false, canExportDate: nil, upgradeStars: nil, transferStars: nil, canTransferDate: nil,
                 canResaleDate: nil, collectionIds: nil, prepaidUpgradeHash: nil, upgradeSeparate: false,
                 dropOriginalDetailsStars: nil, number: number, isRefunded: false, canCraftAt: nil)
