@@ -122,9 +122,36 @@ public func textWithEntitiesAlertController(
 
 
 /// Return true when this action was handled as a preview. Do not call checkout completion with success.
-public func auraStarPreview(context: AccountContext, controller: ViewController?, title: String, amount: Int64) -> Bool {
+public func auraStarPreview(context: AccountContext, controller: ViewController?, title: String, amount: Int64, gift: StarGift? = nil) -> Bool {
     let account = context.account.peerId.id._internalGetInt64Value()
     guard !AuraStarMode.real(account) else { return false }
+    if let gift {
+        let balance = AuraStarMode.balance(account)
+        let canBuy = amount > 0 && balance >= amount
+        let explanation = canBuy
+            ? "Останется \(balance - amount) ★ Ауры. Подарок появится в твоём профиле на этом устройстве. Получатель его не получит. Звёзды Telegram не спишутся."
+            : "Недостаточно звёзд Ауры. Измени баланс в «Настройки мода → Визуал». Звёзды Telegram не спишутся."
+        var actions = [TextAlertAction(type: .genericAction, title: "Отмена", action: {})]
+        if canBuy {
+            actions.append(TextAlertAction(type: .defaultAction, title: "Добавить за \(amount) ★ Ауры", action: { [weak controller] in
+                guard let controller, context.account.peerId.id._internalGetInt64Value() == account else { return }
+                let result = AuraGramCloudGifts.purchase(account: context.account, gift: gift, amount: amount)
+                let message: String
+                switch result {
+                case .added: message = "Подарок добавлен в «Мой профиль → Подарки». Остаток Ауры — \(AuraStarMode.balance(account)) ★."
+                case .duplicate: message = "Этот экземпляр уже есть в твоих подарках."
+                case .insufficient: message = "Не хватает звёзд Ауры."
+                case .full: message = "Витрина заполнена. Освободи место в «Визуале»."
+                case .unavailable: message = "Не удалось добавить подарок. Баланс не изменился."
+                }
+                controller.present(textAlertController(context: context, title: "AuraGram", text: message, actions: [
+                    TextAlertAction(type: .defaultAction, title: "Понятно", action: {})
+                ]), in: .window(.root))
+            }))
+        }
+        controller?.present(textAlertController(context: context, title: title, text: "Цена — \(amount) ★. Баланс Ауры — \(balance) ★.\n\n\(explanation)", actions: actions, actionLayout: .vertical), in: .window(.root))
+        return true
+    }
     let body = "\(title) · \(amount) ★\n\nЗвёзды не спишутся. Заказ не будет отправлен, доступ к платным материалам не изменится."
     let dialog = textAlertController(context: context, title: "Примерка в AuraGram", text: body, actions: [
         TextAlertAction(type: .genericAction, title: "Закрыть", action: {}),

@@ -3,6 +3,7 @@ import UIKit
 import AsyncDisplayKit
 import Display
 import TelegramCore
+import TelegramPresentationData
 import TextFormat
 import UrlEscaping
 import TelegramUniversalVideoContent
@@ -524,7 +525,16 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                 // Message text in New York when it is picked in Text Size; its quotes and code-block titles keep the system
                 // family.
                 let messageBodyFonts = item.presentationData.messageBodyFonts
-                let textFont = messageBodyFonts.body.regular
+                var textFont = messageBodyFonts.body.regular
+                if !incoming, item.message.author?.id == item.context.account.peerId {
+                    let key = AuraOptions.messageFontKey(item.context.account.peerId.toInt64(), item.message.id.peerId.toInt64())
+                    switch UserDefaults.standard.integer(forKey: key) {
+                    case 1: textFont = messageBodyFonts.body.bold
+                    case 2: textFont = messageBodyFonts.body.italic
+                    case 3: textFont = messageBodyFonts.body.boldItalic
+                    default: break
+                    }
+                }
                 
                 var codeHighlightSpecs: [CachedMessageSyntaxHighlight.Spec] = []
                 var cachedMessageSyntaxHighlight: CachedMessageSyntaxHighlight?

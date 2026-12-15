@@ -539,7 +539,7 @@ private final class GiftSetupScreenComponent: Component {
                 if self.includeUpgrade, let upgradeStars = starGift.upgradeStars  {
                     finalPrice += upgradeStars
                 }
-                if auraStarPreview(context: context, controller: environment.controller(), title: starGift.title ?? "Подарок", amount: finalPrice) { return }
+                if auraStarPreview(context: context, controller: environment.controller(), title: starGift.title ?? "Подарок", amount: starGift.price, gift: .generic(starGift)) { return }
                 perUserLimit = starGift.perUserLimit?.total
                 giftFile = starGift.file
                 source = .starGift(hideName: self.hideName, includeUpgrade: self.includeUpgrade, peerId: peerId, giftId: starGift.id, text: textInputText.string, entities: entities)

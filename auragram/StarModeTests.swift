@@ -9,6 +9,7 @@ struct StarModeTests {
         defer {
             for id in [a, b] {
                 AuraStarMode.clear(id)
+                UserDefaults.standard.removeObject(forKey: "auragram.visual.v1.\(id).wallet")
                 UserDefaults.standard.removeObject(forKey: "auragram.visual.v1.\(id).pay")
             }
         }
@@ -34,6 +35,32 @@ struct StarModeTests {
         precondition(AuraStarMode.previews(b).isEmpty)
         AuraStarMode.clear(a)
         precondition(AuraStarMode.previews(a).isEmpty && !AuraStarMode.real(a))
+        let data = Data([1, 2, 3])
+        func buy(_ token: String, _ amount: Int64) -> AuraStarMode.PurchaseResult {
+            AuraStarMode.buy(a, token: token, title: "Gift", amount: amount, payload: data)
+        }
+        AuraStarMode.setBalance(a, amount: 100)
+        precondition(buy("gift", 25) == .added && AuraStarMode.balance(a) == 75)
+        precondition(buy("gift", 25) == .duplicate && AuraStarMode.balance(a) == 75)
+        precondition(buy("other", 80) == .insufficient && buy("invalid", -1) == .unavailable)
+        AuraStarMode.setBalance(a, amount: 900, onlyIfNew: true)
+        precondition(AuraStarMode.balance(a) == 75 && AuraStarMode.balance(b) == 0)
+        precondition(AuraStarMode.purchases(a).first?.payload == data && AuraStarMode.purchases(b).isEmpty)
+        AuraStarMode.setReal(a, true)
+        precondition(buy("real", 1) == .unavailable)
+        AuraStarMode.setReal(a, false)
+        AuraStarMode.remove(a, token: "gift")
+        precondition(AuraStarMode.purchases(a).isEmpty && AuraStarMode.balance(a) == 75)
+        precondition(buy("new", 75) == .added && AuraStarMode.balance(a) == 0)
+        AuraStarMode.setBalance(b, amount: 100)
+        DispatchQueue.concurrentPerform(iterations: 16) { i in
+            _ = AuraStarMode.buy(b, token: String(i), title: "Test", amount: 25, payload: data)
+        }
+        precondition(AuraStarMode.balance(b) == 0 && AuraStarMode.purchases(b).count == 4)
+        precondition(AuraStarMode.purchases(a).first?.token == "new")
+        AuraStarMode.setBalance(b, amount: -1)
+        AuraStarMode.setBalance(b, amount: 1_000_000_000)
+        precondition(AuraStarMode.balance(b) == 0)
         print("STAR_MODE_OK")
     }
 }

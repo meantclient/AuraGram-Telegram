@@ -16,12 +16,29 @@ public enum AuraOptions {
     public static var captured = false
     public static var hideNumber: Bool { stream || (captured && AuraGramAppearance.modBool("hidePhone")) }
 
+    public static func messageFontKey(_ account: Int64, _ chat: Int64) -> String {
+        "auragram.font.\(account).\(chat)"
+    }
+
+    public static func emojiGlow(_ layer: CALayer, active: Bool) {
+        if active && AuraGramAppearance.modBool("emojiGlow") {
+            layer.shadowColor = UIColor(red: 1, green: 0.77, blue: 0.42, alpha: 1).cgColor
+            layer.shadowRadius = 4
+            layer.shadowOffset = .zero
+            layer.shadowOpacity = 0.38
+        } else if layer.shadowOpacity == 0.38 {
+            layer.shadowOpacity = 0
+        }
+    }
+
     public static func glass(_ target: UIView, radius: CGFloat) {
         guard AuraGramAppearance.style == .liquidGlass, !UIAccessibility.isReduceTransparencyEnabled else { return }
         let effect: UIVisualEffect
-        if #available(iOS 26.0, *) { effect = UIGlassEffect(style: .regular) }
-        else { effect = UIBlurEffect(style: .systemThinMaterialDark) }
+        let tone = choice("glassTone")
+        if #available(iOS 26.0, *) { effect = UIGlassEffect(style: tone == 1 ? .clear : .regular) }
+        else { effect = UIBlurEffect(style: tone == 1 ? .systemUltraThinMaterialDark : .systemThinMaterialDark) }
         let layer = UIVisualEffectView(effect: effect)
+        if tone == 2 { layer.contentView.backgroundColor = UIColor.black.withAlphaComponent(0.35) }
         layer.overrideUserInterfaceStyle = .dark
         layer.isUserInteractionEnabled = false
         layer.frame = target.bounds
@@ -57,6 +74,62 @@ public enum AuraOptions {
         }
         guard frames.count > 1 else { return frames.first }
         return UIImage.animatedImage(with: frames, duration: seconds)
+    }
+}
+
+public final class AuraProfileBadges: UIView {
+    private var lastKey = ""
+    private var measuredWidth: CGFloat = 0
+
+    public func configure(selected: String?, issued: [String], premium: Bool, available: CGFloat) -> CGFloat {
+        let slots = max(0, min(4, Int(available / 28)))
+        let hidePrefix = AuraGramAppearance.modBool("hideAuraPrefix")
+        let key = "\(selected ?? "")|\(issued.joined(separator: ","))|\(premium)|\(hidePrefix)|\(slots)"
+        if key == lastKey { return measuredWidth }
+        lastKey = key
+        for child in subviews { child.removeFromSuperview() }
+        var entries: [AuraGramBadgeInfo] = []
+        if premium {
+            entries.append(AuraGramBadgeInfo(id: "aura.star", title: hidePrefix ? "Premium" : "Aura Premium",
+                subtitle: "", details: "Оформление профиля в AuraGram. Подписка Telegram оформляется отдельно.",
+                iconName: "star.fill", colorHex: "#AA7CFF"))
+        }
+        for id in [selected].compactMap({ $0 }) + issued {
+            if let badge = AuraGramCosmetics.badges.first(where: { $0.id == id }), !entries.contains(badge) {
+                entries.append(badge)
+            }
+        }
+        let count = min(slots, entries.count)
+        isHidden = count == 0
+        for i in 0..<count {
+            let item = entries[i]
+            let button = UIButton(type: .system)
+            let more = i == count - 1 && count < entries.count
+            let symbol = more ? "ellipsis.circle.fill" : item.iconName
+            let config = UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)
+            button.frame = CGRect(x: CGFloat(i) * 28, y: 0, width: 28, height: 38)
+            button.tintColor = more ? .systemBlue : AuraGramAppearance.color(fromHex: item.colorHex) ?? .systemBlue
+            button.setImage(UIImage(systemName: symbol, withConfiguration: config) ?? UIImage(systemName: "seal.fill"), for: .normal)
+            button.accessibilityLabel = more ? "Другие бейджи" : item.title
+            if more {
+                button.menu = UIMenu(children: entries.dropFirst(i).map { badge in
+                    UIAction(title: badge.title, image: UIImage(systemName: badge.iconName)) { [weak self] _ in self?.showBadge(badge) }
+                })
+                button.showsMenuAsPrimaryAction = true
+            } else {
+                button.addAction(UIAction { [weak self] _ in self?.showBadge(item) }, for: .touchUpInside)
+            }
+            addSubview(button)
+        }
+        measuredWidth = CGFloat(count) * 28
+        return measuredWidth
+    }
+
+    private func showBadge(_ badge: AuraGramBadgeInfo) {
+        var host = window?.rootViewController
+        while let child = host?.presentedViewController { host = child }
+        host?.present(AuraEmblemSheet(badge.title, badge.details, badge.iconName,
+            AuraGramAppearance.color(fromHex: badge.colorHex) ?? .systemBlue), animated: AuraOptions.motion)
     }
 }
 
@@ -148,6 +221,11 @@ public enum AuraContacts {
         list[String(id)] = list[String(id)] == nil ? name : nil
         UserDefaults.standard.set(list,forKey:key(account))
         NotificationCenter.default.post(name:changed,object:nil)
+    }
+    public static func setLocked(_ account: Int64, _ id: Int64, _ enabled: Bool) {
+        UserDefaults.standard.set(enabled, forKey: lockKey(account, id))
+        UserDefaults.standard.set(UUID().uuidString, forKey: "auragram.lockRevision")
+        NotificationCenter.default.post(name: AuraGramAppearance.changed, object: nil)
     }
     public static func lockKey(_ account:Int64,_ id:Int64) -> String { "auragram.lock.\(account).\(id)" }
     public static func locked(_ account:Int64,_ id:Int64) -> Bool { UserDefaults.standard.bool(forKey:lockKey(account,id)) }

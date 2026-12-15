@@ -121,6 +121,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     private let auraBanner = UIImageView()
     private var auraBannerLoaded = false
     private let auraStatus = UILabel()
+    private let auraBadges = AuraProfileBadges()
     private var auraStyle: AuraGramProfileStyle?
     private var auraRing: CAGradientLayer?
     private var auraParticles: CAEmitterLayer?
@@ -134,8 +135,10 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         let container = self.avatarListNode.avatarContainerNode
         let hasStory = (container.avatarNode.storyStats?.totalCount ?? 0) > 0
         let frameId = hasStory ? "none" : (style?.frame ?? "none")
-        let particles = UIAccessibility.isReduceMotionEnabled ? "none" : (style?.particles ?? "none")
-        let key = "\(frameId)/\(particles)/\(size)"
+        let particles = AuraOptions.motion ? (style?.particles ?? "none") : "none"
+        let speed = particles == "snow" ? AuraOptions.choice("snowSpeed") : 0
+        let density = particles == "snow" ? AuraOptions.choice("snowDensity") : 0
+        let key = "\(frameId)/\(particles)/\(size)/\(speed)/\(density)"
         if self.auraDecorationKey == key { return }
         self.auraDecorationKey = key
         self.auraRing?.removeFromSuperlayer()
@@ -179,10 +182,10 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             cell.contents = image.cgImage
             cell.contentsScale = image.scale
             cell.scale = 0.5
-            cell.birthRate = 7
+            cell.birthRate = density == 1 ? 3 : density == 2 ? 14 : 7
             cell.lifetime = 1.4
             cell.alphaSpeed = -0.75
-            cell.velocity = 9
+            cell.velocity = speed == 1 ? 5 : speed == 2 ? 18 : 9
             emitter.emitterCells = [cell]
             container.containerNode.layer.addSublayer(emitter)
             self.auraParticles = emitter
@@ -387,6 +390,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         self.titleNode.textAccessibilityTraits = .header
         
         self.titleCredibilityIconView = ComponentHostView<Empty>()
+        self.titleNode.stateNode(forKey: TitleNodeStateRegular)?.view.addSubview(self.auraBadges)
         self.titleNode.stateNode(forKey: TitleNodeStateRegular)?.view.addSubview(self.titleCredibilityIconView)
         
         self.titleExpandedCredibilityIconView = ComponentHostView<Empty>()
@@ -1551,6 +1555,14 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             titleConstrainedSize.width -= 60.0
         }
         
+        var issued: [String] = []
+        if let peer, case let .user(user) = peer, user.botInfo == nil, !peer.isFake, !peer.isScam,
+           !isSettings, !isMediaOnly, !state.isEditing, !self.isAvatarExpanded, threadData == nil {
+            issued = AuraGramCloudGifts.member(account: self.context.account, peerId: peer.id)?.badges ?? []
+        }
+        let auraBadgeWidth = self.auraBadges.configure(selected: displayAuraStyle?.badge, issued: issued,
+            premium: displayAuraStyle?.premium == true && !isPremium, available: titleConstrainedSize.width - 80)
+        titleConstrainedSize.width = max(1, titleConstrainedSize.width - auraBadgeWidth)
         // VoiceOver reads the badge drawn beside the name, as a chat list row does (ChatListItem).
         var titleAccessibilityText = titleStringText
         switch credibilityIcon {
@@ -1886,6 +1898,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             }
         }
         
+        titleHorizontalOffset -= auraBadgeWidth * 0.5
+        self.auraBadges.frame = CGRect(x: nextIconX, y: floor((titleSize.height - 38) / 2), width: auraBadgeWidth, height: 38)
         var titleFrame: CGRect
         var subtitleFrame: CGRect
         var usernameFrame: CGRect
@@ -1957,6 +1971,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         }
         
         let auraFraction = 1 - titleCollapseFraction
+        self.auraBadges.alpha = auraFraction
         if auraSide != 0 {
             func shifted(_ frame:CGRect,_ y:CGFloat) -> CGRect {
                 var out = frame
@@ -3095,6 +3110,10 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         }
         
         if !(self.state?.isEditing ?? false) {
+            if !self.auraBadges.isHidden, self.auraBadges.alpha > 0.1,
+               let hit = self.auraBadges.hitTest(self.view.convert(point, to: self.auraBadges), with: event) {
+                return hit
+            }
             switch self.currentCredibilityIcon {
             case .premium:
                 let iconFrame = self.titleCredibilityIconView.convert(self.titleCredibilityIconView.bounds, to: self.view)

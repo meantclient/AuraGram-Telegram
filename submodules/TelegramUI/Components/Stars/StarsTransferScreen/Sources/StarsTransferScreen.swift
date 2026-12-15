@@ -508,10 +508,11 @@ private final class SheetContent: CombinedComponent {
             contentSize.height += text.size.height
             contentSize.height += 28.0
             
+            let previewOnly = !AuraStarMode.real(component.context.account.peerId.id._internalGetInt64Value())
             let balanceTitle = balanceTitle.update(
                 component: MultilineTextComponent(
                     text: .plain(NSAttributedString(
-                        string: environment.strings.Stars_Transfer_Balance,
+                        string: previewOnly ? "Звёзды Ауры" : environment.strings.Stars_Transfer_Balance,
                         font: Font.regular(14.0),
                         textColor: textColor
                     )),
@@ -523,7 +524,7 @@ private final class SheetContent: CombinedComponent {
             
             let smallLabelFont = Font.regular(11.0)
             let labelFont = Font.semibold(14.0)
-            let formattedBalance = formatStarsAmountText(state.balance ?? StarsAmount.zero, dateTimeFormat: environment.dateTimeFormat)
+            let formattedBalance = formatStarsAmountText(previewOnly ? StarsAmount(value: AuraStarMode.balance(component.context.account.peerId.id._internalGetInt64Value()), nanos: 0) : (state.balance ?? StarsAmount.zero), dateTimeFormat: environment.dateTimeFormat)
             let balanceText = tonAmountAttributedString(formattedBalance, integralFont: labelFont, fractionalFont: smallLabelFont, color: textColor, decimalSeparator: environment.dateTimeFormat.decimalSeparator)
             
             let balanceValue = balanceValue.update(
@@ -557,7 +558,6 @@ private final class SheetContent: CombinedComponent {
             
             let amountString = presentationStringsFormattedNumber(Int32(amount), presentationData.dateTimeFormat.groupingSeparator)
             let buttonAttributedString: NSMutableAttributedString
-            let previewOnly = !AuraStarMode.real(component.context.account.peerId.id._internalGetInt64Value())
             if previewOnly {
                 buttonAttributedString = NSMutableAttributedString(string: "Примерить  #  \(amountString)", font: Font.semibold(17.0), textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center)
             } else if case .starsChatSubscription = component.source {

@@ -262,36 +262,13 @@ func infoItems(
                     requestLayout:{ animated in interaction.requestLayout(animated) }
                 ))
             }
-            for (index,badge) in AuraGramCosmetics.badges.enumerated() where member.badges.contains(badge.id) {
-                items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(
-                    id:3100 + index,label:"Бейдж",text:badge.title,textColor:.accent,
-                    textBehavior:.multiLine(maxLines:2,enabledEntities:[]),action:auraInfo(badge.title,badge.details,badge.iconName,AuraGramAppearance.color(fromHex:badge.colorHex) ?? .systemBlue),
-                    requestLayout:{ animated in interaction.requestLayout(animated) }
-                ))
-            }
         }
-        if let style = auraGramProfileStyle(context: context, peer: .user(user), isMyProfile: isMyProfile) {
-            var details: [String] = []
-            var badgeAction: ((ASDisplayNode, Promise<Bool>?) -> Void)?
-            if let badge = AuraGramCosmetics.badges.first(where: { $0.id == style.badge }) {
-                if AuraGramCloudGifts.member(account:context.account,peerId:user.id)?.badges.contains(badge.id) != true {
-                    details.append(badge.title)
-                    badgeAction = auraInfo(badge.title,badge.details,badge.iconName,AuraGramAppearance.color(fromHex:badge.colorHex) ?? .systemBlue)
-                }
-            }
-            if style.premium { details.append(AuraGramAppearance.modBool("hideAuraPrefix") ? "★ Premium" : "★ Aura Premium") }
-            if let stars = style.stars { details.append("\(stars) ★") }
-            var lines: [String] = []
-            if !details.isEmpty { lines.append(details.joined(separator: "  ·  ")) }
-            if let title = style.title, !title.isEmpty { lines.append(title) }
-            if let nft = style.nft, !nft.isEmpty { lines.append("✦ " + nft) }
-            if !lines.isEmpty {
-                items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(
-                    id: 3010, label: "AuraGram", text: lines.joined(separator: "\n"), textColor: .primary,
-                    textBehavior: .multiLine(maxLines: 8, enabledEntities: []), action: badgeAction,
-                    requestLayout: { animated in interaction.requestLayout(animated) }
-                ))
-            }
+        if let title = auraGramProfileStyle(context: context, peer: .user(user), isMyProfile: isMyProfile)?.title, !title.isEmpty {
+            items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(
+                id: 3010, label: "Подпись", text: title, textColor: .primary,
+                textBehavior: .multiLine(maxLines: 3, enabledEntities: []), action: nil,
+                requestLayout: { animated in interaction.requestLayout(animated) }
+            ))
         }
 
         if let cachedData = data.cachedData as? CachedUserData {

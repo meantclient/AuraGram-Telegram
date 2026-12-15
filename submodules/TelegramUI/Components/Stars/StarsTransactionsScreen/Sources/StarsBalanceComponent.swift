@@ -18,6 +18,7 @@ final class StarsBalanceComponent: Component {
     let strings: PresentationStrings
     let dateTimeFormat: PresentationDateTimeFormat
     let count: StarsAmount
+    let auraCaption: String?
     let currency: CurrencyAmount.Currency
     let rate: Double?
     let actionTitle: String
@@ -37,6 +38,7 @@ final class StarsBalanceComponent: Component {
         strings: PresentationStrings,
         dateTimeFormat: PresentationDateTimeFormat,
         count: StarsAmount,
+        auraCaption: String? = nil,
         currency: CurrencyAmount.Currency,
         rate: Double?,
         actionTitle: String,
@@ -55,6 +57,7 @@ final class StarsBalanceComponent: Component {
         self.strings = strings
         self.dateTimeFormat = dateTimeFormat
         self.count = count
+        self.auraCaption = auraCaption
         self.currency = currency
         self.rate = rate
         self.actionTitle = actionTitle
@@ -98,7 +101,7 @@ final class StarsBalanceComponent: Component {
         if lhs.secondaryActionCooldownUntilTimestamp != rhs.secondaryActionCooldownUntilTimestamp {
             return false
         }
-        if lhs.count != rhs.count {
+        if lhs.count != rhs.count || lhs.auraCaption != rhs.auraCaption {
             return false
         }
         if lhs.currency != rhs.currency {
@@ -271,7 +274,7 @@ final class StarsBalanceComponent: Component {
                 if let rate = component.rate {
                     subtitleText = "~\(formatTonUsdValue(component.count.value, divide: false, rate: rate, dateTimeFormat: component.dateTimeFormat))"
                 } else {
-                    subtitleText = component.strings.Stars_Intro_YourBalance
+                    subtitleText = component.auraCaption ?? component.strings.Stars_Intro_YourBalance
                 }
             }
             
@@ -280,8 +283,9 @@ final class StarsBalanceComponent: Component {
                     transition: .immediate,
                     component: AnyComponent(
                         MultilineTextComponent(
-                            text: .plain(NSAttributedString(string: subtitleText, font: Font.regular(17.0), textColor: component.theme.list.itemSecondaryTextColor)),
-                            horizontalAlignment: .center
+                            text: .plain(NSAttributedString(string: subtitleText, font: Font.regular(component.auraCaption == nil ? 17.0 : 14.0), textColor: component.theme.list.itemSecondaryTextColor)),
+                            horizontalAlignment: .center,
+                            maximumNumberOfLines: 2
                         )
                     ),
                     environment: {},

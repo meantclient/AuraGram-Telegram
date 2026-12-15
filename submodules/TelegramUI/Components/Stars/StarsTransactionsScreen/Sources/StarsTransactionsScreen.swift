@@ -128,6 +128,7 @@ final class StarsTransactionsScreenComponent: Component {
         private let descriptionView = ComponentView<Empty>()
         
         private let proceedsView = ComponentView<Empty>()
+        private var auraObserver: NSObjectProtocol?
         private let balanceView = ComponentView<Empty>()
         private let earnStarsSection = ComponentView<Empty>()
         
@@ -221,6 +222,7 @@ final class StarsTransactionsScreenComponent: Component {
         }
         
         deinit {
+            if let observer = self.auraObserver { NotificationCenter.default.removeObserver(observer) }
             self.stateDisposable?.dispose()
             self.revenueStateDisposable?.dispose()
             self.subscriptionsStateDisposable?.dispose()
@@ -592,11 +594,20 @@ final class StarsTransactionsScreenComponent: Component {
                 starTransition.setBounds(view: titleView, bounds: CGRect(origin: .zero, size: titleSize))
             }
             
+            let accountId = component.context.account.peerId.id._internalGetInt64Value()
+            let visual = !component.starsContext.ton && !AuraStarMode.real(accountId)
+            let nativeBalance = self.starsState?.balance ?? StarsAmount.zero
+            let shownBalance = visual ? StarsAmount(value: AuraStarMode.balance(accountId), nanos: 0) : nativeBalance
+            if self.auraObserver == nil {
+                self.auraObserver = NotificationCenter.default.addObserver(forName: AuraStarMode.changed, object: nil, queue: .main) { [weak self] _ in
+                    self?.state?.updated()
+                }
+            }
             let topBalanceTitleSize = self.topBalanceTitleView.update(
                 transition: .immediate,
                 component: AnyComponent(MultilineTextComponent(
                     text: .plain(NSAttributedString(
-                        string: environment.strings.Stars_Intro_Balance,
+                        string: visual ? "Звёзды Ауры" : environment.strings.Stars_Intro_Balance,
                         font: Font.regular(14.0),
                         textColor: environment.theme.actionSheet.primaryTextColor
                     )),
@@ -610,7 +621,7 @@ final class StarsTransactionsScreenComponent: Component {
             if component.starsContext.ton {
                 formattedBalance = formatTonAmountText(self.starsState?.balance.value ?? 0, dateTimeFormat: environment.dateTimeFormat)
             } else {
-                formattedBalance = formatStarsAmountText(self.starsState?.balance ?? StarsAmount.zero, dateTimeFormat: environment.dateTimeFormat)
+                formattedBalance = formatStarsAmountText(shownBalance, dateTimeFormat: environment.dateTimeFormat)
             }
             let smallLabelFont = Font.regular(11.0)
             let labelFont = Font.semibold(14.0)
@@ -777,11 +788,12 @@ final class StarsTransactionsScreenComponent: Component {
                             theme: environment.theme,
                             strings: environment.strings,
                             dateTimeFormat: environment.dateTimeFormat,
-                            count: self.starsState?.balance ?? StarsAmount.zero,
+                            count: shownBalance,
+                            auraCaption: visual ? "Звёзды Ауры\nTelegram · \(formatStarsAmountText(nativeBalance, dateTimeFormat: environment.dateTimeFormat)) ★" : nil,
                             currency: component.starsContext.ton ? .ton : .stars,
                             rate: component.starsContext.ton ? self.revenueState?.usdRate : nil,
                             actionTitle: component.starsContext.ton ? environment.strings.Ton_Withdraw : (withdrawAvailable ? environment.strings.Stars_Intro_BuyShort : environment.strings.Stars_Intro_Buy),
-                            actionAvailable: (!premiumConfiguration.areStarsDisabled && !premiumConfiguration.isPremiumDisabled) && (!component.starsContext.ton || tonWithdrawAvailable),
+                            actionAvailable: !visual && (!premiumConfiguration.areStarsDisabled && !premiumConfiguration.isPremiumDisabled) && (!component.starsContext.ton || tonWithdrawAvailable),
                             actionIsEnabled: true,
                             actionIcon: component.starsContext.ton ? nil : PresentationResourcesItemList.itemListRoundTopupIcon(environment.theme),
                             action: { [weak self] in
@@ -794,15 +806,15 @@ final class StarsTransactionsScreenComponent: Component {
                                     component.buy()
                                 }
                             },
-                            secondaryActionTitle: withdrawAvailable && !component.starsContext.ton ? environment.strings.Stars_Intro_Stats : nil,
+                            secondaryActionTitle: !visual && withdrawAvailable && !component.starsContext.ton ? environment.strings.Stars_Intro_Stats : nil,
                             secondaryActionIcon: withdrawAvailable && !component.starsContext.ton ? PresentationResourcesItemList.itemListStatsIcon(environment.theme) : nil,
-                            secondaryAction: withdrawAvailable && !component.starsContext.ton ? { [weak self] in
+                            secondaryAction: !visual && withdrawAvailable && !component.starsContext.ton ? { [weak self] in
                                 guard let self, let component = self.component else {
                                     return
                                 }
                                 component.withdraw()
                             } : nil,
-                            additionalAction: (premiumConfiguration.starsGiftsPurchaseAvailable && !premiumConfiguration.isPremiumDisabled && !component.starsContext.ton) ? AnyComponent(
+                            additionalAction: (!visual && premiumConfiguration.starsGiftsPurchaseAvailable && !premiumConfiguration.isPremiumDisabled && !component.starsContext.ton) ? AnyComponent(
                                 Button(
                                     content: AnyComponent(
                                         HStack([

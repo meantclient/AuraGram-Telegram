@@ -1,3 +1,4 @@
+import TelegramPresentationData
 import Foundation
 import UIKit
 import AsyncDisplayKit
@@ -2674,6 +2675,12 @@ final class TextContentItemLayer: SimpleLayer {
                                 context.setBlendMode(.normal)
                             }
                             
+                            let auraGlow = (attributes["NSFont"] as? UIFont)?.fontName.contains("ColorEmoji") == true && AuraGramAppearance.modBool("emojiGlow")
+                            if auraGlow {
+                                context.saveGState()
+                                context.setBlendMode(.normal)
+                                context.setShadow(offset: .zero, blur: 4, color: UIColor(red: 1, green: 0.77, blue: 0.42, alpha: 0.42).cgColor)
+                            }
                             if hasAttachments {
                                 let stringRange = CTRunGetStringRange(run)
                                 if line.attachments.contains(where: { $0.range.contains(stringRange.location) }) {
@@ -2683,6 +2690,7 @@ final class TextContentItemLayer: SimpleLayer {
                             } else {
                                 CTRunDraw(run, context, CFRangeMake(0, glyphCount))
                             }
+                            if auraGlow { context.restoreGState() }
 
                             if fixDoubleEmoji {
                                 context.setBlendMode(.normal)

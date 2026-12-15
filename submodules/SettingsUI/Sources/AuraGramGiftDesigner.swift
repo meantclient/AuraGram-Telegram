@@ -141,7 +141,7 @@ final class AuraGramGiftDesigner: UIStackView, UICollectionViewDataSource, UICol
         card.alignment = .center
         card.isLayoutMarginsRelativeArrangement = true
         card.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12)
-        card.backgroundColor = .secondarySystemGroupedBackground
+        card.backgroundColor = AuraGramThemePalette.current().card
         card.layer.cornerRadius = 24
         self.hero.widthAnchor.constraint(equalToConstant: 128).isActive = true
         self.hero.heightAnchor.constraint(equalToConstant: 128).isActive = true

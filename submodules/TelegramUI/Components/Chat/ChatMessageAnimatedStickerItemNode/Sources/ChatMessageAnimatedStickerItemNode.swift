@@ -1781,6 +1781,9 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
                     }
                     
                     animation.animator.updateFrame(layer: strongSelf.imageNode.layer, frame: updatedContentFrame, completion: nil)
+                    AuraOptions.emojiGlow(strongSelf.imageNode.layer, active: isEmoji)
+                    AuraOptions.emojiGlow(strongSelf.textNode.textNode.layer, active: textLayoutAndApply != nil)
+                    if let layer = strongSelf.animationNode?.layer { AuraOptions.emojiGlow(layer, active: isEmoji) }
                     
                     strongSelf.contextSourceNode.contentRect = contextContentFrame
                     strongSelf.containerNode.targetNodeForActivationProgressContentRect = strongSelf.contextSourceNode.contentRect

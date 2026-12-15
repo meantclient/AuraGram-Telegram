@@ -895,6 +895,12 @@ final class AuraGramSectionPageView: UIView {
             )
         ], palette: palette))
 
+        if AuraGramAppearance.style == .liquidGlass {
+            self.choose("glassTone","Стекло",["Обычно","Прозрачнее","Темнее"],palette:palette)
+        }
+        self.stack.addArrangedSubview(makeGroupedCard(rows: [
+            self.modToggleRow(key: "emojiGlow", icon: "sparkles", title: "Мягкое свечение эмодзи", subtitle: "В сообщениях", info: "Лёгкое свечение вокруг обычных и анимированных эмодзи. Изменения видны при повторном открытии чата.", palette: palette)
+        ], palette: palette))
         self.choose("profile", "Отображение профиля", ["Обычный","Слева","Справа"],palette:palette)
         self.stack.addArrangedSubview(makeGroupedCard(rows:[
             AuraGramRowView(icon:"photo.on.rectangle",title:"GIF-баннер",subtitle:"Над своим профилем на этом устройстве",palette:palette,onTap:{ [weak self] in self?.env.onBanner() }),
@@ -1285,14 +1291,14 @@ final class AuraGramSectionPageView: UIView {
         let mark = !AuraGramAppearance.modBool("hideAuraPrefix")
         let marker = AuraGramRowView(
             icon: "sparkles", title: "Обозначать Ауру",
-            subtitle: mark ? "В профиле написано «Aura Premium»" : "В профиле написано «Premium»",
+            subtitle: mark ? "Подпись звезды «Aura Premium»" : "Подпись звезды «Premium»",
             switchInitial: mark, palette: palette, onToggle: { [weak self] value in
                 AuraGramAppearance.setModBool("hideAuraPrefix", !value)
                 self?.rebuild()
             })
         let payment = AuraGramRowView(
             icon: "star.circle.fill", title: "Тратить настоящие звёзды",
-            subtitle: real ? "Оплата с баланса Telegram" : "Примерка без списания",
+            subtitle: real ? "Оплата с баланса Telegram" : "Подарки за звёзды Ауры",
             infoText: "Оплата звёздами", switchInitial: real, palette: palette,
             onToggle: { [weak self] enabled in
                 guard let self else { return }
@@ -1321,7 +1327,36 @@ final class AuraGramSectionPageView: UIView {
             })
         marker.accessibilityIdentifier = "aura.visual.mark"
         payment.accessibilityIdentifier = "aura.visual.pay"
-        self.stack.addArrangedSubview(makeGroupedCard(rows: [marker, payment], palette: palette))
+        if let old = AuraGramCosmetics.profile(for: self.env.username).fakeStarsDisplay {
+            AuraStarMode.setBalance(account, amount: Int64(old), onlyIfNew: true)
+        }
+        let balance = AuraGramRowView(icon: "star.fill", title: "Баланс Ауры",
+            subtitle: "Telegram → Мои звёзды", rightText: "\(AuraStarMode.balance(account)) ★",
+            palette: palette, onTap: { [weak self] in
+                guard let self, account > 0, self.env.cloudId == account else { return }
+                let field = UITextField()
+                field.keyboardType = .numberPad
+                field.text = String(AuraStarMode.balance(account))
+                field.textColor = palette.primaryText
+                field.borderStyle = .roundedRect
+                field.clearButtonMode = .whileEditing
+                self.env.onPresent(AuraGramModalAlertController(title: "Баланс Ауры",
+                    message: "От 0 до 999 999 999. Визуальные подарки оплачиваются из этой суммы. Баланс Telegram сохраняется отдельно.",
+                    bodyView: field, actions: [
+                        (title: "Сохранить", isPrimary: true, isDestructive: false, handler: { [weak self] in
+                            guard let self, self.env.cloudId == account else { return }
+                            guard let value = Int64(field.text ?? ""), (0...999_999_999).contains(value) else {
+                                showInfoSheet(title: "Проверь сумму", message: "Введи целое число от 0 до 999 999 999.", env: self.env)
+                                return
+                            }
+                            AuraStarMode.setBalance(account, amount: value)
+                            self.rebuild()
+                        }),
+                        (title: "Отмена", isPrimary: false, isDestructive: false, handler: nil)
+                    ]))
+            })
+        balance.accessibilityIdentifier = "aura.visual.balance"
+        self.stack.addArrangedSubview(makeGroupedCard(rows: [marker, payment, balance], palette: palette))
         let previews = AuraStarMode.previews(account)
         if let latest = previews.first {
             let recent = AuraGramRowView(icon: "clock.arrow.circlepath", title: "Мои примерки", subtitle: "\(latest.title) · \(latest.amount) ★", palette: palette, onTap: { [weak self] in
@@ -1363,35 +1398,10 @@ final class AuraGramSectionPageView: UIView {
         }
         self.stack.addArrangedSubview(makeGroupedCard(rows: gifts, palette: palette))
 
-        if AuraGramCosmetics.isAdmin(username: self.env.username) {
-            self.buildPersonalEffects(profile, palette: palette)
-        } else {
-            self.addSectionHeader("Эффекты профиля", palette: palette)
-            self.stack.addArrangedSubview(makeGroupedCard(rows: [
-                AuraGramRowView(
-                    icon: "star.fill",
-                    title: AuraGramAppearance.modBool("hideAuraPrefix") ? "Звезда Premium" : "Звезда Aura Premium",
-                    subtitle: "Значок рядом с бейджем",
-                    rightText: profile.fakePremium ? "Вкл" : "Выкл",
-                    showChevron: false,
-                    palette: palette
-                ),
-                AuraGramRowView(
-                    icon: "sparkles",
-                    title: "Частицы вокруг профиля",
-                    rightText: self.particlesTitle(profile.particlesEffect),
-                    showChevron: false,
-                    palette: palette
-                ),
-                AuraGramRowView(
-                    icon: "star.circle.fill",
-                    title: "Звёзды в подписи",
-                    subtitle: "подпись в профиле без изменения баланса",
-                    rightText: profile.fakeStarsDisplay.map { "\($0) ★" } ?? "Стандартный",
-                    showChevron: false,
-                    palette: palette
-                )
-            ], palette: palette))
+        self.buildPersonalEffects(profile, palette: palette)
+        if profile.particlesEffect == "snow" {
+            self.choose("snowSpeed","Скорость снега",["Обычно","Медленно","Быстро"],palette:palette)
+            self.choose("snowDensity","Густота снега",["Обычно","Редко","Густо"],palette:palette)
         }
 
         self.addSectionHeader("Аватар и баннер", palette: palette)
@@ -1422,30 +1432,25 @@ final class AuraGramSectionPageView: UIView {
             self.modToggleRow(key: "avatarPulse", icon: "hand.tap", title: "Отклик аватара", subtitle: "Пружина при касании", info: "Мягко уменьшает аватар во время касания.", palette: palette)
         ], palette: palette))
 
-        self.addSectionHeader("Украшения NFT", palette: palette)
-        if profile.visualNFTs.isEmpty {
-            self.stack.addArrangedSubview(makeGroupedCard(rows: [
-                AuraGramRowView(
-                    icon: "diamond.fill",
-                    title: "Пока нет визуальных NFT",
-                    subtitle: "Выдаются админами или по промокоду",
-                    palette: palette,
-                    onTap: { [weak self] in self?.presentPromoRedeemModal(palette: palette) }
-                )
-            ], palette: palette))
-        } else {
-            self.stack.addArrangedSubview(self.makeNFTGrid(profile: profile, palette: palette))
-            let hint = AuraGramUI.label(
-                "Выбери украшение для профиля. Нажми ещё раз, чтобы снять.",
-                size: 12,
-                weight: .medium,
-                color: palette.mutedText,
-                lines: 0
-            )
-            hint.translatesAutoresizingMaskIntoConstraints = false
-            self.stack.addArrangedSubview(hint)
+        let account = self.env.cloudId
+        let owned = AuraStarMode.purchases(account)
+        if !owned.isEmpty {
+            self.addSectionHeader("Визуальные покупки", palette: palette)
+            let rows: [UIView] = owned.map { item in
+                AuraGramRowView(icon: "gift.fill", title: item.title, rightText: "\(item.amount) ★", palette: palette, onTap: { [weak self] in
+                    guard let self, self.env.cloudId == account else { return }
+                    self.env.onPresent(AuraGramModalAlertController(title: item.title,
+                        message: "Убрать подарок из профиля на этом устройстве? Звёзды Ауры не вернутся.", actions: [
+                            (title: "Убрать", isPrimary: false, isDestructive: true, handler: { [weak self] in
+                                AuraStarMode.remove(account, token: item.token)
+                                self?.rebuild()
+                            }),
+                            (title: "Отмена", isPrimary: true, isDestructive: false, handler: nil)
+                        ]))
+                })
+            }
+            self.stack.addArrangedSubview(makeGroupedCard(rows: rows, palette: palette))
         }
-
         self.addProfileSync(palette: palette)
     }
 
@@ -1461,41 +1466,6 @@ final class AuraGramSectionPageView: UIView {
     }
 
     /// Two-column grid of visual NFT cards. Tapping a card makes it active.
-    private func makeNFTGrid(profile: AuraGramUserCosmeticsProfile, palette: AuraGramThemePalette) -> UIView {
-        let rows = UIStackView()
-        rows.axis = .vertical
-        rows.spacing = 12
-        rows.translatesAutoresizingMaskIntoConstraints = false
-        var index = 0
-        while index < profile.visualNFTs.count {
-            let row = UIStackView()
-            row.axis = .horizontal
-            row.spacing = 12
-            row.distribution = .fillEqually
-            row.translatesAutoresizingMaskIntoConstraints = false
-            for _ in 0..<2 {
-                if index < profile.visualNFTs.count {
-                    let nft = profile.visualNFTs[index]
-                    let card = AuraGramNFTView(nft: nft, palette: palette)
-                    card.isActive = profile.activeNFTId == nft.id
-                    card.addAction(UIAction { [weak self] _ in
-                        guard let self else { return }
-                        AuraGramCosmetics.updateProfile(for: self.env.username) { updated in
-                            updated.activeNFTId = updated.activeNFTId == nft.id ? nil : nft.id
-                        }
-                        self.rebuild()
-                    }, for: .touchUpInside)
-                    row.addArrangedSubview(card)
-                } else {
-                    row.addArrangedSubview(UIView())
-                }
-                index += 1
-            }
-            rows.addArrangedSubview(row)
-        }
-        return rows
-    }
-
     private func particlesTitle(_ value: String) -> String {
         switch value {
         case "sparkles": return "Искры"
@@ -1557,6 +1527,7 @@ final class AuraGramSectionPageView: UIView {
             self.modToggleRow(key:"hidePhone",icon:"phone.down",title:"Скрывать номер при показе экрана",subtitle:"Защита номера в профиле",info:"При демонстрации скрывает номер. Для полной защиты включи режим стримера.",palette:palette),
             self.modToggleRow(key:"switcher",icon:"rectangle.stack.fill",title:"Защита в многозадачности",subtitle:"Закрывать приложение при сворачивании",info:"Скрывает содержимое в переключателе приложений.",palette:palette)
         ],palette:palette))
+        self.choose("chatLockTime","Повторная блокировка при выходе из чата",["Сразу","30 с","2 мин"],palette:palette)
         self.addSectionHeader("Дополнительные настройки", palette: palette)
         self.stack.addArrangedSubview(makeGroupedCard(rows: [
             self.modToggleRow(key: "hideOnline", icon: "eye.slash.fill", title: "Скрывать статус «в сети»", subtitle: "принудительно отправляет offline вместо online", info: "Перехватывает updateStatus в TelegramCore и не даёт клиенту отправлять статус online.", palette: palette),
@@ -1943,7 +1914,7 @@ final class AuraGramSectionPageView: UIView {
             AuraGramRowView(
                 icon: "star.fill",
                 title: AuraGramAppearance.modBool("hideAuraPrefix") ? "Звезда Premium" : "Звезда Aura Premium",
-                subtitle: "Значок рядом с бейджем",
+                subtitle: "Справа от имени в профиле",
                 switchInitial: currentProfile.fakePremium,
                 palette: palette,
                 onToggle: { [weak self] on in
@@ -2001,26 +1972,6 @@ final class AuraGramSectionPageView: UIView {
                         ]
                     )
                     self.env.onPresent(modal)
-                }
-            ),
-            AuraGramRowView(
-                icon: "star.circle.fill",
-                title: "Звёзды в подписи",
-                rightText: currentProfile.fakeStarsDisplay.map { "\($0)" } ?? "Выкл",
-                palette: palette,
-                onTap: { [weak self] in
-                    guard let self else { return }
-                    let presets = [777, 1337, 99999, 1000000]
-                    var actions = presets.map { num in
-                        (title: "\(num) ★", isPrimary: false, isDestructive: false, handler: {
-                            AuraGramCosmetics.updateProfile(for: self.env.username) { $0.fakeStarsDisplay = num }
-                        })
-                    }
-                    actions.append((title: "Отключить", isPrimary: false, isDestructive: true, handler: {
-                        AuraGramCosmetics.updateProfile(for: self.env.username) { $0.fakeStarsDisplay = nil }
-                    }))
-                    actions.append((title: "Отмена", isPrimary: false, isDestructive: false, handler: {}))
-                    self.env.onPresent(AuraGramModalAlertController(title: "Визуальные Stars", message: "Выбери число для подписи профиля.", actions: actions))
                 }
             )
         ], palette: palette))

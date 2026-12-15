@@ -270,6 +270,7 @@ public enum AuraGramCloudGifts {
     public static func isAura(_ gift: ProfileGiftsContext.State.StarGift) -> Bool { self.isVisual(gift.gift) }
 
     public static func isVisual(_ gift: StarGift?) -> Bool {
+        if case let .generic(item)? = gift { return (-8_300_000_000_000_000 ... -8_200_000_000_000_000).contains(item.id) }
         guard case let .unique(item)? = gift, item.id < 0 else { return false }
         return item.slug == "AuraGram-\(item.id - Int64.min)"
     }
@@ -286,7 +287,52 @@ public enum AuraGramCloudGifts {
         }
     }
 
+    public static func purchase(account: Account, gift: StarGift, amount: Int64) -> AuraStarMode.PurchaseResult {
+        guard !isVisual(gift) else { return .unavailable }
+        let serial = Int64.random(in: 8_200_000_000_000_000 ... 8_300_000_000_000_000)
+        let token: String
+        let title: String
+        let copy: StarGift
+        switch gift {
+        case let .generic(value):
+            token = "standard-\(serial)"
+            title = value.title ?? "Подарок"
+            copy = .generic(StarGift.Gift(id: -serial, title: value.title, file: value.file, price: value.price, convertStars: 0,
+                availability: value.availability, soldOut: nil, flags: [], upgradeStars: nil, releasedBy: nil, perUserLimit: nil,
+                lockedUntilDate: nil, auctionSlug: nil, auctionGiftsPerRound: nil, auctionStartDate: nil, upgradeVariantsCount: nil, background: value.background))
+        case let .unique(value):
+            token = "collectible-\(value.id)"
+            title = "\(value.title) #\(value.number)"
+            copy = .unique(StarGift.UniqueGift(id: Int64.min + serial, giftId: value.giftId, title: value.title,
+                number: value.number, slug: "AuraGram-\(serial)", owner: .peerId(account.peerId),
+                attributes: value.attributes.filter { $0.auraChoice != nil }, availability: value.availability, giftAddress: nil,
+                resellAmounts: nil, resellForTonOnly: false, releasedBy: nil, valueAmount: nil, valueCurrency: nil,
+                valueUsdAmount: nil, flags: [], themePeerId: nil, peerColor: nil, hostPeerId: nil, minOfferStars: nil, craftChancePermille: nil))
+        }
+        guard let data = try? JSONEncoder().encode(copy), let decoded = try? JSONDecoder().decode(StarGift.self, from: data),
+              isVisual(decoded) else { return .unavailable }
+        return AuraStarMode.buy(account.peerId.id._internalGetInt64Value(), token: token, title: title, amount: amount, payload: data)
+    }
+
+    private static func purchasedItems(account: Account, peerId: EnginePeer.Id) -> [ProfileGiftsContext.State.StarGift] {
+        guard peerId == account.peerId else { return [] }
+        return AuraStarMode.purchases(peerId.id._internalGetInt64Value()).compactMap { purchase in
+            guard let gift = try? JSONDecoder().decode(StarGift.self, from: purchase.payload), isVisual(gift) else { return nil }
+            var number: Int32?
+            if case let .unique(unique) = gift { number = unique.number }
+            return ProfileGiftsContext.State.StarGift(gift: gift, reference: nil, fromPeer: nil, date: purchase.date,
+                text: nil, entities: nil, nameHidden: false, savedToProfile: true, pinnedToTop: false, convertStars: nil,
+                canUpgrade: false, canExportDate: nil, upgradeStars: nil, transferStars: nil, canTransferDate: nil,
+                canResaleDate: nil, collectionIds: nil, prepaidUpgradeHash: nil, upgradeSeparate: false,
+                dropOriginalDetailsStars: nil, number: number, isRefunded: false, canCraftAt: nil)
+        }
+    }
+
     public static func cachedItems(account: Account, peerId: EnginePeer.Id) -> [ProfileGiftsContext.State.StarGift] {
+        return purchasedItems(account: account, peerId: peerId) + cloudItems(account: account, peerId: peerId)
+    }
+
+    private static func cloudItems(account: Account, peerId: EnginePeer.Id) -> [ProfileGiftsContext.State.StarGift] {
         guard self.isConnected(accountId: account.peerId.id._internalGetInt64Value()) else { return [] }
         return self.cache.with { $0[self.cacheKey(account: account, peerId: peerId)] ?? [] }
     }
@@ -304,7 +350,19 @@ public enum AuraGramCloudGifts {
             } else {
                 stream = ProfileStream()
                 self.streams[key] = stream
-                stream.values.set(self.poll(account: account, peerId: peerId) |> distinctUntilChanged)
+                let cloud = self.poll(account: account, peerId: peerId) |> distinctUntilChanged
+                if peerId == account.peerId {
+                    let local = Signal<[ProfileGiftsContext.State.StarGift], NoError> { sink in
+                        let observer = NotificationCenter.default.addObserver(forName: AuraStarMode.changed, object: nil, queue: .main) { _ in
+                            sink.putNext(self.purchasedItems(account: account, peerId: peerId))
+                        }
+                        sink.putNext(self.purchasedItems(account: account, peerId: peerId))
+                        return ActionDisposable { NotificationCenter.default.removeObserver(observer) }
+                    }
+                    stream.values.set(combineLatest(local, cloud) |> map { localItems, remoteItems in localItems + remoteItems } |> distinctUntilChanged)
+                } else {
+                    stream.values.set(cloud)
+                }
             }
             stream.references += 1
             let subscription = stream.values.get().start(next: { subscriber.putNext($0) })
@@ -495,7 +553,7 @@ public enum AuraGramCloudGifts {
                     }
                 }
             }
-            subscriber.putNext(self.cachedItems(account: account, peerId: peerId))
+            subscriber.putNext(self.cloudItems(account: account, peerId: peerId))
             let observer = NotificationCenter.default.addObserver(forName: self.changed, object: nil, queue: .main) { _ in refresh() }
             let timer = SwiftSignalKit.Timer(timeout: 60, repeat: true, completion: { if !resolving { refresh() } }, queue: .mainQueue())
             timer.start(); refresh()
@@ -529,8 +587,11 @@ public enum AuraGramCloudGifts {
         guard !items.isEmpty else { return native }
         var value = native
         let selected = items.filter { item in
-            native.filter.contains(.unique) && !native.filter.contains(.onTonSale) &&
-            (item.savedToProfile ? native.filter.contains(.displayed) : native.filter.contains(.hidden))
+            guard !native.filter.contains(.onTonSale), native.filter.contains(item.savedToProfile ? .displayed : .hidden) else { return false }
+            switch item.gift {
+            case .unique: return native.filter.contains(.unique)
+            case let .generic(gift): return native.filter.contains(gift.availability == nil ? .unlimited : .limitedNonUpgradable)
+            }
         }
         value.gifts = native.gifts + items
         value.filteredGifts = native.filteredGifts + selected

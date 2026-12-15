@@ -187,6 +187,7 @@ final class ChatSendMessageContextScreenComponent: Component {
         private var isUpdating: Bool = false
         
         private var mediaCaptionIsAbove: Bool = false
+        private var choosingAuraFont = false
         
         private let messageEffectDisposable = MetaDisposable()
         private var selectedMessageEffect: AvailableMessageEffects.MessageEffect?
@@ -709,6 +710,37 @@ final class ChatSendMessageContextScreenComponent: Component {
                 items.removeLast()
             }
             
+            if case .sendMessage = component.params, let peerId = component.peerId, !isSecret {
+                let key = AuraOptions.messageFontKey(component.context.account.peerId.toInt64(), peerId.toInt64())
+                let current = UserDefaults.standard.integer(forKey: key)
+                let choices = ["Обычный", "Жирный", "Курсив", "Жирный курсив"]
+                if self.choosingAuraFont {
+                    items.removeAll()
+                    for (index, label) in choices.enumerated() {
+                        items.append(.action(ContextMenuActionItem(
+                            id: AnyHashable("aura.font.\(index)"), text: label,
+                            icon: { theme in
+                                guard index == current else { return nil }
+                                return UIImage(systemName: "checkmark")?.withTintColor(theme.contextMenu.primaryColor)
+                            }, action: { [weak self] _, _ in
+                                UserDefaults.standard.set(index, forKey: key)
+                                self?.choosingAuraFont = false
+                                self?.state?.updated(transition: .immediate)
+                            }
+                        )))
+                    }
+                } else {
+                    items.append(.action(ContextMenuActionItem(
+                        id: AnyHashable("aura.font"), text: "Шрифт моих сообщений",
+                        icon: { theme in UIImage(systemName: "textformat")?.withTintColor(theme.contextMenu.primaryColor) },
+                        action: { [weak self] _, _ in
+                            self?.choosingAuraFont = true
+                            self?.state?.updated(transition: .immediate)
+                        }
+                    )))
+                }
+            }
+
             let actionsStackNode: ContextControllerActionsStackNode
             if let current = self.actionsStackNode {
                 actionsStackNode = current

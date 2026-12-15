@@ -13,6 +13,7 @@ import PresentationDataUtils
 import UndoUI
 import PremiumUI
 import TelegramPresentationData
+import LocalAuthentication
 import TelegramStringFormatting
 import ChatTimerScreen
 import NotificationPeerExceptionController
@@ -367,6 +368,21 @@ public func chatContextMenuItems(context: AccountContext, peerId: EnginePeer.Id,
                             }
                         }
                         
+                        if !isSavedMessages, peerId.namespace == Namespaces.Peer.CloudUser, case let .user(person) = peer,
+                           person.botInfo == nil, !person.isDeleted, !AuraContacts.locked(context.account.peerId.toInt64(), peerId.toInt64()) {
+                            let accountId = context.account.peerId.toInt64()
+                            let chatId = peerId.toInt64()
+                            items.append(.action(ContextMenuActionItem(text: "Защитить вход в чат", icon: { theme in
+                                UIImage(systemName: "lock.shield")?.withTintColor(theme.contextMenu.primaryColor)
+                            }, action: { _, done in
+                                done(.default)
+                                let authentication = LAContext()
+                                authentication.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Защитить чат AuraGram") { approved, _ in
+                                    guard approved else { return }
+                                    DispatchQueue.main.async { AuraContacts.setLocked(accountId, chatId, true) }
+                                }
+                            })))
+                        }
                         if !isCommunity {
                             if isUnread {
                                 items.append(.action(ContextMenuActionItem(text: strings.ChatList_Context_MarkAsRead, icon: { theme in generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/MarkAsRead"), color: theme.contextMenu.primaryColor) }, action: { _, f in

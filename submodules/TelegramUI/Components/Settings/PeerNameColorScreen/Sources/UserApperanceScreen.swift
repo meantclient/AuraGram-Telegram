@@ -551,7 +551,7 @@ final class UserAppearanceScreenComponent: Component {
                     return
                 }
                 
-                if currency == .stars, auraStarPreview(context: component.context, controller: controller, title: uniqueGift.slug, amount: (acceptedPrice ?? resellAmount).amount.value) { return }
+                if currency == .stars, auraStarPreview(context: component.context, controller: controller, title: uniqueGift.slug, amount: (acceptedPrice ?? resellAmount).amount.value, gift: .unique(uniqueGift)) { return }
                 let proceed: () -> Void = { [weak self] in
                     guard let self else {
                         return

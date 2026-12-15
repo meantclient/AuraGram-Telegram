@@ -309,9 +309,14 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
         }))
     }
     if let starsState = data.starsState {
-        if !isPremiumDisabled || abs(starsState.balance.value) > 0 {
+        let auraId = context.account.peerId.id._internalGetInt64Value()
+        let visualBalance = AuraStarMode.real(auraId) ? nil : AuraStarMode.balance(auraId)
+        if !isPremiumDisabled || abs(starsState.balance.value) > 0 || (visualBalance ?? 0) > 0 {
             let balanceText: NSAttributedString
-            if abs(starsState.balance.value) > 0 {
+            if let visualBalance {
+                let formatted = formatStarsAmountText(StarsAmount(value: visualBalance, nanos: 0), dateTimeFormat: presentationData.dateTimeFormat)
+                balanceText = NSAttributedString(string: "\(formatted) ★ Аура", font: Font.regular(15), textColor: presentationData.theme.list.itemSecondaryTextColor)
+            } else if abs(starsState.balance.value) > 0 {
                 let formattedLabel = formatStarsAmountText(starsState.balance, dateTimeFormat: presentationData.dateTimeFormat)
                 let smallLabelFont = Font.regular(floor(presentationData.listsFontSize.itemListBaseFontSize / 17.0 * 13.0))
                 let labelFont = Font.regular(presentationData.listsFontSize.itemListBaseFontSize)

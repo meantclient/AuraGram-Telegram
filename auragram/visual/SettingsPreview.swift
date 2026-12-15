@@ -233,6 +233,16 @@ private final class PreviewHubController: UIViewController {
             target.sendActions(for: .touchUpInside)
         }
         precondition(!AuraStarMode.real(888888))
+        precondition(control(in: visual.view, named: "aura.visual.balance") != nil)
+        precondition(AuraStarMode.balance(888888) == 1000000)
+        let badges = AuraProfileBadges()
+        let issued = ["bughunter", "developer", "supporter", "manager"]
+        precondition(badges.configure(selected: "bughunter", issued: issued, premium: true, available: 120) == 112)
+        precondition(badges.subviews.count == 4 && badges.subviews[1].accessibilityLabel == "Bug Hunter")
+        precondition(badges.configure(selected: nil, issued: issued, premium: false, available: 32) == 28)
+        precondition(badges.subviews.count == 1 && (badges.subviews.first as? UIButton)?.menu != nil)
+        precondition(badges.configure(selected: nil, issued: [], premium: false, available: 120) == 0)
+        precondition(badges.isHidden)
         tap("aura.visual.mark", on: visual)
         precondition(AuraGramAppearance.modBool("hideAuraPrefix"))
         tap("aura.visual.pay", on: visual)

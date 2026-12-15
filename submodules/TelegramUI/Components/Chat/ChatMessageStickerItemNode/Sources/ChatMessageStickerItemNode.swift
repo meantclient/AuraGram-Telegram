@@ -1108,6 +1108,7 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
                     strongSelf.updateAttachedDateHeader(hasDate: dateHeaderAtBottom.hasDate, hasPeer: dateHeaderAtBottom.hasTopic)
                     
                     transition.updateFrame(node: strongSelf.imageNode, frame: updatedImageFrame)
+                    AuraOptions.emojiGlow(strongSelf.imageNode.layer, active: isEmoji)
                     
                     if let bubblelessHeader {
                         let headerNode = bubblelessHeader.apply()

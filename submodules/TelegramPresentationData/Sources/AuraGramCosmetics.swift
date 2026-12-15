@@ -248,7 +248,7 @@ public enum AuraGramCosmetics {
         value.gradient = profile.activeGradientId
         value.particles = profile.particlesEffect
         value.title = profile.customTitle?.components(separatedBy: .newlines).joined(separator: " ")
-        value.stars = profile.fakeStarsDisplay
+        // The visual wallet is private to this installation.
         value.premium = profile.fakePremium
         if let item = profile.visualNFTs.first(where: { $0.id == profile.activeNFTId }) {
             value.nft = "\(item.name) #\(item.number)"

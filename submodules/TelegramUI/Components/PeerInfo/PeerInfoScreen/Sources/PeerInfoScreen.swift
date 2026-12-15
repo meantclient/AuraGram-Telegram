@@ -546,7 +546,7 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
         
         super.init()
         
-        for name in [AuraOptions.captureChanged, AuraGramCloudGifts.styleChanged, AuraGramAppearance.changed, UIAccessibility.reduceMotionStatusDidChangeNotification] {
+        for name in [AuraOptions.captureChanged, AuraStarMode.changed, AuraGramCloudGifts.styleChanged, AuraGramAppearance.changed, UIAccessibility.reduceMotionStatusDidChangeNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(self.auraProfileChanged), name: name, object: nil)
         }
         self.paneContainerNode.parentController = controller

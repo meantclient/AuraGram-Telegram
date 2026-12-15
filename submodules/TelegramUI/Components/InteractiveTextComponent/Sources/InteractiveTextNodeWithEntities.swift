@@ -1,3 +1,4 @@
+import TelegramPresentationData
 import Foundation
 import UIKit
 import AsyncDisplayKit
@@ -349,6 +350,7 @@ public final class InteractiveTextNodeWithEntities {
                         
                         itemLayerTransition.updateAlpha(layer: itemLayerData.itemLayer, alpha: item.isHiddenBySpoiler ? 0.0 : 1.0)
                         
+                        AuraOptions.emojiGlow(itemLayerData.itemLayer, active: !item.isHiddenBySpoiler)
                         itemLayerData.itemLayer.frame = itemFrame
                         itemLayerData.rect = itemFrame.offsetBy(dx: -segmentParams.item.contentOffset.x, dy: -segmentParams.item.contentOffset.y)
                     }

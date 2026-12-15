@@ -70,7 +70,7 @@ public func buyStarGiftImpl(
         
         if currency == .stars, !AuraStarMode.real(context.account.peerId.id._internalGetInt64Value()) {
             beforeCompletion()
-            _ = auraStarPreview(context: context, controller: getController(), title: uniqueGift.slug, amount: finalPrice.amount.value)
+            _ = auraStarPreview(context: context, controller: getController(), title: uniqueGift.slug, amount: finalPrice.amount.value, gift: .unique(uniqueGift))
             return
         }
         let proceed: () -> Void = {

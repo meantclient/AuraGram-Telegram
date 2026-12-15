@@ -31,6 +31,7 @@ public final class AuraChatListRefresh {
         let accent = AuraGramAppearance.accentHex
         let groups = AuraGramAppearance.chatCardsEnabled
         let glow = AuraGramAppearance.modBool("unreadGlow")
+        let locks = UserDefaults.standard.string(forKey: "auragram.lockRevision")
     }
 
     private var current = Options()

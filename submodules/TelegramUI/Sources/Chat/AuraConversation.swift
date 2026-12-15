@@ -97,9 +97,16 @@ final class AuraConversation: NSObject {
         if let cover { owner.view.bringSubviewToFront(cover) }
         update()
     }
+    private var pausedAt: TimeInterval?
     func resume() {
         guard let owner else { return }
         active = true
+        if let pausedAt, locked {
+            let mode = AuraOptions.choice("chatLockTime")
+            let interval: TimeInterval = mode == 1 ? 30 : (mode == 2 ? 120 : 0)
+            if ProcessInfo.processInfo.systemUptime - pausedAt >= interval { conceal() }
+        }
+        pausedAt = nil
         if let cover { owner.view.bringSubviewToFront(cover) }
         started = Date()
         if loaded { begin() }
@@ -115,7 +122,9 @@ final class AuraConversation: NSObject {
         }
     }
     func pause() {
+        if active { pausedAt = ProcessInfo.processInfo.systemUptime }
         active = false
+        if locked && AuraOptions.choice("chatLockTime") == 0 { conceal() }
         clip?.stop()
         ticker?.invalidate()
         cancel()
@@ -127,7 +136,7 @@ final class AuraConversation: NSObject {
         cancel()
         clip?.stop()
         stopHistory()
-        if locked && active {
+        if locked {
             if let navigation = owner?.presentedViewController as? UINavigationController, navigation.viewControllers.first is AuraChatTools { navigation.dismiss(animated:false) }
             conceal()
         }
@@ -244,7 +253,15 @@ final class AuraConversation: NSObject {
         let n = timeline.streak(today:day)
         let needsReply = timeline.days[day]?.both != true
         let value = n >= 3 ? (needsReply ? " 🔥 \(n) ⏳ " : " 🔥 \(n) ") : " ◈ "
-        if flame.title(for:.normal) != value { flame.setTitle(value,for:.normal) }
+        if flame.title(for:.normal) != value {
+            flame.setTitle(value,for:.normal)
+            if n >= 3 && AuraOptions.motion {
+                let pop = CAKeyframeAnimation(keyPath: "transform.scale")
+                pop.values = [0.94,1.12,1]
+                pop.duration = 0.32
+                flame.layer.add(pop,forKey:"aura.streak")
+            }
+        }
         flame.accessibilityLabel = "Инструменты чата. Серия \(n) дн."
     }
     func countdown(_ chat:ChatControllerImpl, seconds:Int, send:@escaping () -> Void) {
@@ -314,7 +331,7 @@ final class AuraConversation: NSObject {
     private func updateLock(enabled: Bool, for id: Int64) {
         self.verify { [weak self] in
             guard let self, self.peer?.toInt64() == id else { return }
-            UserDefaults.standard.set(enabled, forKey: AuraContacts.lockKey(self.account, id))
+            AuraContacts.setLocked(self.account, id, enabled)
             if enabled { self.conceal() } else { self.unlock() }
         }
     }
@@ -446,6 +463,12 @@ private final class AuraChatTools: UITableViewController {
         let today = days[day]
         label(count >= 3 ? "🔥 Серия · \(count) дн." : "До огонька · \(3-count) дн.",23,.label)
         label(today?.both == true ? "Сегодня вы оба ответили" : (today?.sent ?? 0) > 0 ? "Осталось дождаться ответа" : "Для серии пишите друг другу каждый день",14,.secondaryLabel)
+        let goal = [3, 7, 14, 30, 50, 100, 200, 365].first(where: { $0 > count }) ?? (count / 100 + 1) * 100
+        label("Следующая цель · \(count) из \(goal) дней", 13, .secondaryLabel)
+        let progress = UIProgressView(progressViewStyle: .default)
+        progress.progressTintColor = count < 7 ? .systemOrange : (count < 30 ? .systemRed : .systemPurple)
+        progress.setProgress(Float(count) / Float(goal), animated: AuraOptions.motion)
+        stack.addArrangedSubview(progress)
         let chart = UIStackView()
         chart.spacing = 6
         chart.distribution = .fillEqually
@@ -471,6 +494,9 @@ private final class AuraChatTools: UITableViewController {
         }
         label("7 дней до сегодня · оранжевым отмечены взаимные",12,.secondaryLabel)
         label("Дней общения \(days.count)   ↑ \(days.values.reduce(0){ $0+$1.sent })   ↓ \(days.values.reduce(0){ $0+$1.received })",16,.label)
+        let required = stack.systemLayoutSizeFitting(CGSize(width: stack.bounds.width, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
+        header.frame.size.height = ceil(required.height) + 22
+        stack.frame = header.bounds.insetBy(dx: 22, dy: 8)
         tableView.tableHeaderView = header
     }
     @objc private func close() { dismiss(animated:true) }

@@ -14,6 +14,15 @@ final class AuraGramCloudGiftsController: UIViewController {
     private lazy var designer = AuraGramGiftDesigner(context: self.context)
     #endif
     private let scroll = UIScrollView()
+    private let issue = UIButton(type: .custom)
+    private let backdrop = CAGradientLayer()
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        backdrop.frame = view.bounds
+        CATransaction.commit()
+    }
     private let stack = UIStackView()
     private let creator = UIStackView()
     private let accountPanel = UIStackView()
@@ -92,7 +101,7 @@ final class AuraGramCloudGiftsController: UIViewController {
 
     private func label(_ text: String, header: Bool = false) -> UILabel {
         let view = UILabel()
-        view.font = .preferredFont(forTextStyle: header ? .headline : .subheadline)
+        view.font = AuraGramUI.font(header ? 17 : 14, weight: header ? .bold : .medium)
         view.adjustsFontForContentSizeCategory = true
         view.textColor = header ? .label : .secondaryLabel
         view.numberOfLines = 0
@@ -106,7 +115,7 @@ final class AuraGramCloudGiftsController: UIViewController {
         field.keyboardType = type
         field.autocapitalizationType = .none
         field.autocorrectionType = .no
-        field.backgroundColor = .secondarySystemGroupedBackground
+        field.backgroundColor = AuraGramThemePalette.current().cardElevated
         field.layer.cornerRadius = 13
         field.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 14, height: 1))
         field.leftViewMode = .always
@@ -131,9 +140,21 @@ final class AuraGramCloudGiftsController: UIViewController {
         super.viewDidLoad()
         self.title = "Синхронизация"
         self.navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(self.closePage))
-        self.view.backgroundColor = .systemGroupedBackground
+        let palette = AuraGramThemePalette.current()
+        self.overrideUserInterfaceStyle = .dark
+        self.view.backgroundColor = palette.backgroundBottom
+        self.view.tintColor = palette.accent
+        self.backdrop.colors = [palette.backgroundTop.cgColor, palette.backgroundBottom.cgColor]
+        self.view.layer.insertSublayer(self.backdrop, at: 0)
+        self.tabs.selectedSegmentTintColor = palette.activeTile
+        self.tabs.setTitleTextAttributes([.foregroundColor: palette.activeTileText], for: .selected)
         let scroll = self.scroll
         scroll.keyboardDismissMode = .interactive
+        let accessory = UIToolbar()
+        accessory.items = [UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil),
+            UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(self.finishEditing))]
+        accessory.sizeToFit()
+        for field in [self.recipient, self.number, self.template, self.revokeId] { field.inputAccessoryView = accessory }
         self.view.addSubview(scroll)
         NotificationCenter.default.addObserver(self, selector: #selector(self.keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(self.keyboardChanged(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
@@ -193,9 +214,16 @@ final class AuraGramCloudGiftsController: UIViewController {
         self.number.addTarget(self, action: #selector(self.updateNumber), for: .editingChanged)
         self.creator.addArrangedSubview(self.fieldHeading("Получатель", action: "Себе", selector: #selector(self.fillSelf)))
         self.field(self.recipient, "@имя или Telegram ID", .asciiCapable, in: self.creator)
-        let issue = UIButton(type: .custom)
-        self.button(issue, "Проверить и выдать", #selector(self.issueTapped))
-        self.creator.addArrangedSubview(issue)
+        self.button(issue, "Проверить и выдать", #selector(self.issueTapped), color: palette.accent)
+        issue.setTitleColor(palette.activeTileText, for: .normal)
+        issue.layer.cornerRadius = 25
+        issue.translatesAutoresizingMaskIntoConstraints = false
+        self.view.addSubview(issue)
+        NSLayoutConstraint.activate([
+            issue.leadingAnchor.constraint(equalTo: scroll.leadingAnchor, constant: 20),
+            issue.trailingAnchor.constraint(equalTo: scroll.trailingAnchor, constant: -20),
+            issue.bottomAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.bottomAnchor, constant: -8)
+        ])
         self.creator.addArrangedSubview(self.fieldHeading("Из ссылки", action: "Вставить", selector: #selector(self.pasteGift)))
         self.field(self.template, "t.me/nft/PlushPepe-1234", .URL, in: self.creator)
         self.template.addTarget(self, action: #selector(self.sourceEdited), for: .editingChanged)
@@ -311,12 +339,15 @@ final class AuraGramCloudGiftsController: UIViewController {
         guard let window = self.view.window, let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
         let keyboard = self.scroll.convert(frame, from: window.screen.coordinateSpace)
         let overlap = notification.name == UIResponder.keyboardWillHideNotification ? 0 : self.scroll.bounds.intersection(keyboard).height
-        self.scroll.contentInset.bottom = overlap
-        self.scroll.verticalScrollIndicatorInsets.bottom = overlap
+        self.issue.isHidden = self.creator.isHidden || overlap > 0
+        self.scroll.contentInset.bottom = self.issue.isHidden ? overlap : 70
+        self.scroll.verticalScrollIndicatorInsets.bottom = self.scroll.contentInset.bottom
         if overlap > 0, let field = [self.recipient, self.template, self.number, self.revokeId].first(where: { $0.isFirstResponder }) {
             self.scroll.scrollRectToVisible(field.convert(field.bounds, to: self.scroll).insetBy(dx: 0, dy: -12), animated: !UIAccessibility.isReduceMotionEnabled)
         }
     }
+
+    @objc private func finishEditing() { self.view.endEditing(true) }
 
     @objc private func closePage() {
         self.dismiss(animated: !UIAccessibility.isReduceMotionEnabled)
@@ -362,6 +393,9 @@ final class AuraGramCloudGiftsController: UIViewController {
         self.title = tab == 1 ? "Выдать подарок" : (tab == 2 ? "Выданные подарки" : "Синхронизация")
         self.accountPanel.isHidden = tab != 0
         self.creator.isHidden = tab != 1
+        self.issue.isHidden = tab != 1
+        self.scroll.contentInset.bottom = tab == 1 ? 70 : 0
+        self.scroll.verticalScrollIndicatorInsets.bottom = self.scroll.contentInset.bottom
         self.history.isHidden = tab != 2
         self.scroll.setContentOffset(CGPoint(x: 0, y: -self.scroll.adjustedContentInset.top), animated: false)
         #if !AURAGRAM_PREVIEW
@@ -451,6 +485,8 @@ final class AuraGramCloudGiftsController: UIViewController {
     private func busy(_ text: String?) {
         self.status.text = text ?? (self.connected ? (self.isCreator ? "Подключено · Создатель" : "Подключено") : (self.requestedIssue ? "Для выдачи подтверди аккаунт создателя" : "Аккаунт не подключён"))
         self.stack.isUserInteractionEnabled = text == nil
+        self.issue.isEnabled = text == nil
+        self.issue.alpha = text == nil ? 1 : 0.6
         self.connect.alpha = text == nil ? 1 : 0.6
     }
 
