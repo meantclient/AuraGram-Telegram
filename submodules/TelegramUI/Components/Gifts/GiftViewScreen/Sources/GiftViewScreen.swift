@@ -3446,7 +3446,8 @@ private final class GiftViewSheetContent: CombinedComponent {
             }
             
             let context = self.context
-            if price.currency == .stars, auraStarPreview(context: context, controller: self.getController(), title: "Предложение за подарок", amount: price.amount.value) { return }
+            let starCost = (price.currency == .stars ? price.amount.value : 0) + (allowPaidStars ?? 0)
+            if starCost > 0, auraStarPreview(context: context, controller: self.getController(), title: "Предложение за подарок", amount: starCost) { return }
             let proceed = { [weak self, weak starsContext] in
                 guard let self else {
                     return

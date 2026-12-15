@@ -480,7 +480,7 @@ private func sendUploadedMessageContent(
                 } else if let attribute = attribute as? ForwardVideoTimestampAttribute {
                     flags |= Int32(1 << 20)
                     videoTimestamp = attribute.timestamp
-                } else if let attribute = attribute as? PaidStarsMessageAttribute {
+                } else if let attribute = attribute as? PaidStarsMessageAttribute, AuraStarMode.real(accountPeerId.id._internalGetInt64Value()) {
                     allowPaidStars = attribute.stars.value
                 } else if let attribute = attribute as? SuggestedPostMessageAttribute {
                     suggestedPost = attribute.apiSuggestedPost(fixMinTime: Int32(Date().timeIntervalSince1970 + 10))
@@ -744,7 +744,7 @@ private func sendUploadedGroupedMessageContent(
                 scheduleTime = attribute.scheduleTime
             } else if let attribute = attribute as? SendAsMessageAttribute {
                 sendAsPeerId = attribute.peerId
-            } else if let attribute = attribute as? PaidStarsMessageAttribute {
+            } else if let attribute = attribute as? PaidStarsMessageAttribute, AuraStarMode.real(accountPeerId.id._internalGetInt64Value()) {
                 allowPaidStars = attribute.stars.value * Int64(contents.count)
             }
         }
@@ -930,7 +930,7 @@ private func sendMessageContent(account: Account, peerId: PeerId, attributes: [M
                     }
                 } else if let attribute = attribute as? SendAsMessageAttribute {
                     sendAsPeerId = attribute.peerId
-                } else if let attribute = attribute as? PaidStarsMessageAttribute {
+                } else if let attribute = attribute as? PaidStarsMessageAttribute, AuraStarMode.real(account.peerId.id._internalGetInt64Value()) {
                     allowPaidStars = attribute.stars.value
                 } else if let attribute = attribute as? SuggestedPostMessageAttribute {
                     suggestedPost = attribute.apiSuggestedPost(fixMinTime: Int32(Date().timeIntervalSince1970 + 10))

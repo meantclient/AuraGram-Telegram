@@ -5468,6 +5468,7 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
 
                                     if let globalPostSearchStateValue = self.globalPostSearchStateValue, globalPostSearchStateValue.remainingFreeSearches == 0 {
                                         price = Int(globalPostSearchStateValue.price.value)
+                                        if globalPostSearchStateValue.price.value > 0, auraStarPreview(context: self.context, controller: self.navigationController?.topViewController as? ViewController, title: "Поиск по публикациям", amount: globalPostSearchStateValue.price.value) { return }
                                     }
 
                                     self.approvedGlobalPostQueryState.set(ApprovedGlobalPostQueryState(

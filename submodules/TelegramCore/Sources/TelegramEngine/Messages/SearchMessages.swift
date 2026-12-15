@@ -480,7 +480,8 @@ func _internal_searchMessages(account: Account, location: SearchMessagesLocation
                 folderId = nil
             }
         
-            if case let .globalPosts(allowPaidStars) = scope {
+            if case let .globalPosts(approvedPrice) = scope {
+                let allowPaidStars = AuraStarMode.real(account.peerId.id._internalGetInt64Value()) ? approvedPrice : nil
                 remoteSearchResult = account.postbox.transaction { transaction -> (Int32, MessageIndex?, Api.InputPeer) in
                     var lowerBound: MessageIndex?
                     if let state = state, let message = state.main.messages.last {

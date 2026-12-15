@@ -208,15 +208,52 @@ private final class PreviewHubController: UIViewController {
                         self.navigationController?.pushViewController(visual, animated: false)
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                             self.capture(name: "section-visual.png", to: docs)
-                            let privacy = PreviewSectionController(section: .privacy)
-                            self.navigationController?.pushViewController(privacy, animated: false)
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                                self.capture(name: "section-privacy.png", to: docs)
-                                let onboarding = PreviewOnboardingController()
-                                self.navigationController?.pushViewController(onboarding, animated: false)
-                            }
+                            self.checkVisualControls(visual, docs: docs)
                         }
                     }
+                }
+            }
+        }
+    }
+
+    private func checkVisualControls(_ visual: UIViewController, docs: URL) {
+        func control(in root: UIView, named name: String) -> UIControl? {
+            if root.accessibilityIdentifier == name || (root as? UIButton)?.currentTitle == name {
+                return root as? UIControl
+            }
+            for child in root.subviews {
+                if let result = control(in: child, named: name) { return result }
+            }
+            return nil
+        }
+        func tap(_ name: String, on controller: UIViewController) {
+            guard let target = control(in: controller.view, named: name) else {
+                preconditionFailure("Missing control: " + name)
+            }
+            target.sendActions(for: .touchUpInside)
+        }
+        precondition(!AuraStarMode.real(888888))
+        tap("aura.visual.mark", on: visual)
+        precondition(AuraGramAppearance.modBool("hideAuraPrefix"))
+        tap("aura.visual.pay", on: visual)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
+            guard let dialog = visual.presentedViewController ?? visual.navigationController?.presentedViewController else {
+                preconditionFailure("Missing payment confirmation")
+            }
+            precondition(!AuraStarMode.real(888888))
+            self.capture(name: "section-confirm.png", to: docs)
+            tap("Отмена", on: dialog)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+                precondition(!AuraStarMode.real(888888))
+                self.capture(name: "section-cancel.png", to: docs)
+                tap("aura.visual.mark", on: visual)
+                precondition(!AuraGramAppearance.modBool("hideAuraPrefix"))
+                let privacy = PreviewSectionController(section: .privacy)
+                self.navigationController?.pushViewController(privacy, animated: false)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    self.capture(name: "section-privacy.png", to: docs)
+                    let onboarding = PreviewOnboardingController()
+                    self.navigationController?.pushViewController(onboarding, animated: false)
                 }
             }
         }

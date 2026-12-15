@@ -1319,6 +1319,8 @@ final class AuraGramSectionPageView: UIView {
                 guard let self else { return }
                 showInfoSheet(title: "Покупки за звёзды", message: "В режиме примерки заказы, подарки, платные реакции и сообщения не отправляются. Доступ к материалам и подпискам не меняется. Действующие подписки могут продлеваться автоматически. Настройка действует для этого аккаунта на этом устройстве.", env: self.env)
             })
+        marker.accessibilityIdentifier = "aura.visual.mark"
+        payment.accessibilityIdentifier = "aura.visual.pay"
         self.stack.addArrangedSubview(makeGroupedCard(rows: [marker, payment], palette: palette))
         let previews = AuraStarMode.previews(account)
         if let latest = previews.first {

@@ -93,9 +93,11 @@ try:
     deadline = time.monotonic() + 180
     while not (documents / 'settings-done.txt').exists():
         if time.monotonic() > deadline:
+            for src in documents.glob("*.png"):
+                shutil.copyfile(src, OUT / src.name)
             raise RuntimeError('Settings preview did not finish capturing screens')
         time.sleep(0.25)
-    for name in ['connections.png', 'max-chats.png', 'cloud-connect.png', 'cloud-creator.png', 'cloud-design.png', 'cloud-bottom-light.png', 'hub-top.png', 'hub-bottom.png', 'section-appearance.png', 'section-badges.png', 'section-visual.png', 'section-privacy.png', 'onboarding-0.png', 'onboarding-1.png', 'onboarding-2.png', 'onboarding-3.png']:
+    for name in ['connections.png', 'max-chats.png', 'cloud-connect.png', 'cloud-creator.png', 'cloud-design.png', 'cloud-bottom-light.png', 'hub-top.png', 'hub-bottom.png', 'section-appearance.png', 'section-badges.png', 'section-visual.png', 'section-confirm.png', 'section-cancel.png', 'section-privacy.png', 'onboarding-0.png', 'onboarding-1.png', 'onboarding-2.png', 'onboarding-3.png']:
         src = documents / name
         assert src.exists(), f'Missing screenshot {name}'
         shutil.copyfile(src, OUT / name)

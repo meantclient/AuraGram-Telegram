@@ -42,7 +42,7 @@ func _internal_sendStarGiftOffer(account: Account, peerId: EnginePeer.Id, slug: 
         guard let inputPeer else {
             return .fail(.generic)
         }
-        guard amount.currency != .stars || AuraStarMode.real(account.peerId.id._internalGetInt64Value()) else { return .fail(.generic) }
+        guard (amount.currency != .stars && (allowPaidStars ?? 0) <= 0) || AuraStarMode.real(account.peerId.id._internalGetInt64Value()) else { return .fail(.generic) }
         return account.network.request(Api.functions.payments.sendStarGiftOffer(flags: flags, peer: inputPeer, slug: slug, price: amount.apiAmount, duration: duration, randomId: Int64.random(in: .min ..< .max), allowPaidStars: allowPaidStars))
         |> mapError { _ -> SendStarGiftOfferError in
             return .generic
