@@ -140,16 +140,16 @@ private final class PreviewHubController: UIViewController {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                             self.capture(name: "cloud-design.png", to: docs)
                         }
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
-                        gifts.navigationController?.overrideUserInterfaceStyle = .light
-                        gifts.previewHistory()
-                        gifts.view.layoutIfNeeded()
-                        gifts.previewScrollToEnd()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                            self.capture(name: "cloud-bottom-light.png", to: docs)
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                                gifts.dismiss(animated: true) { self.captureConnections(docs) }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                            gifts.navigationController?.overrideUserInterfaceStyle = .light
+                            gifts.previewHistory()
+                            gifts.view.layoutIfNeeded()
+                            gifts.previewScrollToEnd()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                                self.capture(name: "cloud-bottom-light.png", to: docs)
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                                    gifts.dismiss(animated: true) { self.captureConnections(docs) }
+                                }
                             }
                         }
                     }

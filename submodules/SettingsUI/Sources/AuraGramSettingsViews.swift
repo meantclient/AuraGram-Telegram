@@ -1137,15 +1137,29 @@ final class AuraGramSectionPageView: UIView {
             let nick = AuraGramUI.label(name,size:22,weight:.heavy,color:nickColor,lines:1,align:.center)
             nick.adjustsFontSizeToFitWidth = true
             let preview = AuraGramUI.makeCard(palette:palette,radius:25)
-            preview.addSubview(nick)
-            nick.translatesAutoresizingMaskIntoConstraints = false
-            NSLayoutConstraint.activate([nick.centerYAnchor.constraint(equalTo:preview.centerYAnchor),nick.leadingAnchor.constraint(equalTo:preview.leadingAnchor,constant:14),nick.trailingAnchor.constraint(equalTo:preview.trailingAnchor,constant:-14),preview.heightAnchor.constraint(equalToConstant:92)])
+            nick.minimumScaleFactor = 0.75
+            nick.lineBreakMode = .byTruncatingTail
+            let earned = UserDefaults.standard.stringArray(forKey:"auragram.earned.\(self.env.cloudId)") ?? []
+            let badges = AuraProfileBadges()
+            let width = badges.configure(selected: profile.activeBadgeId, issued: earned, premium: profile.fakePremium, available: 112)
+            let row = UIStackView(arrangedSubviews: [nick, badges])
+            row.spacing = 4
+            row.alignment = .center
+            preview.addSubview(row)
+            row.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                row.centerXAnchor.constraint(equalTo: preview.centerXAnchor),
+                row.centerYAnchor.constraint(equalTo: preview.centerYAnchor),
+                row.leadingAnchor.constraint(greaterThanOrEqualTo: preview.leadingAnchor, constant: 14),
+                badges.widthAnchor.constraint(equalToConstant: width),
+                badges.heightAnchor.constraint(equalToConstant: 38),
+                preview.heightAnchor.constraint(equalToConstant: 92)
+            ])
             self.stack.addArrangedSubview(preview)
             self.stack.addArrangedSubview(makeGroupedCard(rows:[
                 AuraGramRowView(icon:"person.badge.shield.checkmark.fill",title:"Аккаунт и значки",subtitle:"Проверить выдачи и открыть Aura ID",palette:palette,onTap:{ [weak self] in self?.env.onCommunity(false) }),
                 AuraGramRowView(icon:"gift.fill",title:"Подарочный код",subtitle:"Активировать промокод",palette:palette,onTap:{ [weak self] in self?.presentPromoRedeemModal(palette:palette) })
             ],palette:palette))
-            let earned = UserDefaults.standard.stringArray(forKey:"auragram.earned.\(self.env.cloudId)") ?? []
             let unlockedBadges = AuraGramCosmetics.badges.filter { profile.unlockedBadges.contains($0.id) || earned.contains($0.id) }
             if unlockedBadges.isEmpty {
                 self.stack.addArrangedSubview(makeGroupedCard(rows: [

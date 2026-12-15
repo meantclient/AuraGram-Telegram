@@ -15,6 +15,7 @@ final class AuraGramCloudGiftsController: UIViewController {
     #endif
     private let scroll = UIScrollView()
     private let issue = UIButton(type: .custom)
+    private weak var issueFooter: UIView?
     private let backdrop = CAGradientLayer()
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
@@ -142,6 +143,12 @@ final class AuraGramCloudGiftsController: UIViewController {
         self.navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(self.closePage))
         let palette = AuraGramThemePalette.current()
         self.overrideUserInterfaceStyle = .dark
+        let bar = UINavigationBarAppearance()
+        bar.configureWithTransparentBackground()
+        bar.titleTextAttributes = [.foregroundColor: palette.primaryText, .font: AuraGramUI.font(17, weight: .bold)]
+        self.navigationItem.standardAppearance = bar
+        self.navigationItem.scrollEdgeAppearance = bar
+        self.navigationItem.compactAppearance = bar
         self.view.backgroundColor = palette.backgroundBottom
         self.view.tintColor = palette.accent
         self.backdrop.colors = [palette.backgroundTop.cgColor, palette.backgroundBottom.cgColor]
@@ -218,8 +225,17 @@ final class AuraGramCloudGiftsController: UIViewController {
         issue.setTitleColor(palette.activeTileText, for: .normal)
         issue.layer.cornerRadius = 25
         issue.translatesAutoresizingMaskIntoConstraints = false
-        self.view.addSubview(issue)
+        let footer = UIView()
+        footer.backgroundColor = palette.backgroundBottom
+        footer.translatesAutoresizingMaskIntoConstraints = false
+        self.view.addSubview(footer)
+        footer.addSubview(issue)
+        self.issueFooter = footer
         NSLayoutConstraint.activate([
+            footer.topAnchor.constraint(equalTo: issue.topAnchor, constant: -6),
+            footer.bottomAnchor.constraint(equalTo: self.view.bottomAnchor),
+            footer.leadingAnchor.constraint(equalTo: self.view.leadingAnchor),
+            footer.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
             issue.leadingAnchor.constraint(equalTo: scroll.leadingAnchor, constant: 20),
             issue.trailingAnchor.constraint(equalTo: scroll.trailingAnchor, constant: -20),
             issue.bottomAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.bottomAnchor, constant: -8)
@@ -340,6 +356,7 @@ final class AuraGramCloudGiftsController: UIViewController {
         let keyboard = self.scroll.convert(frame, from: window.screen.coordinateSpace)
         let overlap = notification.name == UIResponder.keyboardWillHideNotification ? 0 : self.scroll.bounds.intersection(keyboard).height
         self.issue.isHidden = self.creator.isHidden || overlap > 0
+        self.issueFooter?.isHidden = self.issue.isHidden
         self.scroll.contentInset.bottom = self.issue.isHidden ? overlap : 70
         self.scroll.verticalScrollIndicatorInsets.bottom = self.scroll.contentInset.bottom
         if overlap > 0, let field = [self.recipient, self.template, self.number, self.revokeId].first(where: { $0.isFirstResponder }) {
@@ -394,6 +411,7 @@ final class AuraGramCloudGiftsController: UIViewController {
         self.accountPanel.isHidden = tab != 0
         self.creator.isHidden = tab != 1
         self.issue.isHidden = tab != 1
+        self.issueFooter?.isHidden = self.issue.isHidden
         self.scroll.contentInset.bottom = tab == 1 ? 70 : 0
         self.scroll.verticalScrollIndicatorInsets.bottom = self.scroll.contentInset.bottom
         self.history.isHidden = tab != 2
