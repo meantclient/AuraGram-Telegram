@@ -279,10 +279,13 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
         ])
         heading("Мой профиль")
         self.tiles([
-            self.tile("person.crop.circle.fill", "Мой Aura ID", palette, tinted: true) { [weak self] in self?.env.onCommunity(false) },
+            link("sparkles", "Визуал", .visual, tinted: true),
             link("rosette", "Мои бейджи", .badges)
-        ], leading: 0.55)
+        ], leading: 0.44)
         self.bentoStack.addArrangedSubview(makeGroupedCard(rows: [
+            AuraGramRowView(icon: "person.crop.circle.fill", title: "Мой Aura ID", subtitle: "Статус, достижения, витрина и новости", palette: palette, onTap: { [weak self] in
+                self?.env.onCommunity(false)
+            }),
             AuraGramRowView(icon: "icloud.fill", title: "Синхронизация", subtitle: "Подключить аккаунт и опубликовать оформление", palette: palette, onTap: { [weak self] in
                 self?.env.onOpenCloudGifts(false)
             })
@@ -527,7 +530,8 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
             AuraGramSearchEntry(icon: "network", title: "Telegram без VPN", subtitle: "Подобрать публичный прокси", keywords: "proxy прокси vpn впн подключение", action: { [weak self] in self?.env.onFindProxy() }),
             AuraGramSearchEntry(icon: "message.fill", title: "Чаты MAX", subtitle: "MAX Web и ссылки на чаты", keywords: "макс мах max общение переписка", action: { [weak self] in self?.env.onOpenMAX() }),
             AuraGramSearchEntry(icon: "server.rack", title: "Мои прокси", subtitle: "MTProto и SOCKS5", keywords: "proxy прокси vpn впн подключение", action: { [weak self] in self?.env.onOpenProxy() }),
-            AuraGramSearchEntry(icon: "rosette", title: "Мои бейджи, рамки и NFT", subtitle: "Значки, градиент ника, НФТ и промокод", keywords: "аккаунт бейджи значки рамка градиент ника nft нфт промокод", action: { [weak self] in self?.env.onOpenSection(.badges) }),
+            AuraGramSearchEntry(icon: "sparkles", title: "Визуал", subtitle: "NFT, Premium, звёзды и эффекты профиля", keywords: "визуал telegram тг nft нфт прем премиум premium звезды звёзды stars подарки рамка аватара частицы подпись титул баннер gif", action: { [weak self] in self?.env.onOpenSection(.visual) }),
+            AuraGramSearchEntry(icon: "rosette", title: "Мои бейджи", subtitle: "Значки, градиент и цвет ника", keywords: "аккаунт бейджи значки градиент ника цвет промокод", action: { [weak self] in self?.env.onOpenSection(.badges) }),
             AuraGramSearchEntry(icon: "slider.horizontal.3", title: "Дополнительно и о моде", subtitle: "Экспорт настроек, сброс, первый вход, создатели", keywords: "дополнительно сброс экспорт версия создатели лицензия вход", action: { [weak self] in self?.env.onOpenSection(.advanced) })
         ]
         if AuraGramCosmetics.isAdmin(username: self.env.username) {
@@ -634,8 +638,10 @@ final class AuraGramSectionPageView: UIView {
         switch self.section {
         case .appearance:
             return ("Оформление", "Акцент, таббар, шрифт, движение")
+        case .visual:
+            return ("Визуал", "NFT, Premium, звёзды и оформление профиля")
         case .badges:
-            return ("Мои бейджи", "Бейджи и градиент ника")
+            return ("Мои бейджи", "Значки, градиент и цвет ника")
         case .privacy:
             return ("Приватность", "Доступ, демонстрация экрана и переписка")
         case .chats:
@@ -717,6 +723,8 @@ final class AuraGramSectionPageView: UIView {
         switch self.section {
         case .appearance:
             self.buildAppearancePage(palette: palette)
+        case .visual:
+            self.buildVisualPage(palette: palette)
         case .badges:
             self.buildBadgesPage(palette: palette)
         case .privacy:
@@ -1076,7 +1084,7 @@ final class AuraGramSectionPageView: UIView {
         return tile
     }
 
-    // MARK: - Мои бейджи, рамки, градиенты и НФТ
+    // MARK: - Мои бейджи и градиент ника
     private func buildBadgesPage(palette: AuraGramThemePalette) {
         let profile = AuraGramCosmetics.profile(for: self.env.username)
 
@@ -1085,7 +1093,7 @@ final class AuraGramSectionPageView: UIView {
         pillsRow.spacing = 8
         pillsRow.translatesAutoresizingMaskIntoConstraints = false
 
-        let tabTitles = ["Мои значки", "Получить", "Эффекты"]
+        let tabTitles = ["Мои значки", "Получить"]
         for (idx, title) in tabTitles.enumerated() {
             let active = self.selectedBadgeTab == idx
             var config = UIButton.Configuration.plain()
@@ -1167,30 +1175,10 @@ final class AuraGramSectionPageView: UIView {
                 self.stack.addArrangedSubview(makeGroupedCard(rows: rows, palette: palette))
             }
 
-            let activeFrame = AuraGramCosmetics.frames.first(where: { $0.id == profile.activeFrameId })?.title ?? "Без рамки"
             let activeGradient = AuraGramCosmetics.gradients.first(where: { $0.id == profile.activeGradientId })?.title ?? "Свой цвет ника"
 
             self.addSectionHeader("Оформление профиля", palette: palette)
             self.stack.addArrangedSubview(makeGroupedCard(rows: [
-                AuraGramRowView(
-                    icon: "circle.dashed",
-                    title: "Рамка аватара",
-                    rightText: activeFrame,
-                    palette: palette,
-                    onTap: { [weak self] in
-                        guard let self else { return }
-                        let available = AuraGramCosmetics.frames.filter { $0.id == "none" || profile.unlockedFrames.contains($0.id) }
-                        var actions = available.map { frame in
-                            (title: frame.title, isPrimary: profile.activeFrameId == frame.id, isDestructive: false, handler: {
-                                AuraGramCosmetics.updateProfile(for: self.env.username) { p in
-                                    p.activeFrameId = frame.id == "none" ? nil : frame.id
-                                }
-                            })
-                        }
-                        actions.append((title: "Отмена", isPrimary: false, isDestructive: false, handler: {}))
-                        self.env.onPresent(AuraGramModalAlertController(title: "Рамка аватара", message: "Доступные рамки на аккаунте", actions: actions))
-                    }
-                ),
                 AuraGramRowView(
                     icon: "textformat.alt",
                     title: "Градиент ника",
@@ -1224,7 +1212,7 @@ final class AuraGramSectionPageView: UIView {
                     }
                 )
             ], palette: palette))
-        } else if self.selectedBadgeTab == 1 {
+        } else {
             let hint = AuraGramUI.label("Как получить значки", size: 14, weight: .semibold, color: palette.secondaryText)
             let hintWrap = UIView()
             hintWrap.translatesAutoresizingMaskIntoConstraints = false
@@ -1286,62 +1274,112 @@ final class AuraGramSectionPageView: UIView {
                     }
                 )
             ], palette: palette))
-        } else {
-            self.addSectionHeader("Украшения профиля", palette: palette)
-            if profile.visualNFTs.isEmpty {
-                self.stack.addArrangedSubview(makeGroupedCard(rows: [
-                    AuraGramRowView(
-                        icon: "diamond.fill",
-                        title: "Пока нет визуальных NFT",
-                        subtitle: "Выдаются админами или по промокоду",
-                        palette: palette,
-                        onTap: { [weak self] in self?.presentPromoRedeemModal(palette: palette) }
-                    )
-                ], palette: palette))
-            } else {
-                self.stack.addArrangedSubview(self.makeNFTGrid(profile: profile, palette: palette))
-                let hint = AuraGramUI.label(
-                    "Выбери украшение для профиля. Нажми ещё раз, чтобы снять.",
-                    size: 12,
-                    weight: .medium,
-                    color: palette.mutedText,
-                    lines: 0
-                )
-                hint.translatesAutoresizingMaskIntoConstraints = false
-                self.stack.addArrangedSubview(hint)
-            }
-
-            if AuraGramCosmetics.isAdmin(username: self.env.username) {
-                self.buildPersonalEffects(profile, palette: palette)
-            } else {
-                self.addSectionHeader("Эффекты профиля", palette: palette)
-                self.stack.addArrangedSubview(makeGroupedCard(rows: [
-                    AuraGramRowView(
-                        icon: "star.fill",
-                        title: "Звезда Aura Premium",
-                        subtitle: "Значок рядом с бейджем",
-                        rightText: profile.fakePremium ? "Вкл" : "Выкл",
-                        showChevron: false,
-                        palette: palette
-                    ),
-                    AuraGramRowView(
-                        icon: "sparkles",
-                        title: "Частицы вокруг профиля",
-                        rightText: self.particlesTitle(profile.particlesEffect),
-                        showChevron: false,
-                        palette: palette
-                    ),
-                    AuraGramRowView(
-                        icon: "star.circle.fill",
-                        title: "Звёзды в подписи",
-                        subtitle: "подпись в профиле без изменения баланса",
-                        rightText: profile.fakeStarsDisplay.map { "\($0) ★" } ?? "Стандартный",
-                        showChevron: false,
-                        palette: palette
-                    )
-                ], palette: palette))
-            }
         }
+        self.addProfileSync(palette: palette)
+    }
+
+    private func buildVisualPage(palette: AuraGramThemePalette) {
+        let profile = AuraGramCosmetics.profile(for: self.env.username)
+        self.addSectionHeader("NFT и подарки", palette: palette)
+        var gifts: [UIView] = [
+            AuraGramRowView(icon: "gift.fill", title: "Мои подарки", subtitle: "Показать или скрыть подарки в профиле", palette: palette, onTap: { [weak self] in
+                self?.env.onOpenCloudGifts(false)
+            })
+        ]
+        if AuraGramCosmetics.isAdmin(username: self.env.username) {
+            gifts.append(AuraGramRowView(icon: "plus.circle.fill", title: "Выдать NFT", subtitle: "Модель, фон, узор и номер", palette: palette, onTap: { [weak self] in
+                self?.env.onOpenCloudGifts(true)
+            }))
+        }
+        self.stack.addArrangedSubview(makeGroupedCard(rows: gifts, palette: palette))
+
+        if AuraGramCosmetics.isAdmin(username: self.env.username) {
+            self.buildPersonalEffects(profile, palette: palette)
+        } else {
+            self.addSectionHeader("Эффекты профиля", palette: palette)
+            self.stack.addArrangedSubview(makeGroupedCard(rows: [
+                AuraGramRowView(
+                    icon: "star.fill",
+                    title: "Звезда Aura Premium",
+                    subtitle: "Значок рядом с бейджем",
+                    rightText: profile.fakePremium ? "Вкл" : "Выкл",
+                    showChevron: false,
+                    palette: palette
+                ),
+                AuraGramRowView(
+                    icon: "sparkles",
+                    title: "Частицы вокруг профиля",
+                    rightText: self.particlesTitle(profile.particlesEffect),
+                    showChevron: false,
+                    palette: palette
+                ),
+                AuraGramRowView(
+                    icon: "star.circle.fill",
+                    title: "Звёзды в подписи",
+                    subtitle: "подпись в профиле без изменения баланса",
+                    rightText: profile.fakeStarsDisplay.map { "\($0) ★" } ?? "Стандартный",
+                    showChevron: false,
+                    palette: palette
+                )
+            ], palette: palette))
+        }
+
+        self.addSectionHeader("Аватар и баннер", palette: palette)
+        let activeFrame = AuraGramCosmetics.frames.first(where: { $0.id == profile.activeFrameId })?.title ?? "Без рамки"
+        self.stack.addArrangedSubview(makeGroupedCard(rows: [
+            AuraGramRowView(
+                icon: "circle.dashed",
+                title: "Рамка аватара",
+                rightText: activeFrame,
+                palette: palette,
+                onTap: { [weak self] in
+                    guard let self else { return }
+                    let available = AuraGramCosmetics.frames.filter { $0.id == "none" || profile.unlockedFrames.contains($0.id) }
+                    var actions = available.map { frame in
+                        (title: frame.title, isPrimary: profile.activeFrameId == frame.id, isDestructive: false, handler: {
+                            AuraGramCosmetics.updateProfile(for: self.env.username) { p in
+                                p.activeFrameId = frame.id == "none" ? nil : frame.id
+                            }
+                        })
+                    }
+                    actions.append((title: "Отмена", isPrimary: false, isDestructive: false, handler: {}))
+                    self.env.onPresent(AuraGramModalAlertController(title: "Рамка аватара", message: "Доступные рамки на аккаунте", actions: actions))
+                }
+            ),
+            AuraGramRowView(icon: "photo.on.rectangle", title: "GIF-баннер", subtitle: "Над своим профилем на этом устройстве", palette: palette, onTap: { [weak self] in
+                self?.env.onBanner()
+            }),
+            self.modToggleRow(key: "avatarPulse", icon: "hand.tap", title: "Отклик аватара", subtitle: "Пружина при касании", info: "Мягко уменьшает аватар во время касания.", palette: palette)
+        ], palette: palette))
+
+        self.addSectionHeader("Украшения NFT", palette: palette)
+        if profile.visualNFTs.isEmpty {
+            self.stack.addArrangedSubview(makeGroupedCard(rows: [
+                AuraGramRowView(
+                    icon: "diamond.fill",
+                    title: "Пока нет визуальных NFT",
+                    subtitle: "Выдаются админами или по промокоду",
+                    palette: palette,
+                    onTap: { [weak self] in self?.presentPromoRedeemModal(palette: palette) }
+                )
+            ], palette: palette))
+        } else {
+            self.stack.addArrangedSubview(self.makeNFTGrid(profile: profile, palette: palette))
+            let hint = AuraGramUI.label(
+                "Выбери украшение для профиля. Нажми ещё раз, чтобы снять.",
+                size: 12,
+                weight: .medium,
+                color: palette.mutedText,
+                lines: 0
+            )
+            hint.translatesAutoresizingMaskIntoConstraints = false
+            self.stack.addArrangedSubview(hint)
+        }
+
+        self.addProfileSync(palette: palette)
+    }
+
+    private func addProfileSync(palette: AuraGramThemePalette) {
         self.stack.addArrangedSubview(makeGroupedCard(rows: [
             AuraGramRowView(icon: "icloud.and.arrow.up", title: "Синхронизация", subtitle: "Опубликовать или скрыть оформление", palette: palette, onTap: { [weak self] in
                 self?.env.onOpenCloudGifts(false)

@@ -203,12 +203,17 @@ private final class PreviewHubController: UIViewController {
                     self.navigationController?.pushViewController(badges, animated: false)
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                         self.capture(name: "section-badges.png", to: docs)
-                        let privacy = PreviewSectionController(section: .privacy)
-                        self.navigationController?.pushViewController(privacy, animated: false)
+                        let visual = PreviewSectionController(section: .visual)
+                        self.navigationController?.pushViewController(visual, animated: false)
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                            self.capture(name: "section-privacy.png", to: docs)
-                            let onboarding = PreviewOnboardingController()
-                            self.navigationController?.pushViewController(onboarding, animated: false)
+                            self.capture(name: "section-visual.png", to: docs)
+                            let privacy = PreviewSectionController(section: .privacy)
+                            self.navigationController?.pushViewController(privacy, animated: false)
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                                self.capture(name: "section-privacy.png", to: docs)
+                                let onboarding = PreviewOnboardingController()
+                                self.navigationController?.pushViewController(onboarding, animated: false)
+                            }
                         }
                     }
                 }

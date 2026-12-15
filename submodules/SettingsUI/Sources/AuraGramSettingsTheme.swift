@@ -13,6 +13,7 @@ enum AuraGramDestinationID: String, CaseIterable {
     case media
     case tabBar
     case fonts
+    case visual
     case badges
     case admin
     case advanced
