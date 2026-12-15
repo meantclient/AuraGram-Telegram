@@ -1305,7 +1305,7 @@ public final class PendingMessageManager {
                         flags |= Int32(1 << 16)
                     } else if let attribute = attribute as? ForwardVideoTimestampAttribute {
                         videoTimestamp = attribute.timestamp
-                    } else if let attribute = attribute as? PaidStarsMessageAttribute {
+                    } else if let attribute = attribute as? PaidStarsMessageAttribute, AuraStarMode.real(accountPeerId.id._internalGetInt64Value()) {
                         allowPaidStars = attribute.stars.value * Int64(messages.count)
                     } else if let attribute = attribute as? SuggestedPostMessageAttribute {
                         suggestedPost = attribute.apiSuggestedPost(fixMinTime: Int32(Date().timeIntervalSince1970 + 10))
@@ -1809,7 +1809,7 @@ public final class PendingMessageManager {
                         messageEffect = attribute
                     } else if let attribute = attribute as? ForwardVideoTimestampAttribute {
                         videoTimestamp = attribute.timestamp
-                    } else if let attribute = attribute as? PaidStarsMessageAttribute {
+                    } else if let attribute = attribute as? PaidStarsMessageAttribute, AuraStarMode.real(accountPeerId.id._internalGetInt64Value()) {
                         allowPaidStars = attribute.stars.value
                     } else if let attribute = attribute as? SuggestedPostMessageAttribute {
                         suggestedPost = attribute.apiSuggestedPost(fixMinTime: Int32(Date().timeIntervalSince1970 + 10))

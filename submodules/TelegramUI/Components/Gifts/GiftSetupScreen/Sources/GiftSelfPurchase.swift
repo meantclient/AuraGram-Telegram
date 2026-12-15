@@ -61,6 +61,7 @@ public func buyStarGiftForSelf(
     if includeUpgrade, let upgradeStars = gift.upgradeStars {
         finalPrice += upgradeStars
     }
+    if auraStarPreview(context: context, controller: controller, title: gift.title ?? "Подарок", amount: finalPrice) { return }
     let source: BotPaymentInvoiceSource = .starGift(hideName: true, includeUpgrade: includeUpgrade, peerId: peerId, giftId: gift.id, text: "", entities: [])
 
     let send: () -> Void = { [weak controller] in

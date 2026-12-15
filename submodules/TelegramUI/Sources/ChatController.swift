@@ -2243,6 +2243,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                                 return
                             }
                             
+                            if auraStarPreview(context: strongSelf.context, controller: strongSelf, title: "Реакция", amount: 1) { return }
                             if balance < StarsAmount(value: 1, nanos: 0) {
                                 let _ = (strongSelf.context.engine.payments.starsTopUpOptions()
                                 |> take(1)

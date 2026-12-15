@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 import SwiftSignalKit
 import TelegramCore
+import PresentationDataUtils
 import AsyncDisplayKit
 import Display
 import ContextUI
@@ -24,6 +25,7 @@ extension ChatControllerImpl {
         }
         if let sendPaidMessageStars = self.presentationInterfaceState.sendPaidMessageStars, self.presentationInterfaceState.interfaceState.editMessage == nil {
             let totalAmount = sendPaidMessageStars.value * Int64(count)
+            if totalAmount > 0, auraStarPreview(context: self.context, controller: self, title: "Платное сообщение", amount: totalAmount) { return }
             
             let _ = (ApplicationSpecificNotice.dismissedPaidMessageWarningNamespace(accountManager: self.context.sharedContext.accountManager, peerId: peer.id)
             |> take(1)

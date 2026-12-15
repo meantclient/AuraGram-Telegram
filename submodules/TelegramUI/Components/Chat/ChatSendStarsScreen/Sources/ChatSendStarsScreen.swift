@@ -7,6 +7,7 @@ import ComponentFlow
 import AccountContext
 import ViewControllerComponent
 import TelegramCore
+import PresentationDataUtils
 import SwiftSignalKit
 import Display
 import MultilineTextComponent
@@ -2592,6 +2593,14 @@ private final class ChatSendStarsScreenComponent: Component {
                             break
                         }
                         
+                        let previewTitle: String
+                        switch component.initialData.subjectInitialData {
+                        case .react:
+                            previewTitle = "Реакция"
+                        case .liveStreamMessage:
+                            previewTitle = "Сообщение в эфире"
+                        }
+                        if auraStarPreview(context: component.context, controller: self.environment?.controller(), title: previewTitle, amount: Int64(self.amount.realValue)) { return }
                         guard let balance = self.balance else {
                             return
                         }
@@ -3141,7 +3150,7 @@ public class ChatSendStarsScreen: ViewControllerComponentContainer {
         return combineLatest(
             context.engine.data.get(
                 TelegramEngine.EngineData.Item.Peer.Peer(id: peerId),
-                TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId),
+                TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId)
             ),
             balance
         )

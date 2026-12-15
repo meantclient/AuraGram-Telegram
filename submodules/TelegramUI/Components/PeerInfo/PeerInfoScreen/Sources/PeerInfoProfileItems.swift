@@ -279,7 +279,7 @@ func infoItems(
                     badgeAction = auraInfo(badge.title,badge.details,badge.iconName,AuraGramAppearance.color(fromHex:badge.colorHex) ?? .systemBlue)
                 }
             }
-            if style.premium { details.append("★ Aura Premium") }
+            if style.premium { details.append(AuraGramAppearance.modBool("hideAuraPrefix") ? "★ Premium" : "★ Aura Premium") }
             if let stars = style.stars { details.append("\(stars) ★") }
             var lines: [String] = []
             if !details.isEmpty { lines.append(details.joined(separator: "  ·  ")) }

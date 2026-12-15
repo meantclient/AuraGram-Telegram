@@ -462,6 +462,7 @@ extension ChatControllerImpl {
                                 return
                             }
                             
+                            if auraStarPreview(context: strongSelf.context, controller: strongSelf, title: "Реакция", amount: 1) { return }
                             if balance < StarsAmount(value: 1, nanos: 0) {
                                 controller?.dismiss(completion: {
                                     guard let strongSelf = self else {

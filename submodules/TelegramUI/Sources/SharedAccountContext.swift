@@ -4191,6 +4191,10 @@ public final class SharedAccountContextImpl: SharedAccountContext {
                 transferStars: transferStars,
                 navigationController: controller.navigationController as? NavigationController,
                 commit: { [weak controller] in
+                    if (transferStars) > 0, auraStarPreview(context: context, controller: controller, title: "Передача подарка", amount: transferStars) {
+                        dismissAlertImpl?()
+                        return
+                    }
                     let proceed: (Bool) -> Void = { waitForTopUp in
                         guard let controller, let navigationController = controller.navigationController as? NavigationController else {
                             return

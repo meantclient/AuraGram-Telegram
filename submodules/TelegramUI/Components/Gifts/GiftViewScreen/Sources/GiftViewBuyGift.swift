@@ -68,6 +68,11 @@ public func buyStarGiftImpl(
             finalPrice = resellAmount
         }
         
+        if currency == .stars, !AuraStarMode.real(context.account.peerId.id._internalGetInt64Value()) {
+            beforeCompletion()
+            _ = auraStarPreview(context: context, controller: getController(), title: uniqueGift.slug, amount: finalPrice.amount.value)
+            return
+        }
         let proceed: () -> Void = {
             updateProgress(true)
             

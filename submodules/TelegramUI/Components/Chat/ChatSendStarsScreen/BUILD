@@ -15,6 +15,7 @@ swift_library(
         "//submodules/AsyncDisplayKit",
         "//submodules/Display",
         "//submodules/TelegramPresentationData",
+        "//submodules/PresentationDataUtils",
         "//submodules/ChatPresentationInterfaceState",
         "//submodules/AccountContext",
         "//submodules/ComponentFlow",

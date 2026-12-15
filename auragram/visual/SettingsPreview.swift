@@ -74,7 +74,8 @@ private func previewEnvironment(for controller: UIViewController) -> AuraGramSet
         onPresent: { [weak controller] modal in
             controller?.present(modal, animated: false)
         },
-        onShareText: { _, _ in }
+        onShareText: { _, _ in },
+        cloudId: 888888
     )
 }
 

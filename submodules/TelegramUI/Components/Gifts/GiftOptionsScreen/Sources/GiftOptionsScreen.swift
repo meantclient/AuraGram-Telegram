@@ -937,6 +937,10 @@ final class GiftOptionsScreenComponent: Component {
                 transferStars: gift.transferStars ?? 0,
                 navigationController: mainController.navigationController as? NavigationController,
                 commit: { [weak self, weak mainController] in
+                    if (gift.transferStars ?? 0) > 0, auraStarPreview(context: context, controller: mainController, title: "Передача подарка", amount: gift.transferStars ?? 0) {
+                        dismissAlertImpl?()
+                        return
+                    }
                     let proceed: (Bool) -> Void = { waitForTopUp in
                         var errorImpl: ((TransferStarGiftError) -> Void)?
                         var completedImpl: (() -> Void)?

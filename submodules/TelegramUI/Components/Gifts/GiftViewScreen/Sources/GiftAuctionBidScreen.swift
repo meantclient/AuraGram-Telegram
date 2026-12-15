@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 import AsyncDisplayKit
 import TelegramPresentationData
+import PresentationDataUtils
 import ChatPresentationInterfaceState
 import ComponentFlow
 import AccountContext
@@ -1531,6 +1532,7 @@ private final class GiftAuctionBidScreenComponent: Component {
                 }
             }
             
+            if auraStarPreview(context: component.context, controller: controller, title: "Ставка на аукционе", amount: requiredStars) { return }
             if balance < StarsAmount(value: requiredStars, nanos: 0) {
                 let _ = (component.context.engine.payments.starsTopUpOptions()
                 |> take(1)
@@ -2818,7 +2820,7 @@ private final class GiftAuctionBidScreenComponent: Component {
             if let auctionState = self.giftAuctionState?.auctionState, case let .ongoing(_, _, _, _, _, _, _, _, currentRound, totalRounds, _, _) = auctionState {
                 subtitleString = environment.strings.Gift_AuctionBid_RoundSubtitle(
                     presentationStringsFormattedNumber(currentRound, environment.dateTimeFormat.groupingSeparator),
-                    presentationStringsFormattedNumber(totalRounds, environment.dateTimeFormat.groupingSeparator),
+                    presentationStringsFormattedNumber(totalRounds, environment.dateTimeFormat.groupingSeparator)
                 ).string
             }
             

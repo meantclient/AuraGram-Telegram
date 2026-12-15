@@ -173,6 +173,7 @@ public func updateMessageReactionsInteractively(account: Account, messageIds: [M
 }
 
 func _internal_sendStarsReactionsInteractively(account: Account, messageId: MessageId, count: Int, privacy: TelegramPaidReactionPrivacy?) -> Signal<TelegramPaidReactionPrivacy, NoError> {
+    guard count <= 0 || AuraStarMode.real(account.peerId.id._internalGetInt64Value()) else { return .complete() }
     return account.postbox.transaction { transaction -> TelegramPaidReactionPrivacy in
         transaction.setPendingMessageAction(type: .sendStarsReaction, id: messageId, action: SendStarsReactionsAction(randomId: Int64.random(in: Int64.min ... Int64.max)))
         var resolvedPrivacyValue: TelegramPaidReactionPrivacy = .default

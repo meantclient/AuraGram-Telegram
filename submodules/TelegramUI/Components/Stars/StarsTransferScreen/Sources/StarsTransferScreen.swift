@@ -557,7 +557,10 @@ private final class SheetContent: CombinedComponent {
             
             let amountString = presentationStringsFormattedNumber(Int32(amount), presentationData.dateTimeFormat.groupingSeparator)
             let buttonAttributedString: NSMutableAttributedString
-            if case .starsChatSubscription = component.source {
+            let previewOnly = !AuraStarMode.real(component.context.account.peerId.id._internalGetInt64Value())
+            if previewOnly {
+                buttonAttributedString = NSMutableAttributedString(string: "Примерить  #  \(amountString)", font: Font.semibold(17.0), textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center)
+            } else if case .starsChatSubscription = component.source {
                 buttonAttributedString = NSMutableAttributedString(string: "\(strings.Stars_Transfer_SubscribeFor)   #  \(amountString) \(strings.Stars_Transfer_SubscribePerMonth)", font: Font.semibold(17.0), textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center)
                 
             } else if let _ = component.invoice.subscriptionPeriod {
@@ -595,6 +598,10 @@ private final class SheetContent: CombinedComponent {
                     isEnabled: true,
                     displaysProgress: state.inProgress,
                     action: { [weak state, weak controller] in
+                        let category = isMedia ? "Платные медиа" : (isSubscription ? "Подписка" : "Покупка у бота")
+                        if auraStarPreview(context: accountContext, controller: controller, title: category, amount: invoice.totalAmount) { return }
+                        // A sheet opened in preview mode cannot start billing if the preference changed elsewhere.
+                        guard !previewOnly else { return }
                         state?.buy(requestTopUp: { [weak controller, starsContext] completion in
                             let premiumConfiguration = PremiumConfiguration.with(appConfiguration: accountContext.currentAppConfiguration.with { $0 })
                             if !premiumConfiguration.isPremiumDisabled {

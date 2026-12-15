@@ -1326,6 +1326,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                 return
             }
             
+            if price > 0, auraStarPreview(context: self.context, controller: controller, title: "Скрытие данных подарка", amount: price) { return }
             let context = self.context
             let presentationData = context.sharedContext.currentPresentationData.with { $0 }
             
@@ -3174,6 +3175,7 @@ private final class GiftViewSheetContent: CombinedComponent {
             if let upgradeStars = arguments.upgradeStars, upgradeStars > 0 {
                 proceed(nil)
             } else if let upgradeForm = self.upgradeForm, let price = upgradeForm.invoice.prices.first?.amount {
+                if price > 0, auraStarPreview(context: self.context, controller: self.getController(), title: "Улучшение подарка", amount: price) { return }
                 if starsState.balance < StarsAmount(value: price, nanos: 0) {
                     let _ = (self.starsTopUpOptionsPromise.get()
                     |> filter { $0 != nil }
@@ -3256,6 +3258,7 @@ private final class GiftViewSheetContent: CombinedComponent {
             guard let gift = self.starGiftsMap[gift.id], let price = gift.upgradeStars else {
                 return
             }
+            if auraStarPreview(context: self.context, controller: controller, title: "Улучшение подарка", amount: price) { return }
             let context = self.context
             let presentationData = context.sharedContext.currentPresentationData.with { $0 }
             let proceed: () -> Void = { [weak self, weak starsContext, controller] in
@@ -3443,6 +3446,7 @@ private final class GiftViewSheetContent: CombinedComponent {
             }
             
             let context = self.context
+            if price.currency == .stars, auraStarPreview(context: context, controller: self.getController(), title: "Предложение за подарок", amount: price.amount.value) { return }
             let proceed = { [weak self, weak starsContext] in
                 guard let self else {
                     return

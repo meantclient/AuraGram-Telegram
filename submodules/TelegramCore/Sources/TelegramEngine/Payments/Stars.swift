@@ -1597,6 +1597,15 @@ func _internal_sendStarsPaymentForm(account: Account, formId: Int64, source: Bot
         guard let invoice = invoice else {
             return .fail(.generic)
         }
+        // TON resales share this RPC but are not Telegram Stars purchases.
+        switch source {
+        case .starGiftResale(_, _, true, _, _, _):
+            break
+        default:
+            guard AuraStarMode.real(account.peerId.id._internalGetInt64Value()) else {
+                return .fail(.serverProvided("Включи «Тратить настоящие звёзды» в разделе «Визуал»."))
+            }
+        }
         return account.network.request(Api.functions.payments.sendStarsForm(formId: formId, invoice: invoice))
         |> map { result -> SendBotPaymentResult in
             switch result {
@@ -1847,6 +1856,7 @@ func _internal_updateStarsSubscription(account: Account, peerId: EnginePeer.Id, 
             return .complete()
         }
         let flags: Int32 = (1 << 0)
+        guard cancel || AuraStarMode.real(account.peerId.id._internalGetInt64Value()) else { return .fail(.generic) }
         return account.network.request(Api.functions.payments.changeStarsSubscription(flags: flags, peer: inputPeer, subscriptionId: subscriptionId, canceled: cancel ? .boolTrue : .boolFalse))
         |> mapError { _ -> UpdateStarsSubsciptionError in
             return .generic

@@ -5,6 +5,7 @@ import AccountContext
 import SwiftSignalKit
 import TelegramPresentationData
 import AlertComponent
+import TelegramCore
 
 public func textAlertController(
     context: AccountContext,
@@ -119,3 +120,18 @@ public func textWithEntitiesAlertController(
     )
 }
 
+
+/// Return true when this action was handled as a preview. Do not call checkout completion with success.
+public func auraStarPreview(context: AccountContext, controller: ViewController?, title: String, amount: Int64) -> Bool {
+    let account = context.account.peerId.id._internalGetInt64Value()
+    guard !AuraStarMode.real(account) else { return false }
+    let body = "\(title) · \(amount) ★\n\nЗвёзды не спишутся. Заказ не будет отправлен, доступ к платным материалам не изменится."
+    let dialog = textAlertController(context: context, title: "Примерка в AuraGram", text: body, actions: [
+        TextAlertAction(type: .genericAction, title: "Закрыть", action: {}),
+        TextAlertAction(type: .defaultAction, title: "Сохранить в «Визуал»", action: {
+            AuraStarMode.remember(account, title: title, amount: amount)
+        })
+    ], actionLayout: .vertical)
+    controller?.present(dialog, in: .window(.root))
+    return true
+}

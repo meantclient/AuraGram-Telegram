@@ -1331,6 +1331,7 @@ public final class StarsTransactionsScreen: ViewControllerComponentContainer {
                     }
                     if !updated {
                         if subscription.flags.contains(.isCancelled) {
+                            if auraStarPreview(context: context, controller: self, title: "Продление подписки", amount: subscription.pricing.amount.value) { return }
                             self.subscriptionsContext?.updateSubscription(id: subscription.id, cancel: false)
                         } else {
                             self.subscriptionsContext?.updateSubscription(id: subscription.id, cancel: true)

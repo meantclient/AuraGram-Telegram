@@ -25,6 +25,7 @@ run(
     '-D', 'AURAGRAM_PREVIEW', '-swift-version', '5', '-warnings-as-errors', '-parse-as-library',
     '-target', f'{platform.machine()}-apple-ios18.0-simulator', '-sdk', sdk,
     ROOT / 'submodules/TelegramCore/Sources/AuraTimeline.swift',
+    ROOT / 'submodules/TelegramCore/Sources/AuraStarMode.swift',
     ROOT / 'submodules/TelegramPresentationData/Sources/AuraOptions.swift',
     ROOT / 'submodules/TelegramPresentationData/Sources/AuraGramAppearance.swift',
     ROOT / 'submodules/TelegramPresentationData/Sources/AuraGramCosmetics.swift',
@@ -89,7 +90,7 @@ try:
                 raise RuntimeError('Settings recorder failed to start')
             time.sleep(0.1)
     launcher = subprocess.Popen(['xcrun', 'simctl', 'launch', udid, 'fun.auragram.settingspreview'])
-    deadline = time.monotonic() + 60
+    deadline = time.monotonic() + 180
     while not (documents / 'settings-done.txt').exists():
         if time.monotonic() > deadline:
             raise RuntimeError('Settings preview did not finish capturing screens')

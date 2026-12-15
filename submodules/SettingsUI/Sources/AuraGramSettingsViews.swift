@@ -4,6 +4,7 @@ import Foundation
 import UIKit
 #if !AURAGRAM_PREVIEW
 import TelegramPresentationData
+import TelegramCore
 #endif
 
 struct AuraGramSettingsEnvironment {
@@ -530,7 +531,7 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
             AuraGramSearchEntry(icon: "network", title: "Telegram без VPN", subtitle: "Подобрать публичный прокси", keywords: "proxy прокси vpn впн подключение", action: { [weak self] in self?.env.onFindProxy() }),
             AuraGramSearchEntry(icon: "message.fill", title: "Чаты MAX", subtitle: "MAX Web и ссылки на чаты", keywords: "макс мах max общение переписка", action: { [weak self] in self?.env.onOpenMAX() }),
             AuraGramSearchEntry(icon: "server.rack", title: "Мои прокси", subtitle: "MTProto и SOCKS5", keywords: "proxy прокси vpn впн подключение", action: { [weak self] in self?.env.onOpenProxy() }),
-            AuraGramSearchEntry(icon: "sparkles", title: "Визуал", subtitle: "NFT, Premium, звёзды и эффекты профиля", keywords: "визуал telegram тг nft нфт прем премиум premium звезды звёзды stars подарки рамка аватара частицы подпись титул баннер gif", action: { [weak self] in self?.env.onOpenSection(.visual) }),
+            AuraGramSearchEntry(icon: "sparkles", title: "Визуал", subtitle: "NFT, Premium, звёзды и эффекты профиля", keywords: "визуал telegram тг nft нфт прем премиум premium звезды звёзды stars подарки рамка аватара частицы подпись титул баннер gif обозначать ауру тратить настоящие звезды покупки примерки", action: { [weak self] in self?.env.onOpenSection(.visual) }),
             AuraGramSearchEntry(icon: "rosette", title: "Мои бейджи", subtitle: "Значки, градиент и цвет ника", keywords: "аккаунт бейджи значки градиент ника цвет промокод", action: { [weak self] in self?.env.onOpenSection(.badges) }),
             AuraGramSearchEntry(icon: "slider.horizontal.3", title: "Дополнительно и о моде", subtitle: "Экспорт настроек, сброс, первый вход, создатели", keywords: "дополнительно сброс экспорт версия создатели лицензия вход", action: { [weak self] in self?.env.onOpenSection(.advanced) })
         ]
@@ -1278,8 +1279,75 @@ final class AuraGramSectionPageView: UIView {
         self.addProfileSync(palette: palette)
     }
 
+    private func buildStarControls(palette: AuraGramThemePalette) {
+        let account = self.env.cloudId
+        let real = AuraStarMode.real(account)
+        let mark = !AuraGramAppearance.modBool("hideAuraPrefix")
+        let marker = AuraGramRowView(
+            icon: "sparkles", title: "Обозначать Ауру",
+            subtitle: mark ? "В профиле написано «Aura Premium»" : "В профиле написано «Premium»",
+            switchInitial: mark, palette: palette, onToggle: { [weak self] value in
+                AuraGramAppearance.setModBool("hideAuraPrefix", !value)
+                self?.rebuild()
+            })
+        let payment = AuraGramRowView(
+            icon: "star.circle.fill", title: "Тратить настоящие звёзды",
+            subtitle: real ? "Оплата с баланса Telegram" : "Примерка без списания",
+            infoText: "Оплата звёздами", switchInitial: real, palette: palette,
+            onToggle: { [weak self] enabled in
+                guard let self else { return }
+                if !enabled {
+                    AuraStarMode.setReal(account, false)
+                    self.rebuild()
+                    return
+                }
+                // Restore the off state until an explicit, account-bound confirmation.
+                self.rebuild()
+                guard account > 0 else { return }
+                self.env.onPresent(AuraGramModalAlertController(
+                    title: "Разрешить оплату звёздами?",
+                    message: "Подтверждённые покупки у ботов, в каналах и в магазине подарков будут списывать настоящие звёзды Telegram с этого аккаунта. Само включение бесплатно.",
+                    actions: [
+                        (title: "Разрешить оплату", isPrimary: true, isDestructive: false, handler: { [weak self] in
+                            guard let self, self.env.cloudId == account else { return }
+                            AuraStarMode.setReal(account, true)
+                            self.rebuild()
+                        }),
+                        (title: "Отмена", isPrimary: false, isDestructive: false, handler: nil)
+                    ]))
+            }, onInfoTap: { [weak self] in
+                guard let self else { return }
+                showInfoSheet(title: "Покупки за звёзды", message: "В режиме примерки заказы, подарки, платные реакции и сообщения не отправляются. Доступ к материалам и подпискам не меняется. Действующие подписки могут продлеваться автоматически. Настройка действует для этого аккаунта на этом устройстве.", env: self.env)
+            })
+        self.stack.addArrangedSubview(makeGroupedCard(rows: [marker, payment], palette: palette))
+        let previews = AuraStarMode.previews(account)
+        if let latest = previews.first {
+            let recent = AuraGramRowView(icon: "clock.arrow.circlepath", title: "Мои примерки", subtitle: "\(latest.title) · \(latest.amount) ★", palette: palette, onTap: { [weak self] in
+                guard let self else { return }
+                let list = previews.map { "\($0.title)  ·  \($0.amount) ★" }.joined(separator: "\n")
+                let body = UITextView()
+                body.isEditable = false
+                body.isSelectable = false
+                body.textColor = palette.primaryText
+                body.backgroundColor = .clear
+                body.font = AuraGramUI.font(15,weight:.medium)
+                body.text = list
+                body.heightAnchor.constraint(equalToConstant: min(185, CGFloat(previews.count) * 24 + 24)).isActive = true
+                self.env.onPresent(AuraGramModalAlertController(title: "Мои примерки", message: "Без списаний и отправки заказов", bodyView: body, actions: [
+                    (title: "Готово", isPrimary: true, isDestructive: false, handler: nil),
+                    (title: "Очистить список", isPrimary: false, isDestructive: true, handler: { [weak self] in
+                        AuraStarMode.clear(account)
+                        self?.rebuild()
+                    })
+                ]))
+            })
+            self.stack.addArrangedSubview(makeGroupedCard(rows: [recent], palette: palette))
+        }
+    }
+
     private func buildVisualPage(palette: AuraGramThemePalette) {
         let profile = AuraGramCosmetics.profile(for: self.env.username)
+        self.buildStarControls(palette: palette)
         self.addSectionHeader("NFT и подарки", palette: palette)
         var gifts: [UIView] = [
             AuraGramRowView(icon: "gift.fill", title: "Мои подарки", subtitle: "Показать или скрыть подарки в профиле", palette: palette, onTap: { [weak self] in
@@ -1300,7 +1368,7 @@ final class AuraGramSectionPageView: UIView {
             self.stack.addArrangedSubview(makeGroupedCard(rows: [
                 AuraGramRowView(
                     icon: "star.fill",
-                    title: "Звезда Aura Premium",
+                    title: AuraGramAppearance.modBool("hideAuraPrefix") ? "Звезда Premium" : "Звезда Aura Premium",
                     subtitle: "Значок рядом с бейджем",
                     rightText: profile.fakePremium ? "Вкл" : "Выкл",
                     showChevron: false,
@@ -1872,7 +1940,7 @@ final class AuraGramSectionPageView: UIView {
         self.stack.addArrangedSubview(makeGroupedCard(rows: [
             AuraGramRowView(
                 icon: "star.fill",
-                title: "Звезда Aura Premium",
+                title: AuraGramAppearance.modBool("hideAuraPrefix") ? "Звезда Premium" : "Звезда Aura Premium",
                 subtitle: "Значок рядом с бейджем",
                 switchInitial: currentProfile.fakePremium,
                 palette: palette,
@@ -2157,6 +2225,7 @@ final class AuraGramSectionPageView: UIView {
                     message: "Настройки мода, цвета и переключатели вернутся к исходным.",
                     actions: [
                         (title: "Сбросить", isPrimary: false, isDestructive: true, handler: { [weak self] in
+                            if let self { AuraStarMode.setReal(self.env.cloudId, false) }
                             AuraGramAppearance.resetAll()
                             self?.env.onThemeChanged()
                         }),

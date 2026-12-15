@@ -352,6 +352,8 @@ private final class GiftSetupScreenComponent: Component {
                         
             switch component.subject {
             case let .premium(product):
+                if self.payWithStars, let starsPrice = product.starsPrice,
+                   auraStarPreview(context: component.context, controller: environment.controller(), title: "Premium", amount: starsPrice) { return }
                 if self.payWithStars, let starsPrice = product.starsPrice, let peer = self.peerMap[component.peerId] {
                     if let balance = component.context.starsContext?.currentState?.balance, balance.value < starsPrice {
                         self.proceedWithStarGift()
@@ -537,6 +539,7 @@ private final class GiftSetupScreenComponent: Component {
                 if self.includeUpgrade, let upgradeStars = starGift.upgradeStars  {
                     finalPrice += upgradeStars
                 }
+                if auraStarPreview(context: context, controller: environment.controller(), title: starGift.title ?? "Подарок", amount: finalPrice) { return }
                 perUserLimit = starGift.perUserLimit?.total
                 giftFile = starGift.file
                 source = .starGift(hideName: self.hideName, includeUpgrade: self.includeUpgrade, peerId: peerId, giftId: starGift.id, text: textInputText.string, entities: entities)
