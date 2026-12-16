@@ -1178,6 +1178,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     }
     
     override public func cancelInsertionAnimations() {
+        super.cancelInsertionAnimations()
         self.shadowNode.layer.removeAllAnimations()
 
         func process(node: ASDisplayNode) {

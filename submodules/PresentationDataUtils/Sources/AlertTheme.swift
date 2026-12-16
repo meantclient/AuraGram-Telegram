@@ -125,40 +125,42 @@ public func textWithEntitiesAlertController(
 public func auraStarPreview(context: AccountContext, controller: ViewController?, title: String, amount: Int64, gift: StarGift? = nil) -> Bool {
     let account = context.account.peerId.id._internalGetInt64Value()
     guard !AuraStarMode.real(account) else { return false }
+    let marked = AuraOptions.markVisuals
     if let gift {
         let balance = AuraStarMode.balance(account)
         let canBuy = amount > 0 && balance >= amount
         let explanation = canBuy
-            ? "Останется \(balance - amount) ★ Ауры. Подарок появится в твоём профиле на этом устройстве. Получатель его не получит. Звёзды Telegram не спишутся."
-            : "Недостаточно звёзд Ауры. Измени баланс в «Настройки мода → Визуал». Звёзды Telegram не спишутся."
-        var actions = [TextAlertAction(type: .genericAction, title: "Отмена", action: {})]
+            ? "Останется \(balance - amount) ★. Подарок появится только в твоём профиле на этом устройстве. Получатель его не получит. Звёзды Telegram не спишутся."
+            : "Не хватает звёзд. Измени баланс в «Настройки мода → Визуал». Звёзды Telegram не спишутся."
+        let caption = marked ? "Баланс Ауры" : "Виртуальный баланс"
+        let dialog = AuraDialog(title: title, message: "Цена — \(amount) ★\n\(caption) — \(balance) ★\n\n\(explanation)")
         if canBuy {
-            actions.append(TextAlertAction(type: .defaultAction, title: "Добавить за \(amount) ★ Ауры", action: { [weak controller] in
-                guard let controller, context.account.peerId.id._internalGetInt64Value() == account else { return }
+            dialog.addAction(AuraDialogAction(title: "Добавить за \(amount) ★", style: .default) { [weak controller] _ in
+                guard let controller, context.account.peerId.id._internalGetInt64Value() == account, !AuraStarMode.real(account) else { return }
                 let result = AuraGramCloudGifts.purchase(account: context.account, gift: gift, amount: amount)
                 let message: String
                 switch result {
-                case .added: message = "Подарок добавлен в «Мой профиль → Подарки». Остаток Ауры — \(AuraStarMode.balance(account)) ★."
+                case .added: message = "Подарок добавлен в «Мой профиль → Подарки». Осталось \(AuraStarMode.balance(account)) ★."
                 case .duplicate: message = "Этот экземпляр уже есть в твоих подарках."
-                case .insufficient: message = "Не хватает звёзд Ауры."
+                case .insufficient: message = "Не хватает звёзд."
                 case .full: message = "Витрина заполнена. Освободи место в «Визуале»."
                 case .unavailable: message = "Не удалось добавить подарок. Баланс не изменился."
                 }
-                controller.present(textAlertController(context: context, title: "AuraGram", text: message, actions: [
-                    TextAlertAction(type: .defaultAction, title: "Понятно", action: {})
-                ]), in: .window(.root))
-            }))
+                let receipt = AuraDialog(title: "Подарки", message: message)
+                receipt.addAction(AuraDialogAction(title: "Понятно", style: .default))
+                AuraDialog.show(receipt, from: controller)
+            })
         }
-        controller?.present(textAlertController(context: context, title: title, text: "Цена — \(amount) ★. Баланс Ауры — \(balance) ★.\n\n\(explanation)", actions: actions, actionLayout: .vertical), in: .window(.root))
+        dialog.addAction(AuraDialogAction(title: canBuy ? "Отмена" : "Закрыть", style: .cancel))
+        AuraDialog.show(dialog, from: controller)
         return true
     }
     let body = "\(title) · \(amount) ★\n\nЗвёзды не спишутся. Заказ не будет отправлен, доступ к платным материалам не изменится."
-    let dialog = textAlertController(context: context, title: "Примерка в AuraGram", text: body, actions: [
-        TextAlertAction(type: .genericAction, title: "Закрыть", action: {}),
-        TextAlertAction(type: .defaultAction, title: "Сохранить в «Визуал»", action: {
-            AuraStarMode.remember(account, title: title, amount: amount)
-        })
-    ], actionLayout: .vertical)
-    controller?.present(dialog, in: .window(.root))
+    let dialog = AuraDialog(title: marked ? "Примерка в AuraGram" : "Предпросмотр", message: body)
+    dialog.addAction(AuraDialogAction(title: "Сохранить в «Визуал»", style: .default) { _ in
+        AuraStarMode.remember(account, title: title, amount: amount)
+    })
+    dialog.addAction(AuraDialogAction(title: "Закрыть", style: .cancel))
+    AuraDialog.show(dialog, from: controller)
     return true
 }

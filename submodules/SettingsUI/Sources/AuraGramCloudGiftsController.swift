@@ -510,14 +510,14 @@ final class AuraGramCloudGiftsController: UIViewController {
 
     private func alert(_ text: String, confirm: String? = nil, action: (() -> Void)? = nil) {
         self.busy(nil)
-        let dialog = UIAlertController(title: "AuraGram", message: text, preferredStyle: .alert)
+        let dialog = AuraDialog(title: "AuraGram", message: text)
         if let confirm {
-            dialog.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-            dialog.addAction(UIAlertAction(title: confirm, style: .default) { _ in action?() })
+            dialog.addAction(AuraDialogAction(title: "Отмена", style: .cancel))
+            dialog.addAction(AuraDialogAction(title: confirm, style: .default) { _ in action?() })
         } else {
-            dialog.addAction(UIAlertAction(title: "OK", style: .default))
+            dialog.addAction(AuraDialogAction(title: "OK", style: .default))
         }
-        self.present(dialog, animated: !UIAccessibility.isReduceMotionEnabled)
+        self.present(dialog, animated: false)
     }
 
     @objc private func publishTapped() {

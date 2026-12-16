@@ -597,7 +597,7 @@ final class GiftsListView: UIView {
                 }
                 
                 let isAura = AuraGramCloudGifts.isAura(product)
-                if isAura {
+                if isAura && AuraOptions.markVisuals {
                     ribbonText = "AuraGram"
                     ribbonFont = .generic
                     ribbonColor = .blue

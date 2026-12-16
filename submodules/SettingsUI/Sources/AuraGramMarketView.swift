@@ -259,10 +259,10 @@ final class AuraGramMarketView: UIView {
     }
 
     private func sell(nft: AuraGramVisualNFT, price: Int) {
-        let alert = UIAlertController(title: "Продать \(nft.name)", message: "Укажи цену в Аура. Объявление доступно локальным профилям на этом устройстве.", preferredStyle: .alert)
+        let alert = AuraDialog(title: "Продать \(nft.name)", message: "Укажи цену в Аура. Объявление доступно локальным профилям на этом устройстве.")
         alert.addTextField { field in field.keyboardType = .numberPad; field.text = "\(price)" }
-        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Выставить", style: .default) { [weak self, weak alert] _ in
+        alert.addAction(AuraDialogAction(title: "Отмена", style: .cancel))
+        alert.addAction(AuraDialogAction(title: "Выставить", style: .default) { [weak self, weak alert] _ in
             guard let self else { return }
             self.perform { try AuraGramMarket.list(nftId: nft.id, price: Int(alert?.textFields?.first?.text ?? "") ?? 0, by: self.username) }
         })
@@ -270,10 +270,10 @@ final class AuraGramMarketView: UIView {
     }
 
     private func transfer(nft: AuraGramVisualNFT) {
-        let alert = UIAlertController(title: "Подарить \(nft.name)", message: "Укажи локальный профиль получателя. Между устройствами подарки пока не передаются.", preferredStyle: .alert)
+        let alert = AuraDialog(title: "Подарить \(nft.name)", message: "Укажи локальный профиль получателя. Между устройствами подарки пока не передаются.")
         alert.addTextField { field in field.placeholder = "@username"; field.autocapitalizationType = .none; field.autocorrectionType = .no }
-        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Подарить", style: .default) { [weak self, weak alert] _ in
+        alert.addAction(AuraDialogAction(title: "Отмена", style: .cancel))
+        alert.addAction(AuraDialogAction(title: "Подарить", style: .default) { [weak self, weak alert] _ in
             guard let self else { return }
             self.perform { try AuraGramMarket.transfer(nftId: nft.id, to: alert?.textFields?.first?.text ?? "", by: self.username) }
         })
@@ -281,10 +281,10 @@ final class AuraGramMarketView: UIView {
     }
 
     private func premiumGift(months: Int, price: Int) {
-        let alert = UIAlertController(title: "Aura Premium · \(months) мес.", message: "\(price) Аура. Укажи локальный профиль получателя. Открывает оформление AuraGram.", preferredStyle: .alert)
+        let alert = AuraDialog(title: "Aura Premium · \(months) мес.", message: "\(price) Аура. Укажи локальный профиль получателя. Открывает оформление AuraGram.")
         alert.addTextField { field in field.text = "@" + self.username; field.autocapitalizationType = .none; field.autocorrectionType = .no }
-        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Подарить за \(price) Аура", style: .default) { [weak self, weak alert] _ in
+        alert.addAction(AuraDialogAction(title: "Отмена", style: .cancel))
+        alert.addAction(AuraDialogAction(title: "Подарить за \(price) Аура", style: .default) { [weak self, weak alert] _ in
             guard let self else { return }
             self.perform { try AuraGramMarket.giftPremium(months: months, to: alert?.textFields?.first?.text ?? "", by: self.username) }
         })

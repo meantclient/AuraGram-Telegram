@@ -76,7 +76,7 @@ public enum AuraGramMAX {
     public static func manage(account: Int64, from controller: UIViewController) {
         let list = AuraGramMAXList(style: .insetGrouped)
         list.account = account
-        controller.present(UINavigationController(rootViewController: list), animated: !UIAccessibility.isReduceMotionEnabled)
+        controller.present(AuraPanelNavigation(panel: list), animated: AuraOptions.motion)
     }
 }
 
@@ -141,7 +141,7 @@ private final class AuraGramMAXList: UITableViewController {
     }
 
     private func addLink(title: String = "", link: String = "", error: String? = nil) {
-        let dialog = UIAlertController(title: "Добавить чат MAX", message: error ?? "Вставь ссылку MAX. Имя можно оставить пустым или изменить, повторно добавив ту же ссылку.", preferredStyle: .alert)
+        let dialog = AuraDialog(title: "Добавить чат MAX", message: error ?? "Вставь ссылку MAX. Имя можно оставить пустым или изменить, повторно добавив ту же ссылку.")
         dialog.addTextField { field in field.placeholder = "Название по желанию"; field.text = title }
         dialog.addTextField { field in
             field.placeholder = "https://web.max.ru/…"
@@ -150,8 +150,8 @@ private final class AuraGramMAXList: UITableViewController {
             field.autocorrectionType = .no
             field.keyboardType = .URL
         }
-        dialog.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        dialog.addAction(UIAlertAction(title: "Добавить", style: .default) { [weak self, weak dialog] _ in
+        dialog.addAction(AuraDialogAction(title: "Отмена", style: .cancel))
+        dialog.addAction(AuraDialogAction(title: "Добавить", style: .default) { [weak self, weak dialog] _ in
             guard let self, let fields = dialog?.textFields else { return }
             var name = String((fields[0].text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(64))
             let raw = fields[1].text ?? ""
@@ -168,6 +168,6 @@ private final class AuraGramMAXList: UITableViewController {
             AuraGramMAX.save(self.entries, account: self.account)
             self.tableView.reloadData()
         })
-        self.present(dialog, animated: !UIAccessibility.isReduceMotionEnabled)
+        self.present(dialog, animated: false)
     }
 }

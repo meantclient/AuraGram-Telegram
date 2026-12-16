@@ -3,14 +3,51 @@ import UIKit
 import ImageIO
 
 public enum AuraOptions {
+    public static var markVisuals: Bool { !AuraGramAppearance.modBool("hideAuraPrefix") }
     public static func choice(_ name: String) -> Int {
-        return UserDefaults.standard.integer(forKey: "auragram.choice." + name)
+        let key = "auragram.choice." + name
+        if name == "enter", UserDefaults.standard.object(forKey: key) == nil { return 2 }
+        return UserDefaults.standard.integer(forKey: key)
     }
     public static func set(_ name: String, _ option: Int) {
         UserDefaults.standard.set(option, forKey: "auragram.choice." + name)
         NotificationCenter.default.post(name: AuraGramAppearance.changed, object: nil)
     }
     public static var motion: Bool { AuraGramAppearance.animationsEnabled && !UIAccessibility.isReduceMotionEnabled }
+    // Arrival is delivered by the list once, independently of history/statistics sampling.
+    @discardableResult
+    public static func animateMessage(_ layer: CALayer, incoming: Bool) -> Bool {
+        let mode = choice("enter")
+        guard mode == 1 || mode == 2, motion else { return false }
+        let spring = mode == 2
+        let duration = spring ? 0.39 : 0.27
+        let distance: CGFloat = incoming ? -22 : 22
+        let slide = CAKeyframeAnimation(keyPath: "position.x")
+        slide.isAdditive = true
+        slide.values = spring ? [distance, -distance * 0.095, distance * 0.026, 0] : [distance * 0.6, 0]
+        if spring { slide.keyTimes = [0, 0.54, 0.8, 1] }
+        slide.duration = duration
+        slide.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0.12
+        fade.toValue = layer.opacity
+        fade.duration = 0.16
+        let group = CAAnimationGroup()
+        var parts: [CAAnimation] = [slide, fade]
+        if spring && layer.bounds.height < 210 {
+            let pop = CAKeyframeAnimation(keyPath: "transform.scale")
+            pop.isAdditive = true
+            pop.values = [-0.08, 0.017, -0.003, 0]
+            pop.keyTimes = [0, 0.5, 0.78, 1]
+            pop.duration = duration
+            parts.append(pop)
+        }
+        group.animations = parts
+        group.duration = duration
+        layer.add(group, forKey: "aura.message")
+        return true
+    }
+
     public static var stream: Bool { AuraGramAppearance.modBool("streamer") }
     public static let captureChanged = Notification.Name("AuraGram.captureChanged")
     public static var captured = false
@@ -83,7 +120,7 @@ public final class AuraProfileBadges: UIView {
 
     public func configure(selected: String?, issued: [String], premium: Bool, available: CGFloat) -> CGFloat {
         let slots = max(0, min(4, Int(available / 28)))
-        let hidePrefix = AuraGramAppearance.modBool("hideAuraPrefix")
+        let hidePrefix = !AuraOptions.markVisuals
         let key = "\(selected ?? "")|\(issued.joined(separator: ","))|\(premium)|\(hidePrefix)|\(slots)"
         if key == lastKey { return measuredWidth }
         lastKey = key
@@ -91,7 +128,7 @@ public final class AuraProfileBadges: UIView {
         var entries: [AuraGramBadgeInfo] = []
         if premium {
             entries.append(AuraGramBadgeInfo(id: "aura.star", title: hidePrefix ? "Premium" : "Aura Premium",
-                subtitle: "", details: "Оформление профиля в AuraGram. Подписка Telegram оформляется отдельно.",
+                subtitle: "", details: "Значок профиля. Подписка Telegram оформляется отдельно.",
                 iconName: "star.fill", colorHex: "#AA7CFF"))
         }
         for id in [selected].compactMap({ $0 }) + issued {
@@ -112,10 +149,19 @@ public final class AuraProfileBadges: UIView {
             button.setImage(UIImage(systemName: symbol, withConfiguration: config) ?? UIImage(systemName: "seal.fill"), for: .normal)
             button.accessibilityLabel = more ? "Другие бейджи" : item.title
             if more {
-                button.menu = UIMenu(children: entries.dropFirst(i).map { badge in
-                    UIAction(title: badge.title, image: UIImage(systemName: badge.iconName)) { [weak self] _ in self?.showBadge(badge) }
-                })
-                button.showsMenuAsPrimaryAction = true
+                let remaining = Array(entries.dropFirst(i))
+                button.accessibilityIdentifier = "aura.badges.more"
+                button.addAction(UIAction { [weak self] _ in
+                    guard let self else { return }
+                    let dialog = AuraDialog(title: "Бейджи")
+                    for badge in remaining {
+                        dialog.addAction(AuraDialogAction(title: badge.title, style: .secondary) { [weak self] _ in
+                            self?.showBadge(badge)
+                        })
+                    }
+                    dialog.addAction(AuraDialogAction(title: "Закрыть", style: .cancel))
+                    AuraDialog.show(dialog, from: self.window?.rootViewController)
+                }, for: .touchUpInside)
             } else {
                 button.addAction(UIAction { [weak self] _ in self?.showBadge(item) }, for: .touchUpInside)
             }
@@ -166,6 +212,13 @@ public final class AuraEmblemSheet: UIViewController {
         card.isLayoutMarginsRelativeArrangement = true
         card.directionalLayoutMargins = NSDirectionalEdgeInsets(top:24, leading:22, bottom:20, trailing:22)
         body.addSubview(card)
+        if AuraOptions.motion {
+            let open = CAKeyframeAnimation(keyPath: "transform.scale")
+            open.values = [0.87, 1.025, 1.0]
+            open.keyTimes = [0, 0.65, 1]
+            open.duration = 0.38
+            card.layer.add(open, forKey: "aura.badge")
+        }
         for (index,line) in [self.heading,self.info].enumerated() {
             let text = UILabel()
             text.text = line
@@ -343,5 +396,266 @@ public final class AuraListBackdrop {
         self.layer.frame = CGRect(origin: .zero, size: size)
         self.applied = style
         CATransaction.commit()
+    }
+}
+
+
+public struct AuraDialogAction {
+    public enum Style { case cancel, `default`, destructive, secondary }
+    fileprivate let title: String
+    fileprivate let style: Style
+    fileprivate let handler: ((AuraDialogAction) -> Void)?
+    public init(title: String, style: Style, handler: ((AuraDialogAction) -> Void)? = nil) {
+        self.title = title
+        self.style = style
+        self.handler = handler
+    }
+}
+
+/// A single card for mod prompts, including keyboard input and long action lists.
+public final class AuraDialog: UIViewController {
+    private let heading: String
+    private let detail: String?
+    private var content: UIView?
+    private var actions: [AuraDialogAction] = []
+    private let card = UIView()
+    private let scroll = UIScrollView()
+    private let shade = UIControl()
+    private var closing = false
+    public private(set) var textFields: [UITextField]?
+
+    public init(title: String, message: String? = nil) {
+        heading = title
+        detail = message
+        super.init(nibName: nil, bundle: nil)
+        modalPresentationStyle = .overFullScreen
+        modalTransitionStyle = .crossDissolve
+    }
+
+    public convenience init(title: String, message: String? = nil, bodyView: UIView? = nil,
+                            actions: [(title: String, isPrimary: Bool, isDestructive: Bool, handler: (() -> Void)?)]) {
+        self.init(title: title, message: message)
+        content = bodyView
+        for action in actions {
+            let style: AuraDialogAction.Style = action.isDestructive ? .destructive : action.isPrimary ? .default : .secondary
+            addAction(AuraDialogAction(title: action.title, style: style) { _ in action.handler?() })
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    public func addAction(_ action: AuraDialogAction) { actions.append(action) }
+
+    public func addTextField(_ configure: (UITextField) -> Void) {
+        let field = UITextField()
+        configure(field)
+        if textFields == nil { textFields = [] }
+        textFields?.append(field)
+    }
+
+    public static func show(_ dialog: AuraDialog, from source: UIViewController?) {
+        guard var host = source?.viewIfLoaded?.window?.rootViewController ?? source else { return }
+        while let next = host.presentedViewController, !next.isBeingDismissed { host = next }
+        host.present(dialog, animated: false)
+    }
+
+    public override func viewDidLoad() {
+        super.viewDidLoad()
+        overrideUserInterfaceStyle = .dark
+        view.accessibilityViewIsModal = true
+        let colors = AuraRowStyle(AuraGramAppearance.style)
+        let accent = AuraGramAppearance.effectiveAccent
+        shade.backgroundColor = UIColor.black.withAlphaComponent(0.59)
+        shade.addAction(UIAction { [weak self] _ in self?.finish(nil) }, for: .touchUpInside)
+        card.backgroundColor = colors.card.withAlphaComponent(1)
+        card.layer.cornerRadius = 30
+        card.layer.cornerCurve = .continuous
+        card.layer.borderColor = colors.separator.cgColor
+        card.layer.borderWidth = 1
+        card.clipsToBounds = true
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 10
+        view.addSubview(shade)
+        view.addSubview(card)
+        card.addSubview(scroll)
+        scroll.addSubview(stack)
+        scroll.keyboardDismissMode = .interactive
+        scroll.contentInsetAdjustmentBehavior = .never
+        for part in [shade, card, scroll, stack] { part.translatesAutoresizingMaskIntoConstraints = false }
+        let safe = view.safeAreaLayoutGuide
+        let frame = scroll.frameLayoutGuide
+        let body = scroll.contentLayoutGuide
+        let width = card.widthAnchor.constraint(equalTo: safe.widthAnchor, constant: -36)
+        width.priority = .defaultHigh
+        let height = scroll.heightAnchor.constraint(equalTo: stack.heightAnchor, constant: 44)
+        height.priority = UILayoutPriority(749)
+        let center = card.centerYAnchor.constraint(equalTo: safe.centerYAnchor)
+        center.priority = .defaultLow
+        NSLayoutConstraint.activate([
+            shade.leadingAnchor.constraint(equalTo: view.leadingAnchor), shade.topAnchor.constraint(equalTo: view.topAnchor),
+            shade.trailingAnchor.constraint(equalTo: view.trailingAnchor), shade.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            card.centerXAnchor.constraint(equalTo: safe.centerXAnchor), center, width, height,
+            card.widthAnchor.constraint(lessThanOrEqualToConstant: 398),
+            card.topAnchor.constraint(greaterThanOrEqualTo: safe.topAnchor, constant: 10),
+            card.bottomAnchor.constraint(lessThanOrEqualTo: safe.bottomAnchor, constant: -10),
+            scroll.topAnchor.constraint(equalTo: card.topAnchor), scroll.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: card.bottomAnchor), scroll.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: body.topAnchor, constant: 24),
+            stack.bottomAnchor.constraint(equalTo: body.bottomAnchor, constant: -20),
+            stack.leadingAnchor.constraint(equalTo: body.leadingAnchor, constant: 20),
+            stack.trailingAnchor.constraint(equalTo: body.trailingAnchor, constant: -20),
+            stack.widthAnchor.constraint(equalTo: frame.widthAnchor, constant: -40)
+        ])
+        if #available(iOS 15.0, *) {
+            card.bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor, constant: -10).isActive = true
+        }
+        func label(_ text: String, heading: Bool) {
+            let line = UILabel()
+            line.text = text
+            line.font = AuraRowStyle.font(heading ? 23 : 15, weight: heading ? .bold : .medium)
+            line.textColor = heading ? colors.primaryText : colors.secondaryText
+            line.numberOfLines = 0
+            line.setContentCompressionResistancePriority(.required, for: .vertical)
+            stack.addArrangedSubview(line)
+            if heading { line.accessibilityTraits.insert(.header) }
+        }
+        label(heading, heading: true)
+        if let detail, !detail.isEmpty { label(detail, heading: false) }
+        func insert(_ part: UIView) {
+            if let field = part as? UITextField {
+                field.borderStyle = .none
+                field.layer.cornerRadius = 15
+                field.backgroundColor = colors.primaryText.withAlphaComponent(0.085)
+                field.tintColor = accent
+                field.textColor = colors.primaryText
+                field.font = AuraRowStyle.font(16, weight: .medium)
+                field.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 14, height: 1))
+                field.leftViewMode = .always
+                field.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
+                field.addAction(UIAction { [weak field] _ in field?.resignFirstResponder() }, for: .editingDidEndOnExit)
+            }
+            stack.addArrangedSubview(part)
+        }
+        if let content { insert(content) }
+        for field in textFields ?? [] { insert(field) }
+        if let last = stack.arrangedSubviews.last { stack.setCustomSpacing(20, after: last) }
+        let ordered = actions.filter { $0.style != .cancel } + actions.filter { $0.style == .cancel }
+        let single = actions.filter { $0.style == .default }.count == 1
+        for action in ordered {
+            let button = UIButton(type: .custom)
+            let primary = action.style == .default && single
+            let danger = action.style == .destructive
+            let tint = danger ? UIColor.systemRed : colors.primaryText
+            button.backgroundColor = primary ? accent : tint.withAlphaComponent(danger ? 0.16 : 0.075)
+            button.setTitle(action.title, for: .normal)
+            button.setTitleColor(primary ? AuraRowStyle.contrastingTextColor(for: accent) : tint, for: .normal)
+            button.titleLabel?.font = AuraRowStyle.font(16, weight: .bold)
+            button.titleLabel?.adjustsFontSizeToFitWidth = true
+            button.titleLabel?.minimumScaleFactor = 0.75
+            button.layer.cornerRadius = 21
+            button.layer.cornerCurve = .continuous
+            button.heightAnchor.constraint(equalToConstant: 48).isActive = true
+            button.addAction(UIAction { [weak self] _ in self?.finish(action) }, for: .touchUpInside)
+            button.addAction(UIAction { [weak button] _ in button?.alpha = 0.65 }, for: .touchDown)
+            button.addAction(UIAction { [weak button] _ in button?.alpha = 1 }, for: [.touchCancel, .touchUpOutside, .touchUpInside])
+            stack.addArrangedSubview(button)
+        }
+    }
+
+    public override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        guard AuraOptions.motion else { return }
+        shade.alpha = 0
+        card.alpha = 0
+        card.transform = CGAffineTransform(translationX: 0, y: 28).scaledBy(x: 0.93, y: 0.93)
+    }
+
+    public override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        UIView.animate(withDuration: AuraOptions.motion ? 0.38 : 0, delay: 0, usingSpringWithDamping: 0.82,
+                       initialSpringVelocity: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
+            self.shade.alpha = 1
+            self.card.alpha = 1
+            self.card.transform = .identity
+        })
+    }
+
+    public override func accessibilityPerformEscape() -> Bool { finish(nil); return true }
+
+    private func finish(_ action: AuraDialogAction?) {
+        guard !closing else { return }
+        closing = true
+        view.endEditing(true)
+        UIView.animate(withDuration: AuraOptions.motion ? 0.16 : 0, animations: {
+            self.shade.alpha = 0
+            self.card.alpha = 0
+            self.card.transform = CGAffineTransform(scaleX: 0.96, y: 0.96)
+        }, completion: { _ in
+            self.dismiss(animated: false) { [self] in
+                // Keep text fields alive for the weak references in form handlers.
+                withExtendedLifetime(self) { if let action { action.handler?(action) } }
+            }
+        })
+    }
+}
+
+
+/// Full-screen mod pages keep their existing navigation actions and account context.
+public final class AuraPanelNavigation: UINavigationController {
+    public init(panel: UIViewController) {
+        super.init(rootViewController: panel)
+        modalPresentationStyle = .overFullScreen
+        modalTransitionStyle = .crossDissolve
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    public override func viewDidLoad() {
+        super.viewDidLoad()
+        overrideUserInterfaceStyle = .dark
+        let colors = AuraRowStyle(AuraGramAppearance.style)
+        view.backgroundColor = colors.backgroundBottom
+        navigationBar.tintColor = AuraGramAppearance.effectiveAccent
+        guard let panel = viewControllers.first else { return }
+        panel.loadViewIfNeeded()
+        if let page = panel as? UITableViewController {
+            page.tableView.backgroundColor = colors.backgroundBottom
+            page.tableView.separatorColor = colors.separator
+            page.tableView.tintColor = AuraGramAppearance.effectiveAccent
+        }
+        let bar = UINavigationBarAppearance()
+        bar.configureWithOpaqueBackground()
+        bar.backgroundColor = colors.backgroundBottom
+        bar.shadowColor = .clear
+        bar.titleTextAttributes = [.font: AuraRowStyle.font(18, weight: .bold), .foregroundColor: colors.primaryText]
+        panel.navigationItem.standardAppearance = bar
+        panel.navigationItem.scrollEdgeAppearance = bar
+        panel.navigationItem.compactAppearance = bar
+        let previous = panel.navigationItem.rightBarButtonItem
+        let close = UIButton(type: .custom)
+        close.frame = CGRect(x: 0, y: 0, width: 38, height: 38)
+        close.backgroundColor = colors.primaryText.withAlphaComponent(0.10)
+        close.tintColor = colors.primaryText
+        close.layer.cornerRadius = 19
+        close.setImage(UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .bold)), for: .normal)
+        close.accessibilityLabel = "Закрыть"
+        if let action = previous?.action, let target = previous?.target {
+            close.addTarget(target, action: action, for: .touchUpInside)
+        } else {
+            close.addAction(UIAction { [weak self] _ in self?.dismiss(animated: AuraOptions.motion) }, for: .touchUpInside)
+        }
+        panel.navigationItem.rightBarButtonItem = UIBarButtonItem(customView: close)
+    }
+
+    public override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard AuraOptions.motion, let page = viewControllers.first?.view else { return }
+        let slide = CABasicAnimation(keyPath: "position.y")
+        slide.isAdditive = true
+        slide.fromValue = 30
+        slide.toValue = 0
+        slide.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        slide.duration = 0.26
+        page.layer.add(slide, forKey: "aura.open")
     }
 }

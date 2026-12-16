@@ -2138,8 +2138,9 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             self.auraStatus.isHidden = false
             self.auraStatus.text = "  " + mood + "  "
             self.auraStatus.alpha = auraFraction
-            let statusWidth = min(width - 48, max(54,self.auraStatus.intrinsicContentSize.width))
-            self.auraStatus.frame = CGRect(x:(width-statusWidth)/2,y:roundAvatarFrame.maxY-17,width:statusWidth,height:22)
+            let statusWidth = min(auraSide == 0 ? width - 48 : avatarSize + 12, max(54,self.auraStatus.intrinsicContentSize.width))
+            let statusCenter = auraSide == 0 ? width / 2 : roundAvatarFrame.midX
+            self.auraStatus.frame = CGRect(x:statusCenter - statusWidth / 2,y:roundAvatarFrame.maxY-17,width:statusWidth,height:22)
             if AuraOptions.motion && self.auraStatus.layer.animation(forKey:"aura.mood") == nil {
                 let anim = CABasicAnimation(keyPath:"transform.translation.y")
                 anim.fromValue = -1.5
@@ -2320,7 +2321,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             subtitleBadgeFraction = (1.0 - titleCollapseFraction)
         }
         
-        let rawTitleFrame = titleFrame.offsetBy(dx: self.isAvatarExpanded ? titleExpandedHorizontalOffset : titleHorizontalOffset * titleScale, dy: 0.0)
+        let rawTitleFrame = titleFrame.offsetBy(dx: self.isAvatarExpanded ? titleExpandedHorizontalOffset : titleHorizontalOffset * titleScale * (auraSide == 0 ? 1 : titleCollapseFraction), dy: 0.0)
         self.titleNodeRawContainer.frame = rawTitleFrame
         transition.updateFrame(node: self.titleNode, frame: CGRect(origin: CGPoint(), size: CGSize()))
         let rawSubtitleFrame = subtitleFrame

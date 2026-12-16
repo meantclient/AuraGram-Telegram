@@ -82,3 +82,10 @@
 До записи проверяем, что на section-visual видны «Обозначать Ауру», «Тратить настоящие звёзды» и отдельный баланс. При отмене реальная оплата остаётся выключенной. На cloud-creator и cloud-design кнопка выдачи целиком над нижним краем, вне прокручиваемого контента, на остальных вкладках она скрыта. Проверки в памяти проверяют перенос прежнего числа, исключение повторяющихся значков и меню при нехватке места. Реальный профиль Telegram, чат и платёжные экраны требуют проверки на устройстве.
 
 Запуск 49543429496. Кадры 135–139 (38,458–39,737 с) показывают смену страниц «Мои бейджи» и «Визуал». В разделе баланса видна сумма 1000000 и выключенный переключатель реальной оплаты. На cloud-creator кнопка целиком видна, снизу выглядывает следующее поле. На section-badges рядом с именем нет выбранного значка. На cloud-design уже открыта история с тёмным заголовком. Для следующего прогона добавлены значки в превью, фон под кнопкой и явный цвет заголовка. Повторно проверить, что дизайнер записан до истории.
+
+Проверка d251504e, запуск 49546184590. На кадрах 166–169 видны звезда и Bug Hunter справа от ника. На кадрах 170–174 в «Визуале» виден баланс. На 175–181 показано подтверждение реальных платежей. После отмены на 187–194 переключатель выключен. На cloud-design видны фон Aqua, номер 321 и кнопка выдачи целиком. На cloud-bottom-light заголовок истории светлый на тёмном фоне. Проверялся отдельный экран настроек с тестовыми данными. Открытие реального профиля и чатов, работу двух аккаунтов и оплату на этой записи не проверяли.
+
+## Visual toggle, dialog and chat motion
+- Compare section-visual and section-cancel. With marking off the balance uses «Мои звёзды» and the premium badge reads Premium. Cancelling leaves real payments disabled.
+- section-confirm must show the custom rounded confirmation with legible copy and both buttons fully visible. Check transitions in the labelled menu frames.
+- section-chats should show two bubbles above a three-part selector with «Пружина» active. Inspect arrival frames and check that rows keep their height and margins. This fixture does not test Telegram network delivery.

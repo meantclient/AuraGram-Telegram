@@ -36,12 +36,13 @@ public final class AuraQuickChats: UIScrollView {
     @objc private func changed() {
         DispatchQueue.main.async { [weak self] in self?.refresh?() }
     }
+    public var searchFold: CGFloat = 44
     public func move(_ offset:CGFloat) {
         self.offset = offset
         guard !columns.isEmpty else { return }
         // The navigation header collapses first. Clip the strip as it passes
         // underneath the search bar, even when the header is translucent.
-        let collapsed = min(44, max(0, offset))
+        let collapsed = min(searchFold, max(0, offset))
         let clipped = min(stripHeight, max(0, offset - collapsed))
         self.isHidden = clipped >= stripHeight
         self.frame = CGRect(x: 0, y: top - min(0, offset) - collapsed,

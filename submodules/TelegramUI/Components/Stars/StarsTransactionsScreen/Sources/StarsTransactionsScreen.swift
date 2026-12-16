@@ -607,7 +607,7 @@ final class StarsTransactionsScreenComponent: Component {
                 transition: .immediate,
                 component: AnyComponent(MultilineTextComponent(
                     text: .plain(NSAttributedString(
-                        string: visual ? "Звёзды Ауры" : environment.strings.Stars_Intro_Balance,
+                        string: visual && AuraOptions.markVisuals ? "Звёзды Ауры" : environment.strings.Stars_Intro_Balance,
                         font: Font.regular(14.0),
                         textColor: environment.theme.actionSheet.primaryTextColor
                     )),
@@ -789,7 +789,7 @@ final class StarsTransactionsScreenComponent: Component {
                             strings: environment.strings,
                             dateTimeFormat: environment.dateTimeFormat,
                             count: shownBalance,
-                            auraCaption: visual ? "Звёзды Ауры\nTelegram · \(formatStarsAmountText(nativeBalance, dateTimeFormat: environment.dateTimeFormat)) ★" : nil,
+                            auraCaption: visual && AuraOptions.markVisuals ? "Звёзды Ауры\nTelegram · \(formatStarsAmountText(nativeBalance, dateTimeFormat: environment.dateTimeFormat)) ★" : nil,
                             currency: component.starsContext.ton ? .ton : .stars,
                             rate: component.starsContext.ton ? self.revenueState?.usdRate : nil,
                             actionTitle: component.starsContext.ton ? environment.strings.Ton_Withdraw : (withdrawAvailable ? environment.strings.Stars_Intro_BuyShort : environment.strings.Stars_Intro_Buy),

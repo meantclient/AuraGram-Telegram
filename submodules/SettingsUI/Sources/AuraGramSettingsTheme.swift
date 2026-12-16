@@ -430,120 +430,7 @@ final class AuraGramRowView: UIControl {
     }
 }
 
-final class AuraGramModalAlertController: UIViewController {
-    private let alertTitle: String
-    private let alertMessage: String?
-    private let bodyView: UIView?
-    private let actions: [(title: String, isPrimary: Bool, isDestructive: Bool, handler: (() -> Void)?)]
-    private let palette = AuraGramThemePalette.current()
-
-    init(
-        title: String,
-        message: String? = nil,
-        bodyView: UIView? = nil,
-        actions: [(title: String, isPrimary: Bool, isDestructive: Bool, handler: (() -> Void)?)]
-    ) {
-        self.alertTitle = title
-        self.alertMessage = message
-        self.bodyView = bodyView
-        self.actions = actions
-        super.init(nibName: nil, bundle: nil)
-        self.modalPresentationStyle = .overFullScreen
-        self.modalTransitionStyle = .crossDissolve
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        self.view.backgroundColor = UIColor.black.withAlphaComponent(0.62)
-
-        let dismissControl = UIControl()
-        dismissControl.translatesAutoresizingMaskIntoConstraints = false
-        dismissControl.addTarget(self, action: #selector(self.dismissSelf), for: .touchUpInside)
-        self.view.addSubview(dismissControl)
-
-        let card = AuraGramUI.makeCard(palette: self.palette, radius: 28, background: self.palette.card)
-        card.layer.shadowColor = UIColor.black.cgColor
-        card.layer.shadowOpacity = 0.35
-        card.layer.shadowRadius = 24
-        self.view.addSubview(card)
-
-        let stack = UIStackView()
-        stack.axis = .vertical
-        stack.spacing = 14
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(stack)
-
-        let titleLabel = AuraGramUI.label(self.alertTitle, size: 21, weight: .bold, color: self.palette.primaryText, lines: 0, align: .center)
-        stack.addArrangedSubview(titleLabel)
-
-        if let message = self.alertMessage, !message.isEmpty {
-            let msgLabel = AuraGramUI.label(message, size: 15, weight: .regular, color: self.palette.secondaryText, lines: 0, align: .center)
-            stack.addArrangedSubview(msgLabel)
-        }
-
-        if let bodyView = self.bodyView {
-            stack.addArrangedSubview(bodyView)
-        }
-
-        for (idx, item) in self.actions.enumerated() {
-            let button = UIButton(type: .system)
-            button.tag = idx
-            button.setTitle(item.title, for: .normal)
-            button.titleLabel?.font = AuraGramUI.font(16, weight: .semibold)
-            button.layer.cornerRadius = 22
-            button.layer.cornerCurve = .continuous
-            if item.isDestructive {
-                button.backgroundColor = UIColor(red: 0.45, green: 0.14, blue: 0.18, alpha: 1)
-                button.setTitleColor(UIColor(red: 1.0, green: 0.62, blue: 0.68, alpha: 1), for: .normal)
-            } else if item.isPrimary {
-                button.backgroundColor = self.palette.accent
-                button.setTitleColor(UIColor.white, for: .normal)
-            } else {
-                button.backgroundColor = self.palette.cardElevated
-                button.setTitleColor(self.palette.primaryText, for: .normal)
-            }
-            button.translatesAutoresizingMaskIntoConstraints = false
-            button.heightAnchor.constraint(equalToConstant: 48).isActive = true
-            button.addTarget(self, action: #selector(self.actionTapped(_:)), for: .touchUpInside)
-            stack.addArrangedSubview(button)
-        }
-
-        let safe = self.view.safeAreaLayoutGuide
-        NSLayoutConstraint.activate([
-            dismissControl.topAnchor.constraint(equalTo: self.view.topAnchor),
-            dismissControl.bottomAnchor.constraint(equalTo: self.view.bottomAnchor),
-            dismissControl.leadingAnchor.constraint(equalTo: self.view.leadingAnchor),
-            dismissControl.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
-
-            card.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
-            card.centerYAnchor.constraint(equalTo: safe.centerYAnchor),
-            card.widthAnchor.constraint(lessThanOrEqualToConstant: 400),
-            card.leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: 20),
-            card.trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -20),
-            card.widthAnchor.constraint(equalTo: safe.widthAnchor, constant: -40).withPriority(.defaultHigh),
-
-            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 22),
-            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -20),
-            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 20),
-            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -20)
-        ])
-    }
-
-    @objc private func dismissSelf() {
-        self.dismiss(animated: !UIAccessibility.isReduceMotionEnabled && AuraGramAppearance.animationsEnabled)
-    }
-
-    @objc private func actionTapped(_ sender: UIButton) {
-        let idx = sender.tag
-        guard self.actions.indices.contains(idx) else { return }
-        let handler = self.actions[idx].handler
-        self.dismiss(animated: !UIAccessibility.isReduceMotionEnabled && AuraGramAppearance.animationsEnabled) {
-            handler?()
-        }
-    }
-}
+typealias AuraGramModalAlertController = AuraDialog
 
 final class AuraGramColorPickerBodyView: UIStackView {
     private var sliders: [UISlider] = []
@@ -641,5 +528,121 @@ private extension NSLayoutConstraint {
     func withPriority(_ priority: UILayoutPriority) -> NSLayoutConstraint {
         self.priority = priority
         return self
+    }
+}
+
+
+final class AuraChoices: UIView {
+    var select: ((Int) -> Bool)?
+    private let slider = UIView()
+    private let strip = UIStackView()
+    private var selected: Int
+
+    init(key: String, choices: [String], palette: AuraGramThemePalette) {
+        selected = min(choices.count - 1, max(0, AuraOptions.choice(key)))
+        super.init(frame: .zero)
+        backgroundColor = palette.card
+        layer.cornerRadius = 23
+        slider.backgroundColor = palette.accent
+        slider.layer.cornerRadius = 19
+        addSubview(slider)
+        strip.distribution = .fillEqually
+        addSubview(strip)
+        heightAnchor.constraint(equalToConstant: 48).isActive = true
+        for (index, name) in choices.enumerated() {
+            let button = UIButton(type: .custom)
+            button.accessibilityIdentifier = "aura.choice.\(key).\(index)"
+            button.setTitle(name, for: .normal)
+            button.setTitleColor(palette.secondaryText, for: .normal)
+            button.setTitleColor(AuraRowStyle.contrastingTextColor(for: palette.accent), for: .selected)
+            button.titleLabel?.font = AuraGramUI.font(13, weight: .bold)
+            button.titleLabel?.adjustsFontSizeToFitWidth = true
+            button.titleLabel?.minimumScaleFactor = 0.75
+            button.addAction(UIAction { [weak self] _ in
+                guard let self, self.select?(index) == true else { return }
+                self.selected = index
+                self.setNeedsLayout()
+                UIView.animate(withDuration: AuraOptions.motion ? 0.34 : 0, delay: 0, usingSpringWithDamping: 0.82,
+                               initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction],
+                               animations: { self.layoutIfNeeded() })
+            }, for: .touchUpInside)
+            strip.addArrangedSubview(button)
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        strip.frame = bounds.insetBy(dx: 4, dy: 4)
+        strip.layoutIfNeeded()
+        for (index, child) in strip.arrangedSubviews.enumerated() {
+            (child as? UIButton)?.isSelected = index == selected
+            if index == selected { slider.frame = strip.convert(child.bounds, from: child).offsetBy(dx: 4, dy: 4) }
+        }
+    }
+}
+
+final class AuraArrivalPreview: UIControl {
+    private let incoming = UILabel()
+    private let outgoing = UILabel()
+    private var replay = 0
+    init(palette: AuraGramThemePalette) {
+        super.init(frame: .zero)
+        accessibilityIdentifier = "aura.arrival"
+        accessibilityLabel = "Повторить анимацию сообщений"
+        accessibilityTraits = .button
+        isAccessibilityElement = true
+        backgroundColor = palette.card
+        clipsToBounds = true
+        layer.cornerRadius = 23
+        layer.cornerCurve = .continuous
+        let repeatIcon = UIImageView(image: AuraGramUI.iconImage("arrow.clockwise", pointSize: 15))
+        repeatIcon.tintColor = palette.secondaryText
+        repeatIcon.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(repeatIcon)
+        for bubble in [incoming, outgoing] {
+            let sent = bubble === outgoing
+            bubble.text = sent ? "Да, давай ✨" : "На связи?"
+            bubble.textAlignment = .center
+            bubble.font = AuraGramUI.font(15, weight: .medium)
+            bubble.textColor = sent ? AuraRowStyle.contrastingTextColor(for: palette.accent) : palette.primaryText
+            bubble.backgroundColor = sent ? palette.accent : palette.primaryText.withAlphaComponent(0.10)
+            bubble.layer.cornerRadius = 17
+            bubble.layer.maskedCorners = sent ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner] : [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMaxXMaxYCorner]
+            bubble.clipsToBounds = true
+            bubble.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(bubble)
+            bubble.heightAnchor.constraint(equalToConstant: 37).isActive = true
+            bubble.widthAnchor.constraint(equalToConstant: ceil(bubble.intrinsicContentSize.width) + 32).isActive = true
+        }
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 110),
+            incoming.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
+            incoming.topAnchor.constraint(equalTo: topAnchor, constant: 14),
+            outgoing.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
+            outgoing.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -14),
+            repeatIcon.centerYAnchor.constraint(equalTo: incoming.centerYAnchor),
+            repeatIcon.trailingAnchor.constraint(equalTo: outgoing.trailingAnchor, constant: -4)
+        ])
+        addAction(UIAction { [weak self] _ in self?.play() }, for: .touchUpInside)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { play() }
+    }
+    func play() {
+        replay += 1
+        let revision = replay
+        for bubble in [incoming, outgoing] { bubble.layer.removeAnimation(forKey: "aura.message") }
+        outgoing.isHidden = false
+        guard AuraOptions.animateMessage(incoming.layer, incoming: true) else { return }
+        outgoing.isHidden = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) { [weak self] in
+            guard let self, self.replay == revision else { return }
+            self.outgoing.isHidden = false
+            AuraOptions.animateMessage(self.outgoing.layer, incoming: false)
+        }
     }
 }

@@ -224,13 +224,6 @@ final class AuraConversation: NSObject {
             let fresh = !self.timeline.contains(id) && date > self.started && abs(date.timeIntervalSinceNow) < 4
             if self.timeline.record(id:id,date:date,incoming:incoming,text:save ? text : nil,edited:message.attributes.contains(where:{ $0 is EditedMessageAttribute })) { self.dirty = true }
             if fresh {
-                let mode = AuraOptions.choice("enter")
-                if mode != 0 && AuraOptions.motion {
-                    let animation = CAKeyframeAnimation(keyPath:mode == 1 ? "opacity" : "transform.scale")
-                    animation.values = mode == 1 ? [0.2,1.0] : [0.9,1.025,1.0]
-                    animation.duration = 0.32
-                    node.view.layer.add(animation,forKey:"aura.in")
-                }
                 let sound = AuraOptions.choice(incoming ? "inSound" : "outSound")
                 if sound == 3 {
                     let file = AuraOptions.soundURL(incoming ? "inSound" : "outSound")
@@ -389,9 +382,9 @@ final class AuraConversation: NSObject {
                 }
             }),
             ("trash","Очистить статистику и правки",{ [weak self,weak page] in
-                let alert = UIAlertController(title:"Очистить данные этого чата?",message:"Серия начнёт считаться заново по доступной истории.",preferredStyle:.alert)
-                alert.addAction(UIAlertAction(title:"Отмена",style:.cancel))
-                alert.addAction(UIAlertAction(title:"Очистить",style:.destructive) { _ in
+                let alert = AuraDialog(title:"Очистить данные этого чата?",message:"Серия начнёт считаться заново по доступной истории.")
+                alert.addAction(AuraDialogAction(title:"Отмена",style:.cancel))
+                alert.addAction(AuraDialogAction(title:"Очистить",style:.destructive) { _ in
                     guard let self else { return }
                     self.stopHistory()
                     self.nextPage = 0
@@ -401,7 +394,7 @@ final class AuraConversation: NSObject {
                     self.update()
                     page?.dismiss(animated:true)
                 })
-                page?.present(alert,animated:true)
+                page?.present(alert, animated: false)
             })
         ]
         for (key,text) in visible.sorted(by:{ $0.0 > $1.0 }) {
@@ -420,9 +413,8 @@ final class AuraConversation: NSObject {
                 page?.navigationController?.pushViewController(viewer,animated:true)
             }))
         }
-        let nav = UINavigationController(rootViewController:page)
-        if #available(iOS 15.0, *) { nav.sheetPresentationController?.prefersGrabberVisible = true }
-        owner.present(nav,animated:true)
+        let nav = AuraPanelNavigation(panel: page)
+        owner.present(nav, animated: AuraOptions.motion)
     }
 }
 

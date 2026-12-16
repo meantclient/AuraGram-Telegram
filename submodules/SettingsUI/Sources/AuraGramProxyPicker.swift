@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import UIKit
 #if !AURAGRAM_PREVIEW
+import TelegramPresentationData
+#endif
+#if !AURAGRAM_PREVIEW
 import TelegramCore
 import SwiftSignalKit
 import MtProtoKit
@@ -145,10 +148,10 @@ final class AuraGramProxyPicker: UITableViewController {
             #endif
         } else {
             let item = self.results[indexPath.row]
-            let alert = UIAlertController(title: "Подключить MTProto?", message: "Трафик Telegram пойдёт через \(item.address). В списке чатов может появиться канал владельца прокси.", preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-            alert.addAction(UIAlertAction(title: "Подключить", style: .default) { _ in item.select() })
-            self.present(alert, animated: !UIAccessibility.isReduceMotionEnabled)
+            let alert = AuraDialog(title: "Подключить MTProto?", message: "Трафик Telegram пойдёт через \(item.address). В списке чатов может появиться канал владельца прокси.")
+            alert.addAction(AuraDialogAction(title: "Отмена", style: .cancel))
+            alert.addAction(AuraDialogAction(title: "Подключить", style: .default) { _ in item.select() })
+            self.present(alert, animated: false)
         }
     }
 
@@ -169,10 +172,10 @@ final class AuraGramProxyPicker: UITableViewController {
             }).startStandalone()
         }
         if !enabled { apply(); return }
-        let alert = UIAlertController(title:"Подбирать прокси автоматически?",message:"Если Telegram долго не подключается, пока приложение открыто, AuraGram проверит публичные серверы из каталога GitHub и сменит маршрут всех аккаунтов. Серверы увидят IP. Возможны каналы спонсоров. При ручной смене прокси автоподбор отключится.",preferredStyle:.alert)
-        alert.addAction(UIAlertAction(title:"Отмена",style:.cancel))
-        alert.addAction(UIAlertAction(title:"Включить",style:.default) { _ in apply() })
-        self.present(alert,animated:true)
+        let alert = AuraDialog(title:"Подбирать прокси автоматически?",message:"Если Telegram долго не подключается, пока приложение открыто, AuraGram проверит публичные серверы из каталога GitHub и сменит маршрут всех аккаунтов. Серверы увидят IP. Возможны каналы спонсоров. При ручной смене прокси автоподбор отключится.")
+        alert.addAction(AuraDialogAction(title:"Отмена",style:.cancel))
+        alert.addAction(AuraDialogAction(title:"Включить",style:.default) { _ in apply() })
+        self.present(alert, animated: false)
     }
     private func fetch() {
         guard let url = URL(string: "https://iwizard7.github.io/MTProxy_list/best.txt") else { return }

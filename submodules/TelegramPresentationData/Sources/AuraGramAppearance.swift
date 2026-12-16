@@ -299,7 +299,7 @@ public enum AuraGramAppearance {
 
     public static func modBool(_ key: String, defaultValue: Bool = false) -> Bool {
         let storageKey = Keys.modPrefix + key
-        if UserDefaults.standard.object(forKey: storageKey) == nil { return defaultValue }
+        if UserDefaults.standard.object(forKey: storageKey) == nil { return key == "emojiGlow" || defaultValue }
         return UserDefaults.standard.bool(forKey: storageKey)
     }
 

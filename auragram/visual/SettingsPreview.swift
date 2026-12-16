@@ -126,7 +126,7 @@ private final class PreviewHubController: UIViewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
             self.capture(name: "hub-top.png", to: docs)
             let gifts = AuraGramCloudGiftsController()
-            self.present(UINavigationController(rootViewController: gifts), animated: true) {
+            self.present(AuraPanelNavigation(panel: gifts), animated: true) {
                 self.capture(name: "cloud-connect.png", to: docs)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                     gifts.previewCreator()
@@ -170,7 +170,7 @@ private final class PreviewHubController: UIViewController {
         for bad in ["https://max.ru.example.com/chat", "https://user@web.max.ru/chat", "https://web.max.ru/login", "https://max.ru/chat?token=bad", "http://max.ru/chat"] {
             precondition(AuraGramMAX.checkedURL(bad) == nil)
         }
-        let picker = UINavigationController(rootViewController: AuraGramProxyPicker())
+        let picker = AuraPanelNavigation(panel: AuraGramProxyPicker())
         self.present(picker, animated: true) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 self.capture(name: "connections.png", to: docs)
@@ -240,17 +240,20 @@ private final class PreviewHubController: UIViewController {
         precondition(badges.configure(selected: "bughunter", issued: issued, premium: true, available: 120) == 112)
         precondition(badges.subviews.count == 4 && badges.subviews[1].accessibilityLabel == "Bug Hunter")
         precondition(badges.configure(selected: nil, issued: issued, premium: false, available: 32) == 28)
-        precondition(badges.subviews.count == 1 && (badges.subviews.first as? UIButton)?.menu != nil)
+        precondition(badges.subviews.count == 1 && badges.subviews.first?.accessibilityIdentifier == "aura.badges.more")
         precondition(badges.configure(selected: nil, issued: [], premium: false, available: 120) == 0)
         precondition(badges.isHidden)
         tap("aura.visual.mark", on: visual)
-        precondition(AuraGramAppearance.modBool("hideAuraPrefix"))
+        precondition(AuraGramAppearance.modBool("hideAuraPrefix") && !AuraOptions.markVisuals)
+        precondition(badges.configure(selected: nil, issued: [], premium: true, available: 120) > 0)
+        precondition(badges.subviews.first?.accessibilityLabel == "Premium")
         tap("aura.visual.pay", on: visual)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
             guard let dialog = visual.presentedViewController ?? visual.navigationController?.presentedViewController else {
                 preconditionFailure("Missing payment confirmation")
             }
             precondition(!AuraStarMode.real(888888))
+            precondition(dialog is AuraDialog)
             self.capture(name: "section-confirm.png", to: docs)
             tap("Отмена", on: dialog)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
@@ -258,12 +261,24 @@ private final class PreviewHubController: UIViewController {
                 self.capture(name: "section-cancel.png", to: docs)
                 tap("aura.visual.mark", on: visual)
                 precondition(!AuraGramAppearance.modBool("hideAuraPrefix"))
-                let privacy = PreviewSectionController(section: .privacy)
-                self.navigationController?.pushViewController(privacy, animated: false)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                    self.capture(name: "section-privacy.png", to: docs)
-                    let onboarding = PreviewOnboardingController()
-                    self.navigationController?.pushViewController(onboarding, animated: false)
+                let chats = PreviewSectionController(section: .chats)
+                self.navigationController?.pushViewController(chats, animated: false)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    tap("aura.choice.enter.1", on: chats)
+                    precondition(AuraOptions.choice("enter") == 1)
+                    tap("aura.choice.enter.2", on: chats)
+                    precondition(AuraOptions.choice("enter") == 2)
+                    tap("aura.arrival", on: chats)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.78) {
+                        self.capture(name: "section-chats.png", to: docs)
+                        let privacy = PreviewSectionController(section: .privacy)
+                        self.navigationController?.pushViewController(privacy, animated: false)
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                            self.capture(name: "section-privacy.png", to: docs)
+                            let onboarding = PreviewOnboardingController()
+                            self.navigationController?.pushViewController(onboarding, animated: false)
+                        }
+                    }
                 }
             }
         }

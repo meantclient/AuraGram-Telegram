@@ -105,7 +105,7 @@ private func makeEnvironment(
         },
         onPresent: { [weak controller] modal in
             let animated = !UIAccessibility.isReduceMotionEnabled && AuraGramAppearance.animationsEnabled
-            controller?.present(modal, animated: animated, completion: nil)
+            controller?.present(modal, animated: animated && !(modal is AuraDialog), completion: nil)
         },
         onShareText: { [weak controller] text, sourceView in
             let share = UIActivityViewController(activityItems: [text], applicationActivities: nil)
@@ -116,14 +116,14 @@ private func makeEnvironment(
         onOpenCloudGifts: { [weak controller] issue in
             let page = AuraGramCloudGiftsController(context: context, username: username, openIssue: issue)
             let animated = !UIAccessibility.isReduceMotionEnabled && AuraGramAppearance.animationsEnabled
-            controller?.present(UINavigationController(rootViewController: page), animated: animated, completion: nil)
+            controller?.present(AuraPanelNavigation(panel: page), animated: animated, completion: nil)
         },
         onOpenProxy: { [weak controller] in
             (controller?.navigationController as? NavigationController)?.pushViewController(proxySettingsController(context: context))
         },
         onFindProxy: { [weak controller] in
             let picker = AuraGramProxyPicker(network: context.account.network, accountManager: context.sharedContext.accountManager)
-            controller?.present(UINavigationController(rootViewController: picker), animated: !UIAccessibility.isReduceMotionEnabled, completion: nil)
+            controller?.present(AuraPanelNavigation(panel: picker), animated: !UIAccessibility.isReduceMotionEnabled, completion: nil)
         },
         onOpenMAX: { [weak controller] in
             guard let controller else { return }
@@ -133,10 +133,10 @@ private func makeEnvironment(
             guard let controller else { return }
             if !AuraGramCloudGifts.isConnected(accountId: context.account.peerId.id._internalGetInt64Value()) {
                 let page = AuraGramCloudGiftsController(context:context,username:username,openIssue:false)
-                controller.present(UINavigationController(rootViewController: page),animated:AuraOptions.motion,completion:nil)
+                controller.present(AuraPanelNavigation(panel: page),animated:AuraOptions.motion,completion:nil)
                 return
             }
-            controller.present(UINavigationController(rootViewController:AuraCommunityController(context:context,admin:admin)),animated:AuraOptions.motion,completion:nil)
+            controller.present(AuraPanelNavigation(panel:AuraCommunityController(context:context,admin:admin)),animated:AuraOptions.motion,completion:nil)
         },
         onRedeem: { code,done in
             let uid = context.account.peerId.id._internalGetInt64Value()
@@ -165,7 +165,7 @@ private func makeEnvironment(
         },
         onUpdates: { [weak controller] in
             guard let controller else { return }
-            controller.present(UINavigationController(rootViewController:AuraUpdatesController()),animated:AuraOptions.motion,completion:nil)
+            controller.present(AuraPanelNavigation(panel:AuraUpdatesController()),animated:AuraOptions.motion,completion:nil)
         },
         cloudId: context.account.peerId.id._internalGetInt64Value()
     )

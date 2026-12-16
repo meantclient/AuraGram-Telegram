@@ -111,9 +111,9 @@ final class AuraCommunityController: UITableViewController {
     }
 
     private func chooseBadge(code:Bool = false) {
-        let menu = UIAlertController(title: "Выбери бейдж", message: nil, preferredStyle: .alert)
+        let menu = AuraDialog(title: "Выбери бейдж", message: nil)
         for badge in AuraGramCosmetics.badges {
-            menu.addAction(UIAlertAction(title: badge.title, style: .default) { [weak self] _ in
+            menu.addAction(AuraDialogAction(title: badge.title, style: .default) { [weak self] _ in
                 if code {
                     let token = "AURA-" + String(UUID().uuidString.replacingOccurrences(of:"-",with:"").prefix(24))
                     self?.confirm("Создать одноразовый код на «\(badge.title)»?",["action":"issueCode","value":badge.id,"code":token])
@@ -122,17 +122,17 @@ final class AuraCommunityController: UITableViewController {
                 }
             })
         }
-        menu.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        self.present(menu, animated: true)
+        menu.addAction(AuraDialogAction(title: "Отмена", style: .cancel))
+        self.present(menu, animated: false)
     }
 
     private func prompt(_ title: String, _ hint: String, _ action: String, target: Bool = false, badge: String? = nil) {
-        let alert = UIAlertController(title: title, message: target ? "Участник должен войти в AuraGram." : nil, preferredStyle: .alert)
+        let alert = AuraDialog(title: title, message: target ? "Участник должен войти в AuraGram." : nil)
         if target { alert.addTextField { $0.placeholder = "@username или Telegram ID"; $0.autocapitalizationType = .none; $0.autocorrectionType = .no } }
         if !hint.isEmpty { alert.addTextField { $0.placeholder = hint; if action == "number" { $0.keyboardType = .numberPad } } }
         let choices = badge == nil ? ["Далее"] : ["Выдать","Отозвать"]
         for (index, label) in choices.enumerated() {
-            alert.addAction(UIAlertAction(title: label, style: index == 1 ? .destructive : .default) { [weak self, weak alert] _ in
+            alert.addAction(AuraDialogAction(title: label, style: index == 1 ? .destructive : .default) { [weak self, weak alert] _ in
                 guard let self, let fields = alert?.textFields else { return }
                 let person = fields.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 let value = hint.isEmpty ? "" : (fields.last?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -156,15 +156,15 @@ final class AuraCommunityController: UITableViewController {
                 }))
             })
         }
-        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        self.present(alert, animated: true)
+        alert.addAction(AuraDialogAction(title: "Отмена", style: .cancel))
+        self.present(alert, animated: false)
     }
 
     private func confirm(_ text: String, _ body: [String:Any]) {
-        let alert = UIAlertController(title: "Подтвердить действие?", message: text, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Подтвердить", style: .default) { [weak self] _ in self?.submit(body) })
-        self.present(alert, animated: true)
+        let alert = AuraDialog(title: "Подтвердить действие?", message: text)
+        alert.addAction(AuraDialogAction(title: "Отмена", style: .cancel))
+        alert.addAction(AuraDialogAction(title: "Подтвердить", style: .default) { [weak self] _ in self?.submit(body) })
+        self.present(alert, animated: false)
     }
     private func submit(_ body: [String:Any]) {
         guard !self.saving else { return }
@@ -178,21 +178,21 @@ final class AuraCommunityController: UITableViewController {
             case .success:
                 self.reload()
                 if let code = body["code"] as? String {
-                    let alert = UIAlertController(title:"Код на 7 дней",message:code,preferredStyle:.alert)
-                    alert.addAction(UIAlertAction(title:"Скопировать",style:.default) { _ in
+                    let alert = AuraDialog(title:"Код на 7 дней",message:code)
+                    alert.addAction(AuraDialogAction(title:"Скопировать",style:.default) { _ in
                         UIPasteboard.general.setItems([["public.utf8-plain-text":code]],options:[.localOnly:true,.expirationDate:Date().addingTimeInterval(600)])
                     })
-                    alert.addAction(UIAlertAction(title:"Готово",style:.cancel))
-                    self.present(alert,animated:true)
+                    alert.addAction(AuraDialogAction(title:"Готово",style:.cancel))
+                    self.present(alert, animated: false)
                 } else if self.admin { self.notice("Изменения сохранены.") }
             case let .failure(error): self.notice(error.localizedDescription)
             }
         }
     }
     private func notice(_ message: String) {
-        let alert = UIAlertController(title: "AuraGram", message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Понятно", style: .default))
-        self.present(alert, animated: true)
+        let alert = AuraDialog(title: "AuraGram", message: message)
+        alert.addAction(AuraDialogAction(title: "Понятно", style: .default))
+        self.present(alert, animated: false)
     }
 
     override func numberOfSections(in tableView: UITableView) -> Int { self.sections.count }

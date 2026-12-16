@@ -170,7 +170,7 @@ final class ChatListV2ScreenComponent: Component {
         private func scrollFavorites(_ position: ChatListV2ScrollOffset) {
             switch position {
             case let .known(value): self.auraFavorites.move(value)
-            case .none: self.auraFavorites.move(0)
+            case .none: self.auraFavorites.move(4096)
             case .unknown: self.auraFavorites.move(4096)
             }
         }
@@ -540,6 +540,7 @@ final class ChatListV2ScreenComponent: Component {
                     self.insertSubview(self.auraFavorites, belowSubview:header)
                     self.auraFavorites.refresh = { [weak self] in self?.requestUpdate(transition:.immediate) }
                 }
+                self.auraFavorites.searchFold = ChatListV2HeaderMetrics.searchFold
                 let extra = self.auraFavorites.update(controller:screen,context:screen.context,width:availableSize.width,top:headerHeight,includeMAX:true)
                 headerHeight += extra
             } else {

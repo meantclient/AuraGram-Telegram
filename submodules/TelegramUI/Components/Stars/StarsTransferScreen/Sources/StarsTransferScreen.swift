@@ -512,7 +512,7 @@ private final class SheetContent: CombinedComponent {
             let balanceTitle = balanceTitle.update(
                 component: MultilineTextComponent(
                     text: .plain(NSAttributedString(
-                        string: previewOnly ? "Звёзды Ауры" : environment.strings.Stars_Transfer_Balance,
+                        string: previewOnly && AuraOptions.markVisuals ? "Звёзды Ауры" : environment.strings.Stars_Transfer_Balance,
                         font: Font.regular(14.0),
                         textColor: textColor
                     )),

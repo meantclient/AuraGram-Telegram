@@ -4680,7 +4680,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                 }
                 
                 if isAura {
-                    descriptionText = "AuraGram · " + descriptionText
+                    if AuraOptions.markVisuals { descriptionText = "AuraGram · " + descriptionText }
                     hasDescriptionButton = false
                 }
                 var useDescriptionTint = false
@@ -5959,7 +5959,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                 var toggledSavedToProfile = !savedToProfile
                 var descriptionText: String
                 if isAura {
-                    descriptionText = "Визуальный подарок AuraGram. Не подтверждает владение NFT в Telegram или TON."
+                    descriptionText = AuraOptions.markVisuals ? "Визуальный подарок AuraGram. Передача и продажа недоступны." : "Визуальный подарок. Передача и продажа недоступны."
                 } else if isChatTheme {
                     descriptionText = strings.Gift_View_OpenChatTheme
                 } else if let uniqueGift, selling {
@@ -6081,9 +6081,9 @@ private final class GiftViewSheetContent: CombinedComponent {
                             switch result {
                             case .success: state.dismiss(animated: true)
                             case .failure:
-                                let alert = UIAlertController(title: "AuraGram", message: "Не удалось изменить видимость подарка. Проверь подключение и повтори.", preferredStyle: .alert)
-                                alert.addAction(UIAlertAction(title: "OK", style: .default))
-                                controller()?.present(alert, animated: true, completion: nil)
+                                let alert = AuraDialog(title: "Подарок", message: "Не удалось изменить видимость подарка. Проверь подключение и повтори.")
+                                alert.addAction(AuraDialogAction(title: "Понятно", style: .default))
+                                AuraDialog.show(alert, from: controller())
                             }
                         }
                     })

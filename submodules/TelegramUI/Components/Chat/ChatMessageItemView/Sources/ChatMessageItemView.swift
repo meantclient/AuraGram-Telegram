@@ -769,6 +769,7 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
     }
     
     open func cancelInsertionAnimations() {
+        self.layer.removeAnimation(forKey: "aura.message")
     }
     
     /// The message arrived at the chat's newest edge while the chat was open, on the CoreList backend, which calls this
@@ -776,9 +777,11 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
     /// Content that plays once when a message comes in starts here, as it does in `animateInsertion` under `ListViewImpl`:
     /// a received dice's roll.
     open func animateArrival() {
+        AuraOptions.animateMessage(self.layer, incoming: self.item?.message.flags.contains(.Incoming) == true)
     }
     
     override open func animateInsertion(_ currentTimestamp: Double, duration: Double, options: ListViewItemAnimationOptions) {
+        if AuraOptions.animateMessage(self.layer, incoming: self.item?.message.flags.contains(.Incoming) == true) { return }
         if options.short {
             //self.layer.animateBoundsOriginYAdditive(from: -self.bounds.size.height, to: 0.0, duration: 0.4, timingFunction: kCAMediaTimingFunctionSpring)
         } else {
