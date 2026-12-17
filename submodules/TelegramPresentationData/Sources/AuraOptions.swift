@@ -11,18 +11,22 @@ public enum AuraOptions {
     }
     public static func set(_ name: String, _ option: Int) {
         UserDefaults.standard.set(option, forKey: "auragram.choice." + name)
-        NotificationCenter.default.post(name: AuraGramAppearance.changed, object: nil)
+        // The active control owns its transition. Rebuilding the entire page here
+        // destroys its slider and preview before the first frame is displayed.
+        NotificationCenter.default.post(name: AuraGramAppearance.changed, object: nil,
+            userInfo: [AuraGramAppearance.toggleChangeKey: name != "glassTone"])
     }
     public static var motion: Bool { AuraGramAppearance.animationsEnabled && !UIAccessibility.isReduceMotionEnabled }
     // Arrival is delivered by the list once, independently of history/statistics sampling.
     @discardableResult
     public static func animateMessage(_ layer: CALayer, incoming: Bool) -> Bool {
         let mode = choice("enter")
-        guard mode == 1 || mode == 2, motion else { return false }
+        guard (1...3).contains(mode), motion else { return false }
+        let rise = mode == 3
         let spring = mode == 2
-        let duration = spring ? 0.39 : 0.27
-        let distance: CGFloat = incoming ? -22 : 22
-        let slide = CAKeyframeAnimation(keyPath: "position.x")
+        let duration = spring ? 0.39 : (rise ? 0.33 : 0.27)
+        let distance: CGFloat = rise ? 24 : (incoming ? -22 : 22)
+        let slide = CAKeyframeAnimation(keyPath: rise ? "position.y" : "position.x")
         slide.isAdditive = true
         slide.values = spring ? [distance, -distance * 0.095, distance * 0.026, 0] : [distance * 0.6, 0]
         if spring { slide.keyTimes = [0, 0.54, 0.8, 1] }
@@ -46,6 +50,25 @@ public enum AuraOptions {
         group.duration = duration
         layer.add(group, forKey: "aura.message")
         return true
+    }
+
+    public static var bubbleColors: [UInt32] {
+        let accent = AuraGramAppearance.effectiveAccentUInt32
+        switch choice("bubbles") {
+        case 1: return [accent, 0x6454CC]
+        case 2: return [0x263855, 0x1F2A46]
+        case 3: return [0x087675, 0x075488]
+        default: return AuraGramAppearance.style == .nothing ? [0x1C1C1F, 0x161618] : [accent, accent]
+        }
+    }
+
+    public static var wallColors: [UInt32] {
+        switch choice("wall") {
+        case 1: return [0x152B4A, 0x0C434A, 0x24316C, 0x111526]
+        case 2: return [0x522840, 0x422A62, 0x1B234B, 0x182446]
+        case 3: return [0x1D2330, 0x393B48, 0x27232F, 0x10141C]
+        default: return [AuraGramAppearance.style == .nothing ? 0x000000 : 0x0D111A]
+        }
     }
 
     public static var stream: Bool { AuraGramAppearance.modBool("streamer") }
@@ -355,7 +378,35 @@ public struct AuraRowStyle {
     public static let avatarInset: CGFloat = outerInset + 14
     public static let textGap: CGFloat = 12
     public static let groupGap: CGFloat = 6
-    public static let radius: CGFloat = 22
+    public static var radius: CGFloat {
+        switch AuraOptions.choice("cardShape") {
+        case 1: return 12
+        case 2: return 30
+        default: return 22
+        }
+    }
+
+    public static var glowColor: UIColor {
+        switch AuraOptions.choice("glowColor") {
+        case 1: return UIColor(red: 0.26, green: 0.88, blue: 0.74, alpha: 1)
+        case 2: return UIColor(red: 0.72, green: 0.51, blue: 1, alpha: 1)
+        default: return AuraGramAppearance.effectiveAccent
+        }
+    }
+
+    public func rowFill(pinned: Bool) -> UIColor {
+        let opacity: CGFloat
+        switch AuraOptions.choice("cardTone") {
+        case 1: opacity = 0.78
+        case 2: opacity = 0.58
+        default: opacity = card.cgColor.alpha
+        }
+        let alpha = UIAccessibility.isReduceTransparencyEnabled ? 1 : opacity
+        guard pinned else { return card.withAlphaComponent(alpha) }
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard card.getRed(&r, green: &g, blue: &b, alpha: &a) else { return card }
+        return UIColor(red: r * 0.925 + 0.075, green: g * 0.925 + 0.075, blue: b * 0.925 + 0.075, alpha: alpha)
+    }
 
     public static func diameter(_ base: CGFloat) -> CGFloat { min(54, max(40, floor(base * 44 / 17))) }
 

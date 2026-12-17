@@ -1642,6 +1642,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
     var dustNode: InvisibleInkDustNode?
     let inputActivitiesNode: ChatListInputActivitiesNode
     public let dateNode: TextNode
+    private let auraDatePill = ASDisplayNode()
     /// `ChatListItem.tintsText`: the title's, message's and date's tints and emoji twins.
     private let titleTint = TextNodeTint()
     private let textTint = TextNodeTint()
@@ -2051,6 +2052,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
         self.mainContentContainerNode.addSubnode(self.titleNode)
         self.mainContentContainerNode.addSubnode(self.authorNode)
         self.mainContentContainerNode.addSubnode(self.textNode.textNode)
+        self.auraDatePill.isLayerBacked = true
+        self.mainContentContainerNode.addSubnode(self.auraDatePill)
         self.mainContentContainerNode.addSubnode(self.dateNode)
         self.mainContentContainerNode.addSubnode(self.statusNode)
         self.mainContentContainerNode.addSubnode(self.pinnedIconNode)
@@ -4303,7 +4306,9 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 titleAttributedString = NSAttributedString(string: " ", font: titleFont, textColor: theme.titleColor)
             }
                         
-            var titleRectWidth = rawContentWidth - dateLayout.size.width - 10.0 - statusWidth - titleIconsWidth - titleLeftOffset
+            let clockPadding: CGFloat = isAuraCard && dateLayout.size.width > 0 && AuraOptions.choice("dateStyle") == 0 ? 6 : 0
+            let clockWidth = dateLayout.size.width + clockPadding * 2
+            var titleRectWidth = rawContentWidth - clockWidth - 10.0 - statusWidth - titleIconsWidth - titleLeftOffset
             var titleCutout: TextNodeCutout?
             if !titleLeftCutout.isZero {
                 titleCutout = TextNodeCutout(topLeft: CGSize(width: titleLeftCutout, height: 10.0), topRight: nil, bottomRight: nil)
@@ -4663,6 +4668,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                             transition.updateAlpha(node: reorderControlNode, alpha: 1.0)
                             
                             transition.updateAlpha(node: strongSelf.dateNode, alpha: 0.0)
+                            transition.updateAlpha(node: strongSelf.auraDatePill, alpha: 0.0)
                             if let dateStatusIconNode = strongSelf.dateStatusIconNode {
                                 transition.updateAlpha(node: dateStatusIconNode, alpha: 0.0)
                             }
@@ -4681,6 +4687,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                             reorderControlNode?.removeFromSupernode()
                         })
                         transition.updateAlpha(node: strongSelf.dateNode, alpha: 1.0)
+                        transition.updateAlpha(node: strongSelf.auraDatePill, alpha: 1.0)
                         if let dateStatusIconNode = strongSelf.dateStatusIconNode {
                             transition.updateAlpha(node: dateStatusIconNode, alpha: 1.0)
                         }
@@ -5059,7 +5066,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     let _ = mentionBadgeApply(animateBadges, true)
                     let _ = onlineApply(animateContent && animateOnline)
                     
-                    var dateFrame = CGRect(origin: CGPoint(x: contentRect.maxX - dateLayout.size.width, y: contentRect.origin.y + 2.0), size: dateLayout.size)
+                    var dateFrame = CGRect(origin: CGPoint(x: contentRect.maxX - dateLayout.size.width - clockPadding, y: contentRect.origin.y + 2.0), size: dateLayout.size)
                     
                     if case let .peer(peerData) = item.content, let customMessageListData = peerData.customMessageListData, customMessageListData.messageCount != nil, customMessageListData.commandPrefix == nil {
                         dateFrame.origin.x -= 10.0
@@ -5084,6 +5091,14 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         dateDisclosureIconView.removeFromSuperview()
                     }
                     
+                    let pill = strongSelf.auraDatePill
+                    pill.isHidden = clockPadding == 0
+                    if clockPadding > 0 {
+                        let pillFrame = dateFrame.insetBy(dx: -clockPadding, dy: -2)
+                        pill.cornerRadius = pillFrame.height / 2
+                        pill.backgroundColor = UIColor(white: item.presentationData.theme.overallDarkAppearance ? 1 : 0, alpha: 0.09)
+                        transition.updateFrame(node: pill, frame: pillFrame)
+                    }
                     transition.updateFrame(node: strongSelf.dateNode, frame: dateFrame)
                     
                     var statusOffset: CGFloat = 0.0
@@ -5102,7 +5117,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         
                         var dateStatusX: CGFloat = contentRect.origin.x
                         dateStatusX += contentRect.size.width
-                        dateStatusX += -dateLayout.size.width - 4.0 - dateIconImage.size.width
+                        dateStatusX += -clockWidth - 4.0 - dateIconImage.size.width
                         
                         var dateStatusY: CGFloat = contentRect.origin.y + 2.0 + UIScreenPixel
                         dateStatusY += -UIScreenPixel + floor((dateLayout.size.height - dateIconImage.size.height) / 2.0)
@@ -5117,7 +5132,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     
                     var statusX: CGFloat = contentRect.origin.x
                     statusX += contentRect.size.width
-                    statusX += -dateLayout.size.width - statusSize.width - statusOffset
+                    statusX += -clockWidth - statusSize.width - statusOffset
                     
                     strongSelf.statusNode.frame = CGRect(origin: CGPoint(x: statusX, y: contentRect.origin.y + 2.0 - UIScreenPixel + floor((dateLayout.size.height - statusSize.height) / 2.0)), size: statusSize)
                     strongSelf.statusNode.fontSize = item.presentationData.fontSize.itemListBaseFontSize
@@ -6003,7 +6018,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     let glowLayer = strongSelf.badgeNode.layer
                     glowLayer.shadowOpacity = glow ? 0.75 : 0
                     if glow {
-                        glowLayer.shadowColor = AuraGramAppearance.effectiveAccent.cgColor
+                        glowLayer.shadowColor = AuraRowStyle.glowColor.cgColor
                         glowLayer.shadowOffset = .zero
                         glowLayer.shadowRadius = 6
                     }
@@ -6033,7 +6048,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                             backgroundColor = groupReferenceData.appearsPinned ? theme.pinnedItemBackgroundColor : theme.itemBackgroundColor
                             highlightedBackgroundColor = groupReferenceData.appearsPinned ? theme.pinnedItemHighlightedBackgroundColor : theme.itemHighlightedBackgroundColor
                         } else {
-                            backgroundColor = surfaces?.card ?? theme.pinnedItemBackgroundColor
+                            backgroundColor = surfaces?.rowFill(pinned: true) ?? theme.pinnedItemBackgroundColor
                             highlightedBackgroundColor = theme.pinnedItemHighlightedBackgroundColor
                         }
                     } else {
@@ -6041,7 +6056,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                             backgroundColor = .clear
                         } else if isAuraCard {
                             if item.presentationData.theme.overallDarkAppearance {
-                                backgroundColor = surfaces?.card ?? theme.itemBackgroundColor
+                                backgroundColor = surfaces?.rowFill(pinned: false) ?? theme.itemBackgroundColor
                             } else {
                                 backgroundColor = UIColor(white: 0.0, alpha: 0.045)
                             }

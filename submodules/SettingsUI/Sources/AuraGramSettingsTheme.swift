@@ -584,6 +584,9 @@ final class AuraChoices: UIView {
 
 final class AuraArrivalPreview: UIControl {
     private let incoming = UILabel()
+    private let backgroundLayer = CAGradientLayer()
+    private let bubbleLayer = CAGradientLayer()
+    private let bubble = UIView()
     private let outgoing = UILabel()
     private var replay = 0
     init(palette: AuraGramThemePalette) {
@@ -596,6 +599,15 @@ final class AuraArrivalPreview: UIControl {
         clipsToBounds = true
         layer.cornerRadius = 23
         layer.cornerCurve = .continuous
+        layer.insertSublayer(backgroundLayer, at: 0)
+        backgroundLayer.startPoint = CGPoint(x: 0, y: 0)
+        backgroundLayer.endPoint = CGPoint(x: 1, y: 1)
+        bubble.isUserInteractionEnabled = false
+        bubble.layer.addSublayer(bubbleLayer)
+        bubble.clipsToBounds = true
+        bubble.layer.cornerRadius = 17
+        bubble.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner]
+        addSubview(bubble)
         let repeatIcon = UIImageView(image: AuraGramUI.iconImage("arrow.clockwise", pointSize: 15))
         repeatIcon.tintColor = palette.secondaryText
         repeatIcon.translatesAutoresizingMaskIntoConstraints = false
@@ -606,16 +618,22 @@ final class AuraArrivalPreview: UIControl {
             bubble.textAlignment = .center
             bubble.font = AuraGramUI.font(15, weight: .medium)
             bubble.textColor = sent ? AuraRowStyle.contrastingTextColor(for: palette.accent) : palette.primaryText
-            bubble.backgroundColor = sent ? palette.accent : palette.primaryText.withAlphaComponent(0.10)
+            bubble.backgroundColor = sent ? .clear : UIColor(white: 1, alpha: 0.14)
             bubble.layer.cornerRadius = 17
             bubble.layer.maskedCorners = sent ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner] : [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMaxXMaxYCorner]
             bubble.clipsToBounds = true
             bubble.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(bubble)
+            if sent { self.bubble.addSubview(bubble) } else { addSubview(bubble) }
             bubble.heightAnchor.constraint(equalToConstant: 37).isActive = true
             bubble.widthAnchor.constraint(equalToConstant: ceil(bubble.intrinsicContentSize.width) + 32).isActive = true
         }
+        bubble.translatesAutoresizingMaskIntoConstraints = false
+        updateColors(animated: false)
         NSLayoutConstraint.activate([
+            bubble.leadingAnchor.constraint(equalTo: outgoing.leadingAnchor),
+            bubble.topAnchor.constraint(equalTo: outgoing.topAnchor),
+            bubble.trailingAnchor.constraint(equalTo: outgoing.trailingAnchor),
+            bubble.bottomAnchor.constraint(equalTo: outgoing.bottomAnchor),
             heightAnchor.constraint(equalToConstant: 110),
             incoming.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
             incoming.topAnchor.constraint(equalTo: topAnchor, constant: 14),
@@ -628,6 +646,37 @@ final class AuraArrivalPreview: UIControl {
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        backgroundLayer.frame = bounds
+        bubbleLayer.frame = bubble.bounds
+        CATransaction.commit()
+    }
+
+    func updateColors(animated: Bool) {
+        func color(_ rgb: UInt32) -> UIColor {
+            UIColor(red: CGFloat(rgb >> 16) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
+                    blue: CGFloat(rgb & 255) / 255, alpha: 1)
+        }
+        var wall = AuraOptions.wallColors
+        if wall.count == 1 { wall.append(wall[0]) }
+        let fill = AuraOptions.bubbleColors
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if animated {
+            let transition = CATransition()
+            transition.type = .fade
+            transition.duration = 0.26
+            backgroundLayer.add(transition, forKey: "aura.wall")
+        }
+        backgroundLayer.colors = wall.map { color($0).cgColor }
+        bubbleLayer.colors = fill.map { color($0).cgColor }
+        outgoing.textColor = AuraRowStyle.contrastingTextColor(for: color(fill[0]))
+        CATransaction.commit()
+    }
+
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil { play() }
@@ -635,14 +684,245 @@ final class AuraArrivalPreview: UIControl {
     func play() {
         replay += 1
         let revision = replay
-        for bubble in [incoming, outgoing] { bubble.layer.removeAnimation(forKey: "aura.message") }
-        outgoing.isHidden = false
+        for view in [incoming, bubble] { view.layer.removeAnimation(forKey: "aura.message") }
+        bubble.isHidden = false
         guard AuraOptions.animateMessage(incoming.layer, incoming: true) else { return }
-        outgoing.isHidden = true
+        bubble.isHidden = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) { [weak self] in
             guard let self, self.replay == revision else { return }
-            self.outgoing.isHidden = false
-            AuraOptions.animateMessage(self.outgoing.layer, incoming: false)
+            self.bubble.isHidden = false
+            AuraOptions.animateMessage(self.bubble.layer, incoming: false)
         }
     }
+}
+
+
+final class AuraChatStyleEditor: UIStackView {
+    private let sample = UIView()
+    private let time = UILabel()
+    private let counter = UILabel()
+
+    init(palette: AuraGramThemePalette) {
+        super.init(frame: .zero)
+        axis = .vertical
+        spacing = 7
+        let backdrop = UIView()
+        backdrop.backgroundColor = palette.accent.withAlphaComponent(0.35)
+        backdrop.layer.cornerRadius = 21
+        backdrop.heightAnchor.constraint(equalToConstant: 94).isActive = true
+        addArrangedSubview(backdrop)
+        sample.translatesAutoresizingMaskIntoConstraints = false
+        sample.layer.cornerCurve = .continuous
+        backdrop.addSubview(sample)
+        let avatar = UILabel()
+        avatar.text = "А"
+        avatar.backgroundColor = palette.accent
+        avatar.textColor = AuraRowStyle.contrastingTextColor(for: palette.accent)
+        avatar.font = AuraGramUI.font(17, weight: .bold)
+        avatar.textAlignment = .center
+        avatar.layer.cornerRadius = 18
+        avatar.clipsToBounds = true
+        let title = AuraGramUI.label("Алиса", size: 15, weight: .semibold, color: palette.primaryText, lines: 1)
+        let message = AuraGramUI.label("До встречи!", size: 13, weight: .regular, color: palette.secondaryText, lines: 1)
+        time.text = "12:04"
+        time.textAlignment = .center
+        time.font = AuraGramUI.font(11, weight: .semibold)
+        time.textColor = palette.secondaryText
+        time.layer.cornerRadius = 10
+        time.clipsToBounds = true
+        counter.text = "3"
+        counter.font = AuraGramUI.font(12, weight: .bold)
+        counter.layer.cornerRadius = 10
+        counter.textAlignment = .center
+        counter.textColor = AuraRowStyle.contrastingTextColor(for: palette.accent)
+        counter.layer.backgroundColor = palette.accent.cgColor
+        counter.layer.shadowRadius = 6
+        counter.layer.shadowOffset = .zero
+        for part in [avatar, title, message, time, counter] {
+            part.translatesAutoresizingMaskIntoConstraints = false
+            sample.addSubview(part)
+        }
+        NSLayoutConstraint.activate([
+            sample.leadingAnchor.constraint(equalTo: backdrop.leadingAnchor, constant: 10),
+            sample.trailingAnchor.constraint(equalTo: backdrop.trailingAnchor, constant: -10),
+            sample.topAnchor.constraint(equalTo: backdrop.topAnchor, constant: 10),
+            sample.bottomAnchor.constraint(equalTo: backdrop.bottomAnchor, constant: -10),
+            avatar.leadingAnchor.constraint(equalTo: sample.leadingAnchor, constant: 12),
+            avatar.centerYAnchor.constraint(equalTo: sample.centerYAnchor),
+            avatar.widthAnchor.constraint(equalToConstant: 36), avatar.heightAnchor.constraint(equalToConstant: 36),
+            title.leadingAnchor.constraint(equalTo: avatar.trailingAnchor, constant: 9),
+            title.centerYAnchor.constraint(equalTo: time.centerYAnchor),
+            title.trailingAnchor.constraint(lessThanOrEqualTo: time.leadingAnchor, constant: -6),
+            message.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+            message.trailingAnchor.constraint(lessThanOrEqualTo: counter.leadingAnchor, constant: -6),
+            message.centerYAnchor.constraint(equalTo: counter.centerYAnchor),
+            time.trailingAnchor.constraint(equalTo: sample.trailingAnchor, constant: -12),
+            time.bottomAnchor.constraint(equalTo: sample.centerYAnchor, constant: -2),
+            time.widthAnchor.constraint(equalToConstant: 49), time.heightAnchor.constraint(equalToConstant: 20),
+            counter.trailingAnchor.constraint(equalTo: time.trailingAnchor),
+            counter.topAnchor.constraint(equalTo: sample.centerYAnchor, constant: 2),
+            counter.widthAnchor.constraint(equalToConstant: 20), counter.heightAnchor.constraint(equalToConstant: 20)
+        ])
+        for (key, title, names) in [
+            ("cardShape", "Скругление", ["Обычное", "Меньше", "Больше"]),
+            ("cardTone", "Прозрачность", ["Обычная", "Лёгкая", "Выше"]),
+            ("dateStyle", "Время", ["В капсуле", "Текст"]),
+            ("glowColor", "Цвет свечения", ["Акцент", "Мята", "Сирень"])
+        ] {
+            addArrangedSubview(AuraGramUI.label(title, size: 13, weight: .semibold, color: palette.secondaryText))
+            let selector = AuraChoices(key: key, choices: names, palette: palette)
+            selector.backgroundColor = palette.cardElevated
+            selector.select = { [weak self] index in
+                AuraOptions.set(key, index)
+                self?.refresh(animated: AuraOptions.motion)
+                return true
+            }
+            addArrangedSubview(selector)
+        }
+        let hint = AuraGramUI.label("Для списка включи «Группировать чаты». Свечение настраивается отдельно.", size: 12, weight: .regular, color: palette.secondaryText)
+        addArrangedSubview(hint)
+        refresh(animated: false)
+    }
+
+    required init(coder: NSCoder) { fatalError() }
+
+    private func refresh(animated: Bool) {
+        let style = AuraRowStyle(AuraGramAppearance.style)
+        let effect = {
+            self.sample.layer.cornerRadius = AuraRowStyle.radius
+            self.sample.backgroundColor = style.rowFill(pinned: false)
+            self.time.backgroundColor = AuraOptions.choice("dateStyle") == 0 ? UIColor(white: 1, alpha: 0.09) : .clear
+            self.counter.layer.shadowColor = AuraRowStyle.glowColor.cgColor
+            self.counter.layer.shadowOpacity = 0.85
+        }
+        UIView.animate(withDuration: animated ? 0.25 : 0, animations: effect)
+    }
+}
+
+
+final class AuraBalanceCard: UIControl {
+    private let glow = CAGradientLayer()
+
+    init(amount: Int64, marked: Bool, palette: AuraGramThemePalette) {
+        super.init(frame: .zero)
+        let caption = marked ? "Баланс Ауры" : "Мои звёзды"
+        let formatted = NumberFormatter.localizedString(from: NSNumber(value: amount), number: .decimal)
+        isAccessibilityElement = true
+        accessibilityLabel = caption
+        accessibilityValue = formatted
+        accessibilityHint = "Изменить сумму"
+        accessibilityTraits = .button
+        layer.cornerRadius = 23
+        layer.cornerCurve = .continuous
+        clipsToBounds = true
+        backgroundColor = palette.card
+        glow.colors = [palette.accent.withAlphaComponent(0.20).cgColor, palette.accent.withAlphaComponent(0.02).cgColor]
+        glow.startPoint = CGPoint(x: 0, y: 0)
+        glow.endPoint = CGPoint(x: 1, y: 0.8)
+        layer.addSublayer(glow)
+        let star = UIImageView(image: AuraGramUI.iconImage("star.fill", pointSize: 33))
+        star.tintColor = UIColor(red: 1, green: 0.78, blue: 0.26, alpha: 1)
+        star.layer.shadowColor = star.tintColor.cgColor
+        star.layer.shadowRadius = 10
+        star.layer.shadowOffset = .zero
+        star.layer.shadowOpacity = 0.34
+        let label = AuraGramUI.label(caption, size: 14, weight: .medium, color: palette.secondaryText, lines: 1)
+        let value = AuraGramUI.label(formatted, size: 26, weight: .bold, color: palette.primaryText, lines: 1)
+        value.adjustsFontSizeToFitWidth = true
+        value.minimumScaleFactor = 0.62
+        let pen = UIImageView(image: AuraGramUI.iconImage("pencil", pointSize: 17))
+        pen.contentMode = .center
+        pen.backgroundColor = palette.primaryText.withAlphaComponent(0.09)
+        pen.tintColor = palette.primaryText
+        pen.layer.cornerRadius = 18
+        for part in [star, label, value, pen] {
+            part.translatesAutoresizingMaskIntoConstraints = false
+            part.isUserInteractionEnabled = false
+            addSubview(part)
+        }
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 88),
+            star.centerYAnchor.constraint(equalTo: centerYAnchor),
+            star.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
+            label.leadingAnchor.constraint(equalTo: star.trailingAnchor, constant: 14),
+            label.bottomAnchor.constraint(equalTo: centerYAnchor, constant: -2),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: pen.leadingAnchor, constant: -8),
+            value.leadingAnchor.constraint(equalTo: label.leadingAnchor),
+            value.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 1),
+            value.trailingAnchor.constraint(lessThanOrEqualTo: pen.leadingAnchor, constant: -8),
+            pen.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+            pen.centerYAnchor.constraint(equalTo: centerYAnchor),
+            pen.widthAnchor.constraint(equalToConstant: 36), pen.heightAnchor.constraint(equalToConstant: 36)
+        ])
+        if AuraOptions.motion {
+            let pop = CAKeyframeAnimation(keyPath: "transform.scale")
+            pop.values = [0.72, 1.09, 1.0]
+            pop.duration = 0.42
+            star.layer.add(pop, forKey: "aura.star")
+        }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        glow.frame = bounds
+    }
+    override var isHighlighted: Bool {
+        didSet {
+            UIView.animate(withDuration: AuraOptions.motion ? 0.16 : 0) {
+                self.transform = self.isHighlighted ? CGAffineTransform(scaleX: 0.975, y: 0.975) : .identity
+            }
+        }
+    }
+}
+
+final class AuraBalanceEditor: UIStackView {
+    let field = UITextField()
+    var value: Int64? {
+        guard let text = field.text, !text.isEmpty, text.count <= 9,
+              text.utf8.allSatisfy({ (48...57).contains($0) }) else { return nil }
+        return Int64(text)
+    }
+
+    init(amount: Int64, palette: AuraGramThemePalette) {
+        super.init(frame: .zero)
+        axis = .vertical
+        spacing = 12
+        field.accessibilityIdentifier = "aura.balance.amount"
+        field.text = String(amount)
+        field.textColor = palette.primaryText
+        field.font = AuraGramUI.font(25, weight: .bold)
+        field.keyboardType = .numberPad
+        field.textAlignment = .center
+        field.backgroundColor = palette.cardElevated
+        field.clearButtonMode = .whileEditing
+        field.layer.cornerRadius = 17
+        field.heightAnchor.constraint(equalToConstant: 56).isActive = true
+        addArrangedSubview(field)
+        let strip = UIStackView()
+        strip.distribution = .fillEqually
+        strip.spacing = 6
+        addArrangedSubview(strip)
+        for (name, amount) in [("+100", Int64(100)), ("+1 000", 1000), ("+10 000", 10000), ("Сброс", 0)] {
+            let button = UIButton(type: .custom)
+            button.backgroundColor = palette.accent.withAlphaComponent(0.18)
+            button.setTitle(name, for: .normal)
+            button.setTitleColor(palette.primaryText, for: .normal)
+            button.titleLabel?.font = AuraGramUI.font(13, weight: .semibold)
+            button.titleLabel?.adjustsFontSizeToFitWidth = true
+            button.layer.cornerRadius = 14
+            button.heightAnchor.constraint(equalToConstant: 42).isActive = true
+            button.addAction(UIAction { [weak self] _ in
+                guard let self else { return }
+                self.field.text = amount == 0 ? "0" : String(min(999_999_999, (self.value ?? 0) + amount))
+                if AuraOptions.motion {
+                    let bump = CAKeyframeAnimation(keyPath: "transform.scale")
+                    bump.values = [0.96, 1.025, 1]
+                    bump.duration = 0.25
+                    self.field.layer.add(bump, forKey: "aura.amount")
+                }
+            }, for: .touchUpInside)
+            strip.addArrangedSubview(button)
+        }
+    }
+    required init(coder: NSCoder) { fatalError() }
 }

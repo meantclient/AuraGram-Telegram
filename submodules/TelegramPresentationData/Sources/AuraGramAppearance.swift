@@ -321,30 +321,77 @@ public enum AuraGramAppearance {
         NotificationCenter.default.post(name: self.changed, object: nil)
     }
 
+    // A shared theme cannot change authentication, privacy, payments or profile grants.
+    private static let visualLimits = [
+        "enter": 3, "bubbles": 3, "wall": 3, "cardShape": 2, "cardTone": 2,
+        "glowColor": 2, "dateStyle": 1, "profile": 2, "glassTone": 2,
+        "dockIcon": 2, "dockTint": 2, "dockOrder": 2, "dockSpacing": 2, "dockSpeed": 2
+    ]
+    private static let visualFlags = ["emojiGlow", "unreadGlow", "parallax"]
+
+    private struct Theme: Codable {
+        let version: Int?
+        let style: String
+        let accentHex: String
+        let font: String?
+        let shape: String?
+        let floatingDockEnabled: Bool?
+        let showTabLabels: Bool?
+        let compactDock: Bool?
+        let animationsEnabled: Bool?
+        let chatsFirstTab: Bool?
+        let cards: Bool?
+        let folders: Bool?
+        let choices: [String: Int]?
+        let modToggles: [String: Bool]?
+    }
+
     public static func exportJSON() -> String {
-        var payload: [String: Any] = [
-            "style": self.style.rawValue,
-            "accentHex": self.accentHex ?? self.style.defaultAccentHex,
-            "floatingDockEnabled": self.floatingDockEnabled,
-            "showTabLabels": self.showTabLabels,
-            "compactDock": self.compactDock,
-            "animationsEnabled": self.animationsEnabled,
-            "chatsFirstTab": self.chatsFirstTab,
-            "nicknameColorHex": self.nicknameColorHex,
-            "selectedBadgeId": self.selectedBadgeId
+        var choices: [String: Int] = [:]
+        for (key, limit) in visualLimits { choices[key] = min(limit, max(0, AuraOptions.choice(key))) }
+        var flags: [String: Bool] = [:]
+        for key in visualFlags { flags[key] = modBool(key) }
+        let theme = Theme(version: 1, style: style.rawValue, accentHex: accentHex ?? style.defaultAccentHex,
+            font: fontChoice.rawValue, shape: avatarShape, floatingDockEnabled: floatingDockEnabled,
+            showTabLabels: showTabLabels, compactDock: compactDock, animationsEnabled: animationsEnabled,
+            chatsFirstTab: chatsFirstTab, cards: chatCardsEnabled, folders: chatPillFoldersEnabled,
+            choices: choices, modToggles: flags)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? encoder.encode(theme) else { return "{}" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    @discardableResult
+    public static func importTheme(_ text: String) -> Bool {
+        guard text.utf8.count <= 32768,
+              let theme = try? JSONDecoder().decode(Theme.self, from: Data(text.utf8)),
+              (theme.version ?? 1) == 1, AuraGramAppearanceStyle(rawValue: theme.style) != nil,
+              uint32(fromHex: theme.accentHex) != nil else { return false }
+        if let font = theme.font, AuraGramFontChoice(rawValue: font) == nil { return false }
+        if let shape = theme.shape, !["circle", "roundedSquare", "star", "hexagon", "octagon"].contains(shape) { return false }
+        let choices = theme.choices ?? [:]
+        for (name, value) in choices {
+            guard let limit = visualLimits[name], (0...limit).contains(value) else { return false }
+        }
+        let defaults = UserDefaults.standard
+        defaults.set(theme.style, forKey: Keys.style)
+        defaults.set(theme.accentHex.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Keys.accentHex)
+        if let font = theme.font { defaults.set(font, forKey: Keys.fontDesign) }
+        if let shape = theme.shape { defaults.set(shape, forKey: Keys.avatarShape) }
+        let flags: [String: Bool?] = [
+            Keys.floatingDock: theme.floatingDockEnabled, Keys.showTabLabels: theme.showTabLabels,
+            Keys.compactDock: theme.compactDock, Keys.animationsEnabled: theme.animationsEnabled,
+            Keys.chatsFirstTab: theme.chatsFirstTab, Keys.chatCardsEnabled: theme.cards,
+            Keys.chatPillFoldersEnabled: theme.folders
         ]
-        var modToggles: [String: Bool] = [:]
-        for (key, value) in UserDefaults.standard.dictionaryRepresentation() where key.hasPrefix(Keys.modPrefix) {
-            if let boolValue = value as? Bool {
-                modToggles[String(key.dropFirst(Keys.modPrefix.count))] = boolValue
-            }
+        for (key, value) in flags { if let value { defaults.set(value, forKey: key) } }
+        for (key, value) in choices { defaults.set(value, forKey: "auragram.choice." + key) }
+        for key in visualFlags {
+            if let value = theme.modToggles?[key] { defaults.set(value, forKey: Keys.modPrefix + key) }
         }
-        payload["modToggles"] = modToggles
-        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]),
-              let string = String(data: data, encoding: .utf8) else {
-            return "{}"
-        }
-        return string
+        postChange()
+        return true
     }
 
     public static func uint32(fromHex hex: String?) -> UInt32? {

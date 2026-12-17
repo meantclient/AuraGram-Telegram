@@ -89,3 +89,8 @@
 - Compare section-visual and section-cancel. With marking off the balance uses «Мои звёзды» and the premium badge reads Premium. Cancelling leaves real payments disabled.
 - section-confirm must show the custom rounded confirmation with legible copy and both buttons fully visible. Check transitions in the labelled menu frames.
 - section-chats should show two bubbles above a three-part selector with «Пружина» active. Inspect arrival frames and check that rows keep their height and margins. This fixture does not test Telegram network delivery.
+
+## #39 review and next capture
+7b1da0ea, settings film. Frames 143–173 show the label change and the custom payment card closing with real spending off. Frames 178–195 show both bubbles entering. Frames 245–261 leave the central onboarding area empty while the next page is rebuilt. The effect chooser was being replaced while it moved.
+
+For the next capture, the current onboarding page should stay visible until its neighbour slides in from the right. Navigation stays fixed and the ornament rotates over 0.36 s. No empty page or double-printed titles. Expect one smooth 0.34 s slider move per selection without the list scrolling, a blue/green background and the outgoing reply rising into position. Balance presets must fit a single row without truncation. The chat card editor should keep the time and unread count separate, with the selected shape and tint visible after the transition. Verify that the imported visual theme leaves the test wallet unchanged.

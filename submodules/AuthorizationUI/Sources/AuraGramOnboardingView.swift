@@ -791,30 +791,32 @@ final class AuraGramOnboardingView: UIView {
         self.backButton.isUserInteractionEnabled = false
         self.skipButton.isUserInteractionEnabled = false
         self.scrollView.isUserInteractionEnabled = false
-        UIView.animate(withDuration: 0.36, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: {
-            self.cornerDecoration.transform = CGAffineTransform(rotationAngle: CGFloat(self.step) * .pi / 4)
-            self.backgroundBlob.transform = CGAffineTransform(translationX: CGFloat(self.step % 2) * -35, y: CGFloat(self.step) * 12)
-        })
-        // Keep only one page of text visible at a time; overlapping snapshots made
-        // titles look doubled in the simulator recording.
-        UIView.animate(withDuration: 0.12, animations: {
-            self.scrollView.alpha = 0
-            self.scrollView.transform = CGAffineTransform(translationX: -direction * 12, y: 0)
-        }, completion: { _ in
+        // Keep the previous page visible while laying out the next. The two
+        // opaque text regions travel as adjacent pages, never cross-fading.
+        let previous = self.scrollView.snapshotView(afterScreenUpdates: false)
+        let travel = direction * self.scrollView.bounds.width
+        if let previous {
+            previous.frame = self.scrollView.frame
+            previous.isUserInteractionEnabled = false
+            self.scrollView.superview?.insertSubview(previous, aboveSubview: self.scrollView)
+        }
+        UIView.performWithoutAnimation {
             self.rebuild()
             self.scrollView.setContentOffset(.zero, animated: false)
-            self.scrollView.transform = CGAffineTransform(translationX: direction * 24, y: 0)
-            // Text gets its final bounds before the position/opacity animation.
             self.layoutIfNeeded()
-            UIView.animate(withDuration: 0.24, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0, options: [.beginFromCurrentState], animations: {
-                self.scrollView.alpha = 1
-                self.scrollView.transform = .identity
-            }, completion: { _ in
-                self.nextButton.isUserInteractionEnabled = true
-                self.backButton.isUserInteractionEnabled = true
-                self.skipButton.isUserInteractionEnabled = true
-                self.scrollView.isUserInteractionEnabled = true
-            })
+            self.scrollView.transform = CGAffineTransform(translationX: previous == nil ? direction * 24 : travel, y: 0)
+        }
+        UIView.animate(withDuration: 0.36, delay: 0, usingSpringWithDamping: 0.94, initialSpringVelocity: 0, options: [.beginFromCurrentState], animations: {
+            self.cornerDecoration.transform = CGAffineTransform(rotationAngle: CGFloat(self.step) * .pi / 4)
+            self.backgroundBlob.transform = CGAffineTransform(translationX: CGFloat(self.step % 2) * -35, y: CGFloat(self.step) * 12)
+            previous?.transform = CGAffineTransform(translationX: -travel, y: 0)
+            self.scrollView.transform = .identity
+        }, completion: { _ in
+            previous?.removeFromSuperview()
+            self.nextButton.isUserInteractionEnabled = true
+            self.backButton.isUserInteractionEnabled = true
+            self.skipButton.isUserInteractionEnabled = true
+            self.scrollView.isUserInteractionEnabled = true
         })
     }
 

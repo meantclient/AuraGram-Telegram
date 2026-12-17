@@ -34,16 +34,9 @@ private func applyAuraGramTheme(context: AccountContext) {
     let _ = (updatePresentationThemeSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
         var updated = current
         let reference: PresentationThemeReference = style == .nothing ? .builtin(.night) : .builtin(.nightAccent)
-        let background: UInt32 = style == .nothing ? 0x000000 : 0x0D111A
-        let bubbles: [UInt32]
-        switch AuraOptions.choice("bubbles") {
-        case 1: bubbles = [accent,0x6454CC]
-        case 2: bubbles = [0x263855,0x1F2A46]
-        default: bubbles = style == .nothing ? [0x1C1C1F,0x161618] : [accent,accent]
-        }
-        let wall = AuraOptions.choice("wall")
-        let colors: [UInt32] = wall == 1 ? [0x152B4A,0x0C434A,0x24316C,0x111526] : [0x522840,0x422A62,0x1B234B,0x182446]
-        let wallpaper: TelegramWallpaper = wall == 0 ? .color(background) : .gradient(.init(id:nil,colors:colors,settings:WallpaperSettings(motion:AuraGramAppearance.modBool("parallax"))))
+        let colors = AuraOptions.wallColors
+        let bubbles = AuraOptions.bubbleColors
+        let wallpaper: TelegramWallpaper = colors.count == 1 ? .color(colors[0]) : .gradient(.init(id: nil, colors: colors, settings: WallpaperSettings(motion: AuraGramAppearance.modBool("parallax"))))
         updated.currentModeTheme = reference
         updated.currentModeAutomaticThemeSwitchSetting = AutomaticThemeSwitchSetting(force: false, trigger: .explicitNone, theme: reference)
         updated.themeSpecificAccentColors[reference.index] = PresentationThemeAccentColor(

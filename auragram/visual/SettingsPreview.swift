@@ -261,26 +261,72 @@ private final class PreviewHubController: UIViewController {
                 self.capture(name: "section-cancel.png", to: docs)
                 tap("aura.visual.mark", on: visual)
                 precondition(!AuraGramAppearance.modBool("hideAuraPrefix"))
-                let chats = PreviewSectionController(section: .chats)
-                self.navigationController?.pushViewController(chats, animated: false)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    tap("aura.choice.enter.1", on: chats)
-                    precondition(AuraOptions.choice("enter") == 1)
-                    tap("aura.choice.enter.2", on: chats)
-                    precondition(AuraOptions.choice("enter") == 2)
-                    tap("aura.arrival", on: chats)
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.78) {
-                        self.capture(name: "section-chats.png", to: docs)
-                        let privacy = PreviewSectionController(section: .privacy)
-                        self.navigationController?.pushViewController(privacy, animated: false)
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                            self.capture(name: "section-privacy.png", to: docs)
-                            let onboarding = PreviewOnboardingController()
-                            self.navigationController?.pushViewController(onboarding, animated: false)
+                tap("aura.visual.balance", on: visual)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.62) {
+                    guard let balance = visual.presentedViewController ?? visual.navigationController?.presentedViewController else {
+                        preconditionFailure("Missing balance editor")
+                    }
+                    tap("+1 000", on: balance)
+                    self.capture(name: "section-balance.png", to: docs)
+                    tap("Сохранить", on: balance)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) {
+                        precondition(AuraStarMode.balance(888888) == 1_001_000)
+                        precondition(!AuraStarMode.real(888888))
+                        self.checkChatControls(docs: docs, tap: tap)
+                    }
+                }
+            }
+        }
+    }
+
+    private func checkChatControls(docs: URL, tap: @escaping (String, UIViewController) -> Void) {
+        let saved = AuraGramAppearance.exportJSON()
+        precondition(!AuraGramAppearance.importTheme("{}"))
+        precondition(AuraGramAppearance.exportJSON() == saved)
+        let chats = PreviewSectionController(section: .chats)
+        self.navigationController?.pushViewController(chats, animated: false)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            tap("aura.choice.enter.1", chats)
+            precondition(AuraOptions.choice("enter") == 1)
+            tap("aura.choice.wall.1", chats)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
+                tap("aura.choice.bubbles.3", chats)
+                tap("aura.choice.enter.3", chats)
+                precondition(AuraOptions.choice("enter") == 3 && AuraOptions.choice("bubbles") == 3)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                    self.capture(name: "section-chats.png", to: docs)
+                    tap("aura.chat.cards", chats)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
+                        guard let editor = chats.presentedViewController ?? chats.navigationController?.presentedViewController else {
+                            preconditionFailure("Missing chat list settings")
+                        }
+                        tap("aura.choice.cardShape.1", editor)
+                        tap("aura.choice.cardTone.2", editor)
+                        tap("aura.choice.glowColor.1", editor)
+                        precondition(AuraRowStyle.radius == 12)
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                            self.capture(name: "section-cards.png", to: docs)
+                            tap("Готово", editor)
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
+                                precondition(AuraGramAppearance.importTheme(saved))
+                                precondition(AuraGramAppearance.exportJSON() == saved)
+                                precondition(AuraStarMode.balance(888888) == 1_001_000)
+                                self.openPrivacy(docs: docs)
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+
+    private func openPrivacy(docs: URL) {
+        let privacy = PreviewSectionController(section: .privacy)
+        self.navigationController?.pushViewController(privacy, animated: false)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            self.capture(name: "section-privacy.png", to: docs)
+            let onboarding = PreviewOnboardingController()
+            self.navigationController?.pushViewController(onboarding, animated: false)
         }
     }
 
