@@ -15,6 +15,12 @@ struct TimelineTests {
             precondition(!state.record(id:id,date:when,incoming:true,text:"A"))
             precondition(state.record(id:id+1,date:when,incoming:false))
         }
+        let weekly = AuraTimeline.buckets(state.days, ending: today, span: 1)
+        precondition(weekly.count == 7 && weekly[3].sent == 0 && weekly[4].both && weekly[6].both)
+        let monthly = AuraTimeline.buckets(state.days, ending: today, span: 4)
+        precondition(monthly[6].sent == 3 && monthly[6].received == 3 && monthly[5].sent == 0)
+        let boundary = AuraTimeline.buckets(state.days, ending: today + 4, span: 4)
+        precondition(boundary[5].sent == 3 && boundary[6].received == 0)
         precondition(state.streak(today:today) == 3)
         precondition(state.streak(today:today + 1) == 3)
         precondition(state.streak(today:today + 2) == 0)

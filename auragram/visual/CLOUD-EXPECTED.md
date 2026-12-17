@@ -94,3 +94,8 @@
 7b1da0ea, settings film. Frames 143–173 show the label change and the custom payment card closing with real spending off. Frames 178–195 show both bubbles entering. Frames 245–261 leave the central onboarding area empty while the next page is rebuilt. The effect chooser was being replaced while it moved.
 
 For the next capture, the current onboarding page should stay visible until its neighbour slides in from the right. Navigation stays fixed and the ornament rotates over 0.36 s. No empty page or double-printed titles. Expect one smooth 0.34 s slider move per selection without the list scrolling, a blue/green background and the outgoing reply rising into position. Balance presets must fit a single row without truncation. The chat card editor should keep the time and unread count separate, with the selected shape and tint visible after the transition. Verify that the imported visual theme leaves the test wallet unchanged.
+
+## #40 review and next capture
+4a3a572b, settings film. Frames 315-328 keep content in view during the slide. The chat card, visual balance and animation controls fit the available space.
+
+Check that the welcome button returns to full size, the ornament turns while the two pages slide, and no title or button overlaps. Check the contrast of the selected chips and the spacing of the chat, wallet and MAX controls. The MAX screen should allow pasting several links. Live phone entry, chat-specific bubble shapes, the activity chart and shared pet need a signed client with an account.

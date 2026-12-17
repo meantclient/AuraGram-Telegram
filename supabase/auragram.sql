@@ -40,6 +40,20 @@ create table if not exists auragram.badge_codes (
     digest text primary key, actor bigint not null, badge text not null,
     expires timestamptz not null default now() + interval '7 days'
 );
+-- Private, pair-scoped state only. Check-ins are app signals, not records of Telegram messages.
+create table if not exists auragram.streak_pets (
+    uid_low bigint not null check (uid_low > 0),
+    uid_high bigint not null check (uid_high > uid_low),
+    low_opted boolean not null default false,
+    high_opted boolean not null default false,
+    low_check_in date,
+    high_check_in date,
+    completed_day date,
+    streak integer not null default 0 check (streak >= 0),
+    unlocked integer not null default 0 check (unlocked in (0,7,30)),
+    outfit text not null default 'ember' check (outfit in ('ember','cap','cosmic')),
+    primary key(uid_low,uid_high)
+);
 create table if not exists auragram.options (key text primary key, enabled boolean not null);
 -- Do not infer the order of historical signups from their Telegram IDs.
 insert into auragram.members(uid) select distinct uid from auragram.sessions where expires>now() on conflict do nothing;
@@ -56,6 +70,15 @@ declare
     gift auragram.gifts;
     handle_name text;
     awarded text;
+    pet auragram.streak_pets;
+    pair_low bigint;
+    pair_high bigint;
+    caller_is_low boolean;
+    pet_operation text;
+    utc_day date;
+    current_streak integer;
+    requested_outfit text;
+    required_streak integer;
 begin
     if p_action = 'health' then
         return '{"ready":true}';
@@ -75,6 +98,69 @@ begin
     else
         select uid into caller from auragram.sessions where digest=p_session and expires>now();
         if not found then return '{"status":401}'; end if;
+    end if;
+    if p_action = 'streak' then
+        if coalesce(p_input->>'peer','') !~ '^[1-9][0-9]{0,15}$' then return '{"status":400}'; end if;
+        target := (p_input->>'peer')::bigint;
+        if target = caller or target > 9007199254740991 then return '{"status":400}'; end if;
+        pet_operation := p_input->>'operation';
+        if pet_operation is null or pet_operation not in ('state','consent','revoke','check_in','outfit') then
+            return '{"status":400}';
+        end if;
+        pair_low := least(caller,target);
+        pair_high := greatest(caller,target);
+        caller_is_low := caller = pair_low;
+        utc_day := (now() at time zone 'UTC')::date;
+
+        -- Serialize pair mutations, including when a revoke or a first opt-in has no row yet.
+        if pet_operation <> 'state' then
+            perform pg_advisory_xact_lock(hashtextextended('auragram:streak:'||pair_low||':'||pair_high,0));
+        end if;
+        if pet_operation = 'revoke' then
+            delete from auragram.streak_pets where uid_low=pair_low and uid_high=pair_high
+                and (case when caller_is_low then low_opted else high_opted end);
+            return '{"state":"inactive"}';
+        end if;
+        if pet_operation = 'consent' then
+            insert into auragram.streak_pets(uid_low,uid_high,low_opted,high_opted)
+                values(pair_low,pair_high,caller_is_low,not caller_is_low)
+            on conflict(uid_low,uid_high) do update set
+                low_opted=auragram.streak_pets.low_opted or excluded.low_opted,
+                high_opted=auragram.streak_pets.high_opted or excluded.high_opted;
+        end if;
+        select * into pet from auragram.streak_pets where uid_low=pair_low and uid_high=pair_high;
+        if not found or not (pet.low_opted and pet.high_opted) then
+            if pet_operation in ('check_in','outfit') then return '{"status":409}'; end if;
+            if (case when caller_is_low then pet.low_opted else pet.high_opted end) then
+                return '{"state":"pending"}';
+            end if;
+            return '{"state":"inactive"}';
+        end if;
+        if pet_operation = 'check_in' then
+            if caller_is_low then pet.low_check_in := utc_day; else pet.high_check_in := utc_day; end if;
+            if pet.low_check_in=utc_day and pet.high_check_in=utc_day and pet.completed_day is distinct from utc_day then
+                pet.streak := case when pet.completed_day=utc_day-1 then pet.streak+1 else 1 end;
+                pet.completed_day := utc_day;
+                pet.unlocked := greatest(pet.unlocked, case when pet.streak >= 30 then 30 when pet.streak >= 7 then 7 else 0 end);
+            end if;
+            update auragram.streak_pets set
+                low_check_in=pet.low_check_in,high_check_in=pet.high_check_in,
+                completed_day=pet.completed_day,streak=pet.streak,unlocked=pet.unlocked
+            where uid_low=pair_low and uid_high=pair_high;
+        end if;
+        current_streak := case when pet.completed_day in (utc_day,utc_day-1) then pet.streak else 0 end;
+        if pet_operation = 'outfit' then
+            requested_outfit := p_input->>'outfit';
+            required_streak := case requested_outfit when 'ember' then 0 when 'cap' then 7 when 'cosmic' then 30 end;
+            if required_streak is null then return '{"status":400}'; end if;
+            if pet.unlocked < required_streak then return '{"status":409}'; end if;
+            update auragram.streak_pets set outfit=requested_outfit where uid_low=pair_low and uid_high=pair_high;
+            pet.outfit := requested_outfit;
+        end if;
+        return jsonb_build_object('state','active','streak',current_streak,'outfit',pet.outfit,
+            'unlocked_outfits',case when pet.unlocked >= 30 then '["ember","cap","cosmic"]'::jsonb
+                when pet.unlocked >= 7 then '["ember","cap"]'::jsonb else '["ember"]'::jsonb end,
+            'checked_in_today',coalesce((case when caller_is_low then pet.low_check_in else pet.high_check_in end)=utc_day,false));
     end if;
     admin := exists(select 1 from auragram.creators where uid=caller);
     if p_action in ('login','dashboard','me') then

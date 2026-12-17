@@ -90,6 +90,40 @@ public struct PresentationChatBubbleCorners: Equatable, Hashable {
     }
 }
 
+public enum AuraDialogBubbleCorners: Int {
+    case inherit
+    case compact
+    case rounded
+
+    public static let changed = Notification.Name("AuraGram.dialogBubbleCornersChanged")
+
+    public static func key(account: Int64, peer: Int64) -> String {
+        "auragram.dialogBubbleCorners.\(account).\(peer)"
+    }
+
+    public static func current(for key: String) -> Self {
+        Self(rawValue: UserDefaults.standard.integer(forKey: key)) ?? .inherit
+    }
+
+    public func save(for key: String) {
+        guard self != Self.current(for: key) else { return }
+        if self == .inherit {
+            UserDefaults.standard.removeObject(forKey: key)
+        } else {
+            UserDefaults.standard.set(self.rawValue, forKey: key)
+        }
+        NotificationCenter.default.post(name: Self.changed, object: key)
+    }
+
+    public func resolving(_ base: PresentationChatBubbleCorners) -> PresentationChatBubbleCorners {
+        guard self != .inherit, base.bubbleMode else { return base }
+        var result = base
+        result.mainRadius = self == .compact ? 8 : 18
+        result.auxiliaryRadius = self == .compact ? 4 : 7
+        return result
+    }
+}
+
 public final class PresentationData: Equatable {
     public let strings: PresentationStrings
     public let theme: PresentationTheme

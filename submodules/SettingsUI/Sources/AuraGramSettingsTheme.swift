@@ -609,7 +609,10 @@ final class AuraArrivalPreview: UIControl {
         bubble.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner]
         addSubview(bubble)
         let repeatIcon = UIImageView(image: AuraGramUI.iconImage("arrow.clockwise", pointSize: 15))
-        repeatIcon.tintColor = palette.secondaryText
+        repeatIcon.tintColor = palette.primaryText
+        repeatIcon.backgroundColor = palette.cardElevated.withAlphaComponent(1)
+        repeatIcon.contentMode = .center
+        repeatIcon.layer.cornerRadius = 13
         repeatIcon.translatesAutoresizingMaskIntoConstraints = false
         addSubview(repeatIcon)
         for bubble in [incoming, outgoing] {
@@ -618,7 +621,7 @@ final class AuraArrivalPreview: UIControl {
             bubble.textAlignment = .center
             bubble.font = AuraGramUI.font(15, weight: .medium)
             bubble.textColor = sent ? AuraRowStyle.contrastingTextColor(for: palette.accent) : palette.primaryText
-            bubble.backgroundColor = sent ? .clear : UIColor(white: 1, alpha: 0.14)
+            bubble.backgroundColor = sent ? .clear : palette.cardElevated.withAlphaComponent(1)
             bubble.layer.cornerRadius = 17
             bubble.layer.maskedCorners = sent ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner] : [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMaxXMaxYCorner]
             bubble.clipsToBounds = true
@@ -640,7 +643,9 @@ final class AuraArrivalPreview: UIControl {
             outgoing.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
             outgoing.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -14),
             repeatIcon.centerYAnchor.constraint(equalTo: incoming.centerYAnchor),
-            repeatIcon.trailingAnchor.constraint(equalTo: outgoing.trailingAnchor, constant: -4)
+            repeatIcon.trailingAnchor.constraint(equalTo: outgoing.trailingAnchor, constant: -4),
+            repeatIcon.widthAnchor.constraint(equalToConstant: 26),
+            repeatIcon.heightAnchor.constraint(equalToConstant: 26)
         ])
         addAction(UIAction { [weak self] _ in self?.play() }, for: .touchUpInside)
     }

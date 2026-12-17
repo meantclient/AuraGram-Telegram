@@ -165,6 +165,10 @@ private final class PreviewHubController: UIViewController {
             precondition(AuraGramProxyCandidate.parse(sample.replacingOccurrences(of: "1.1.1.1", with: host)) == nil)
         }
         precondition(AuraGramProxyCandidate.parse(sample + "&server=8.8.8.8") == nil)
+        let links = AuraGramMAX.merging("Иван https://web.max.ru/123\nhttps://max.ru/u/anna\nhttps://web.max.ru/123", into: [])!
+        precondition(links.count == 2 && links.first?.title == "Иван" && links.last?.title == "anna")
+        precondition(AuraGramMAX.merging("Анна https://max.ru/u/anna", into: links)?.first?.id == links.last?.id)
+        precondition(AuraGramMAX.merging("https://max.ru/u/ok\nhttps://max.ru/login", into: links) == nil)
         precondition(AuraGramMAX.checkedURL("https://web.max.ru/123") != nil)
         precondition(AuraGramMAX.checkedURL("https://max.ru/u/abc") != nil)
         for bad in ["https://max.ru.example.com/chat", "https://user@web.max.ru/chat", "https://web.max.ru/login", "https://max.ru/chat?token=bad", "http://max.ru/chat"] {

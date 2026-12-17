@@ -2256,7 +2256,7 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                     }
 
                     for item in downloadItems.inProgressItems.sorted(by: { $0.priority < $1.priority }) {
-                        if existingMessageIds.contains(item.message.id) {
+                        if AuraContacts.locked(context.account.peerId.toInt64(), item.message.id.peerId.toInt64()) || existingMessageIds.contains(item.message.id) {
                             continue
                         }
                         existingMessageIds.insert(item.message.id)
@@ -2289,7 +2289,7 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                                 self?.scheduleMarkRecentDownloadsAsSeen()
                             }
                         }
-                        if existingMessageIds.contains(item.message.id) {
+                        if AuraContacts.locked(context.account.peerId.toInt64(), item.message.id.peerId.toInt64()) || existingMessageIds.contains(item.message.id) {
                             continue
                         }
                         existingMessageIds.insert(item.message.id)
@@ -3488,7 +3488,7 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                     }
                 }
 
-                if let message = resolvedMessage {
+                if let message = resolvedMessage, !AuraContacts.locked(context.account.peerId.toInt64(), message.id.peerId.toInt64()) {
                     var peer = EngineRenderedPeer(message: message)
                     if let group = message.peers[message.id.peerId] as? TelegramGroup, let migrationReference = group.migrationReference {
                         if let channelPeer = message.peers[migrationReference.peerId] {
@@ -3506,6 +3506,7 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                     var existingPostIds = Set<MessageId>()
                     for foundPublicMessageSet in foundPublicMessages.0 {
                         for message in foundPublicMessageSet.messages {
+                            if AuraContacts.locked(context.account.peerId.toInt64(), message.id.peerId.toInt64()) { continue }
                             if existingPostIds.contains(message.id) {
                                 continue
                             }
@@ -3532,6 +3533,7 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                         var hasAnyMessages = false
                         for foundRemoteMessageSet in foundRemoteMessages.0 {
                             for message in foundRemoteMessageSet.messages {
+                                if AuraContacts.locked(context.account.peerId.toInt64(), message.id.peerId.toInt64()) { continue }
                                 if existingMessageIds.contains(message.id) {
                                     continue
                                 }
@@ -3729,6 +3731,10 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                 break
             case let .peer(peerData):
                 if let peer = peerData.peer.peer, let message = peerData.messages.first {
+                    guard !AuraContacts.locked(context.account.peerId.toInt64(), message.id.peerId.toInt64()) else {
+                        gesture?.cancel()
+                        return
+                    }
                     let _ = context.engine.peers.ensurePeerIsLocallyAvailable(peer: peer).startStandalone()
 
                     peerContextAction(peer, .search(message.id), node, gesture, location)
@@ -5879,6 +5885,7 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
     func previewViewAndActionAtLocation(_ location: CGPoint) -> (UIView, CGRect, Any)? {
         var selectedItemNode: ASDisplayNode?
         var bounds: CGRect
+        let accountId = self.context.account.peerId.toInt64()
         if !self.recentListNode.isHidden {
             let adjustedLocation = self.convert(location, to: self.recentListNode)
             self.recentListNode.forEachItemNode { itemNode in
@@ -5895,10 +5902,12 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
             }
         }
         if let selectedItemNode = selectedItemNode as? ChatListRecentPeersListItemNode {
-            if let result = selectedItemNode.viewAndPeerAtPoint(self.convert(location, to: selectedItemNode)) {
+            if let result = selectedItemNode.viewAndPeerAtPoint(self.convert(location, to: selectedItemNode)),
+               !AuraContacts.locked(accountId, result.1.toInt64()) {
                 return (result.0, result.0.bounds, result.1)
             }
         } else if let selectedItemNode = selectedItemNode as? ContactsPeerItemNode, let peer = selectedItemNode.chatPeer {
+            guard !AuraContacts.locked(accountId, peer.id.toInt64()) else { return nil }
             if selectedItemNode.frame.height > 50.0 {
                 bounds = CGRect(x: 0.0, y: selectedItemNode.frame.height - 50.0, width: selectedItemNode.frame.width, height: 50.0)
             } else {
@@ -5915,7 +5924,9 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
             case .loading:
                 return nil
             case let .peer(peerData):
-                return (selectedItemNode.view, bounds, peerData.messages.last?.id ?? peerData.peer.peerId)
+                let messageId = peerData.messages.last?.id
+                guard !AuraContacts.locked(accountId, (messageId?.peerId ?? peerData.peer.peerId).toInt64()) else { return nil }
+                return (selectedItemNode.view, bounds, messageId ?? peerData.peer.peerId)
             case let .groupReference(groupReference):
                 return (selectedItemNode.view, bounds, groupReference.groupId)
             }

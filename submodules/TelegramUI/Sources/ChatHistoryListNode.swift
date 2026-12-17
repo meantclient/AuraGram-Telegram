@@ -685,6 +685,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         return self.isInteractivelyScrollingPromise.get()
     }
     
+    private let auraDialogBubbleCornersKey: String?
     private var currentPresentationData: ChatPresentationData
     private var chatPresentationDataPromise: Promise<ChatPresentationData>
     private var presentationDataDisposable: Disposable?
@@ -1103,7 +1104,15 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         }
         
         let presentationData = updatedPresentationData.initial
-        self.currentPresentationData = ChatPresentationData(theme: ChatPresentationThemeData(theme: presentationData.theme, wallpaper: presentationData.chatWallpaper), fontSize: presentationData.chatFontSize, strings: presentationData.strings, dateTimeFormat: presentationData.dateTimeFormat, nameDisplayOrder: presentationData.nameDisplayOrder, disableAnimations: true, largeEmoji: presentationData.largeEmoji, chatBubbleCorners: presentationData.chatBubbleCorners, animatedEmojiScale: 1.0)
+        let auraCornersKey: String?
+        if mode == .bubbles, let peerId = chatLocation.peerId, peerId.namespace != Namespaces.Peer.SecretChat {
+            auraCornersKey = AuraDialogBubbleCorners.key(account: context.account.peerId.toInt64(), peer: peerId.toInt64())
+        } else {
+            auraCornersKey = nil
+        }
+        self.auraDialogBubbleCornersKey = auraCornersKey
+        let auraCorners = auraCornersKey.map { AuraDialogBubbleCorners.current(for: $0) } ?? .inherit
+        self.currentPresentationData = ChatPresentationData(theme: ChatPresentationThemeData(theme: presentationData.theme, wallpaper: presentationData.chatWallpaper), fontSize: presentationData.chatFontSize, strings: presentationData.strings, dateTimeFormat: presentationData.dateTimeFormat, nameDisplayOrder: presentationData.nameDisplayOrder, disableAnimations: true, largeEmoji: presentationData.largeEmoji, chatBubbleCorners: auraCorners.resolving(presentationData.chatBubbleCorners), animatedEmojiScale: 1.0)
         
         self.chatPresentationDataPromise = Promise()
         
@@ -2933,12 +2942,27 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
             return view?.get(AppConfiguration.self) ?? .defaultValue
         }
         
+        let auraCornersUpdates: Signal<AuraDialogBubbleCorners, NoError>
+        if let key = self.auraDialogBubbleCornersKey {
+            auraCornersUpdates = Signal { subscriber in
+                let token = NotificationCenter.default.addObserver(forName: AuraDialogBubbleCorners.changed, object: nil, queue: .main) { notification in
+                    guard notification.object as? String == key else { return }
+                    subscriber.putNext(AuraDialogBubbleCorners.current(for: key))
+                }
+                subscriber.putNext(AuraDialogBubbleCorners.current(for: key))
+                return ActionDisposable { NotificationCenter.default.removeObserver(token) }
+            }
+        } else {
+            auraCornersUpdates = .single(.inherit)
+        }
+        var previousAuraCorners: AuraDialogBubbleCorners = .inherit
         var didSetPresentationData = false
         self.presentationDataDisposable = (combineLatest(queue: .mainQueue(),
             updated |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_beginPresentationDataManagement_updated"),
-            appConfiguration |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_beginPresentationDataManagement_appConfiguration")
+            appConfiguration |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_beginPresentationDataManagement_appConfiguration"),
+            auraCornersUpdates
         )
-        |> deliverOnMainQueue).startStrict(next: { [weak self] presentationData, appConfiguration in
+        |> deliverOnMainQueue).startStrict(next: { [weak self] presentationData, appConfiguration, auraCorners in
             if let strongSelf = self {
                 let previousTheme = strongSelf.currentPresentationData.theme
                 let previousStrings = strongSelf.currentPresentationData.strings
@@ -2947,11 +2971,14 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                 
                 let animatedEmojiConfig = ChatHistoryAnimatedEmojiConfiguration.with(appConfiguration: appConfiguration)
                 
-                if !didSetPresentationData || previousTheme !== presentationData.theme || previousStrings !== presentationData.strings || previousWallpaper != presentationData.chatWallpaper || previousAnimatedEmojiScale != animatedEmojiConfig.scale {
+                let resolvedCorners = auraCorners.resolving(presentationData.chatBubbleCorners)
+                let didChangeAuraCorners = auraCorners != previousAuraCorners || (auraCorners != .inherit && resolvedCorners != strongSelf.currentPresentationData.chatBubbleCorners)
+                if !didSetPresentationData || previousTheme !== presentationData.theme || previousStrings !== presentationData.strings || previousWallpaper != presentationData.chatWallpaper || previousAnimatedEmojiScale != animatedEmojiConfig.scale || didChangeAuraCorners {
                     didSetPresentationData = true
+                    previousAuraCorners = auraCorners
                     
                     let themeData = ChatPresentationThemeData(theme: presentationData.theme, wallpaper: presentationData.chatWallpaper)
-                    let chatPresentationData = ChatPresentationData(theme: themeData, fontSize: presentationData.chatFontSize, strings: presentationData.strings, dateTimeFormat: presentationData.dateTimeFormat, nameDisplayOrder: presentationData.nameDisplayOrder, disableAnimations: true, largeEmoji: presentationData.largeEmoji, chatBubbleCorners: presentationData.chatBubbleCorners, animatedEmojiScale: animatedEmojiConfig.scale)
+                    let chatPresentationData = ChatPresentationData(theme: themeData, fontSize: presentationData.chatFontSize, strings: presentationData.strings, dateTimeFormat: presentationData.dateTimeFormat, nameDisplayOrder: presentationData.nameDisplayOrder, disableAnimations: true, largeEmoji: presentationData.largeEmoji, chatBubbleCorners: resolvedCorners, animatedEmojiScale: animatedEmojiConfig.scale)
                     
                     strongSelf.currentPresentationData = chatPresentationData
                     

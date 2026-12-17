@@ -51,6 +51,34 @@ public enum AuraGramMAX {
         return parts.url
     }
 
+    // Accept one link per line, optionally preceded by its display name.
+    // Validate the entire batch before committing any changes.
+    static func merging(_ text: String, into existing: [AuraGramMAXChat]) -> [AuraGramMAXChat]? {
+        guard text.utf8.count <= 24576 else { return nil }
+        let lines = text.split(whereSeparator: { $0.isNewline })
+        guard (1...20).contains(lines.count) else { return nil }
+        var pending: [AuraGramMAXChat] = []
+        var used = Set<String>()
+        var next = existing.map(\.id).min() ?? 0
+        for line in lines {
+            let parts = line.split(whereSeparator: { $0.isWhitespace })
+            guard let last = parts.last, let url = checkedURL(String(last)) else { return nil }
+            let link = url.absoluteString
+            guard used.insert(link).inserted else { continue }
+            let previous = existing.first(where: { $0.link == link })
+            let label = parts.dropLast().joined(separator: " ")
+            guard label.count <= 64, !label.contains("://") else { return nil }
+            let title = label.isEmpty ? (previous?.title ?? String(url.lastPathComponent.prefix(64))) : label
+            if previous == nil {
+                guard next > Int.min + 2 else { return nil }
+                next -= 1
+            }
+            pending.append(AuraGramMAXChat(id: previous?.id ?? next, title: title, link: link))
+        }
+        let result = pending + existing.filter { !used.contains($0.link) }
+        return result.count <= 20 ? result : nil
+    }
+
     private static func key(_ account: Int64) -> String { "auragram.max.links.v1.\(account)" }
 
     public static func chats(account: Int64) -> [AuraGramMAXChat] {
@@ -96,7 +124,7 @@ private final class AuraGramMAXList: UITableViewController {
     override func numberOfSections(in tableView: UITableView) -> Int { return self.entries.isEmpty ? 1 : 2 }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        return section == 0 ? 2 : self.entries.count
+        return section == 0 ? 3 : self.entries.count
     }
 
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
@@ -104,15 +132,15 @@ private final class AuraGramMAXList: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        return section == 0 ? "Открой MAX и скопируй ссылку на нужный диалог. Добавь её вместе с именем, чтобы открывать чат из AuraGram. Сообщения и непрочитанные видны в MAX Web." : "Смахни влево, чтобы убрать ссылку из AuraGram. Переписка останется в MAX."
+        return section == 0 ? "Вставь одну или несколько ссылок, каждую с новой строки. Перед ссылкой можно указать имя. Переписка откроется в MAX Web." : "Смахни влево, чтобы убрать ссылку из AuraGram. Переписка останется в MAX."
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
         cell.accessoryType = .disclosureIndicator
         if indexPath.section == 0 {
-            cell.imageView?.image = UIImage(systemName: indexPath.row == 0 ? "safari" : "plus.circle")
-            cell.textLabel?.text = indexPath.row == 0 ? "Открыть MAX Web" : "Добавить в «Все чаты»"
+            cell.imageView?.image = UIImage(systemName: ["safari", "plus.circle", "doc.on.clipboard"][indexPath.row])
+            cell.textLabel?.text = ["Открыть MAX Web", "Добавить ссылку", "Вставить ссылки"][indexPath.row]
         } else {
             cell.imageView?.image = AuraGramMAX.badge
             cell.textLabel?.text = self.entries[indexPath.row].title
@@ -126,9 +154,33 @@ private final class AuraGramMAXList: UITableViewController {
             AuraGramMAX.open(self.entries[indexPath.row], from: self)
         } else if indexPath.row == 0 {
             AuraGramMAX.open(from: self)
-        } else {
+        } else if indexPath.row == 1 {
             self.addLink()
+        } else {
+            self.pasteLinks()
         }
+    }
+
+    private func pasteLinks() {
+        let input = UIPasteboard.general.string ?? ""
+        guard let items = AuraGramMAX.merging(input, into: self.entries) else {
+            let help = AuraDialog(title: "Проверь ссылки", message: "Подойдут прямые ссылки max.ru или web.max.ru без параметров. Каждую укажи с новой строки, например «Иван https://max.ru/u/ivan». Можно закрепить до 20 чатов.")
+            help.addAction(AuraDialogAction(title: "Понятно", style: .default))
+            self.present(help, animated: false)
+            return
+        }
+        let links = Set(input.split(whereSeparator: { $0.isWhitespace }).compactMap { AuraGramMAX.checkedURL(String($0))?.absoluteString })
+        let selected = items.filter { links.contains($0.link) }
+        let message = selected.map { "\($0.title)\n\($0.link)" }.joined(separator: "\n\n")
+        let confirmation = AuraDialog(title: "Закрепить чаты (\(selected.count))?", message: message)
+        confirmation.addAction(AuraDialogAction(title: "Закрепить", style: .default) { [weak self] _ in
+            guard let self else { return }
+            self.entries = items
+            AuraGramMAX.save(items, account: self.account)
+            self.tableView.reloadData()
+        })
+        confirmation.addAction(AuraDialogAction(title: "Отмена", style: .cancel))
+        self.present(confirmation, animated: false)
     }
 
     override func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool { return indexPath.section == 1 }

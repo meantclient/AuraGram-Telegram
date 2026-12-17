@@ -43,6 +43,65 @@ test("Telegram login, private RPC, profile and grant lifecycle", async t => {
     const owner = (await login(proof(12,"ordinary"))).token
     const visitor = await login(proof(13,"yuanqisup"))
     assert.equal(visitor.is_creator,false)
+
+    // The test service is entirely in memory. Use the existing three authenticated roles.
+    const petA = (body, status) => run("streak/12",admin.token,body,status)
+    const petB = (body, status) => run("streak/11",owner,body,status)
+    const state = (streak, checked_in_today, outfit="ember", unlocked_outfits=["ember"]) =>
+        ({state:"active",streak,checked_in_today,outfit,unlocked_outfits})
+    await run("streak/12","",undefined,401)
+    await run("streak/11",admin.token,undefined,400)
+    await run("streak/9007199254740992",admin.token,undefined,400)
+    assert.deepEqual(await petA(),{state:"inactive"})
+    await petA({action:"check_in"},409)
+    await petA({action:"consent",message_id:123},400)
+    assert.deepEqual(await petA({action:"consent"}),{state:"pending"})
+    assert.deepEqual(await petA({action:"consent"}),{state:"pending"})
+    assert.deepEqual(await petB(),{state:"inactive"})
+    assert.deepEqual(await petB({action:"revoke"}),{state:"inactive"})
+    assert.deepEqual(await petA(),{state:"pending"})
+    await petB({action:"check_in"},409)
+    assert.deepEqual(await petB({action:"consent"}),state(0,false))
+    assert.deepEqual(await petA(),state(0,false))
+    for (const id of [11,12]) {
+        assert.deepEqual(await run("streak/"+id,visitor.token),{state:"inactive"})
+        await run("streak/"+id,visitor.token,{action:"check_in"},409)
+        await run("streak/"+id,visitor.token,{action:"outfit",outfit:"ember"},409)
+    }
+    await petA({action:"outfit",outfit:"unrecognized"},400)
+    await petA({action:"outfit",outfit:"cap"},409)
+    await petA({action:"outfit",outfit:"cosmic"},409)
+    assert.deepEqual(await petA({action:"check_in"}),state(0,true))
+    assert.deepEqual(await petB(),state(0,false))
+    assert.deepEqual(await petB({action:"check_in"}),state(1,true))
+    assert.deepEqual(await petA({action:"check_in"}),state(1,true))
+    assert.deepEqual(await petB({action:"check_in"}),state(1,true))
+    // Seed earlier UTC dates rather than passing a client-controlled clock to the API.
+    const shiftPet = async (offset, streak) => {
+        await db.exec("reset role")
+        try {
+            await db.query("update auragram.streak_pets set completed_day=(now() at time zone 'UTC')::date-$1::integer, low_check_in=null, high_check_in=null, streak=$2 where uid_low=11 and uid_high=12",[offset,streak])
+        } finally {
+            await db.exec("set role service_role")
+        }
+    }
+    await shiftPet(1,6)
+    assert.deepEqual(await petA({action:"check_in"}),state(6,true))
+    assert.deepEqual(await petB({action:"check_in"}),state(7,true,"ember",["ember","cap"]))
+    assert.deepEqual(await petA({action:"outfit",outfit:"cap"}),state(7,true,"cap",["ember","cap"]))
+    assert.deepEqual(await petB(),state(7,true,"cap",["ember","cap"]))
+    await shiftPet(1,29)
+    await petA({action:"check_in"})
+    assert.deepEqual(await petB({action:"check_in"}),state(30,true,"cap",["ember","cap","cosmic"]))
+    await shiftPet(2,30)
+    assert.deepEqual(await petB({action:"outfit",outfit:"cosmic"}),state(0,false,"cosmic",["ember","cap","cosmic"]))
+    await petA({action:"check_in"})
+    assert.deepEqual(await petB({action:"check_in"}),state(1,true,"cosmic",["ember","cap","cosmic"]))
+    assert.deepEqual(await petA({action:"revoke"}),{state:"inactive"})
+    assert.deepEqual(await petB(),{state:"inactive"})
+    await petB({action:"check_in"},409)
+    await petB({action:"consent"})
+    assert.deepEqual(await petA({action:"consent"}),state(0,false))
     const grant={recipient_id:12,display_number:321,template_slug:"PlushPepe-234",request_key:randomUUID()}
     await run("creator/grants",owner,grant,403)
     const gift = await run("creator/grants",admin.token,grant)

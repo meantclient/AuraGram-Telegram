@@ -84,7 +84,70 @@ public struct AuraGramProfileStyle: Codable, Equatable {
     public init() {}
 }
 
+public struct AuraSharedStreak: Decodable, Equatable {
+    public enum State: String, Decodable { case inactive, pending, active }
+    public enum Outfit: String, Decodable { case ember, cap, cosmic }
+    public enum Action {
+        case consent, revoke, checkIn
+        case outfit(Outfit)
+
+        fileprivate var payload: [String: String] {
+            switch self {
+            case .consent: return ["action": "consent"]
+            case .revoke: return ["action": "revoke"]
+            case .checkIn: return ["action": "check_in"]
+            case let .outfit(value): return ["action": "outfit", "outfit": value.rawValue]
+            }
+        }
+    }
+
+    public let state: State
+    public let streak: Int?
+    public let checkedInToday: Bool?
+    public let outfit: Outfit?
+    public let unlockedOutfits: [Outfit]?
+
+    private enum CodingKeys: String, CodingKey {
+        case state, streak, outfit
+        case checkedInToday = "checked_in_today"
+        case unlockedOutfits = "unlocked_outfits"
+    }
+}
+
 public enum AuraGramCloudGifts {
+    /// An explicitly requested operation for one private chat, scoped to this account's AuraGram session.
+    @discardableResult public static func sharedStreak(account: Account, peer: TelegramUser, action: AuraSharedStreak.Action? = nil, completion: @escaping (Result<AuraSharedStreak, Error>) -> Void) -> URLSessionDataTask? {
+        let accountId = account.peerId.id._internalGetInt64Value()
+        let otherId = peer.id.id._internalGetInt64Value()
+        guard peer.id.namespace == Namespaces.Peer.CloudUser, peer.id != account.peerId,
+              !peer.isDeleted, peer.botInfo == nil, otherId > 0 else {
+            DispatchQueue.main.async { completion(.failure(self.error("Общая серия недоступна для этого чата."))) }
+            return nil
+        }
+        guard let token = self.token(accountId), !token.isEmpty else {
+            DispatchQueue.main.async { completion(.failure(self.error("Войдите в AuraGram, чтобы открыть общую серию.", code: 401))) }
+            return nil
+        }
+        return self.request(path: "v1/streak/\(otherId)", method: action == nil ? "GET" : "POST", body: action.map { $0.payload as [String: Any] }, token: token) { result in
+            guard self.token(accountId) == token else {
+                completion(.failure(self.error("Сеанс AuraGram изменился.", code: 401)))
+                return
+            }
+            completion(result.flatMap { data in
+                Result {
+                    let value = try JSONDecoder().decode(AuraSharedStreak.self, from: data)
+                    if value.state == .active {
+                        guard let streak = value.streak, streak >= 0, value.checkedInToday != nil,
+                              let outfit = value.outfit, value.unlockedOutfits?.contains(outfit) == true else {
+                            throw self.error("Некорректный ответ общей серии.")
+                        }
+                    }
+                    return value
+                }
+            })
+        }
+    }
+
     private static let members = Atomic<[String: AuraMember]>(value: [:])
     public static func member(account: Account, peerId: EnginePeer.Id) -> AuraMember? {
         return self.members.with { $0[self.cacheKey(account: account, peerId: peerId)] }

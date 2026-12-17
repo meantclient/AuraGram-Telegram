@@ -20,6 +20,20 @@ public struct AuraTimeline: Codable {
     public static func day(_ date: Date, zone: TimeZone = .current) -> Int {
         return Int(floor((date.timeIntervalSince1970 + Double(zone.secondsFromGMT(for:date))) / 86400.0))
     }
+    public static func buckets(_ days: [Int: Day], ending today: Int, span: Int) -> [Day] {
+        let span = max(1, min(31, span))
+        return (0..<7).map { index in
+            let end = today - (6 - index) * span
+            var bucket = Day()
+            for day in (end - span + 1)...end {
+                guard let activity = days[day] else { continue }
+                bucket.sent += activity.sent
+                bucket.received += activity.received
+            }
+            return bucket
+        }
+    }
+
     public func streak(today: Int) -> Int {
         var cursor = self.days[today]?.both == true ? today : today - 1
         let last = cursor

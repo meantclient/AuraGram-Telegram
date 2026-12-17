@@ -156,6 +156,26 @@ private final class AuraGramWaveLineView: UIView {
     }
 }
 
+private final class AuraGramOnboardingButton: UIButton {
+    override var isHighlighted: Bool {
+        didSet {
+            guard self.isHighlighted != oldValue else { return }
+            guard !UIAccessibility.isReduceMotionEnabled && AuraGramAppearance.animationsEnabled else {
+                UIView.performWithoutAnimation { self.transform = .identity }
+                return
+            }
+            UIView.animate(
+                withDuration: self.isHighlighted ? 0.10 : 0.18,
+                delay: 0,
+                options: [.allowUserInteraction, .beginFromCurrentState, .curveEaseOut],
+                animations: {
+                    self.transform = self.isHighlighted ? CGAffineTransform(scaleX: 0.97, y: 0.97) : .identity
+                }
+            )
+        }
+    }
+}
+
 final class AuraGramOnboardingView: UIView {
     private enum ThemeMode: Int {
         case auto = 0
@@ -166,13 +186,14 @@ final class AuraGramOnboardingView: UIView {
     private let backgroundBlob = UIView()
     private let cornerDecoration = AuraGramScallopBadgeView(frame: .zero)
     private let waveProgress = AuraGramWaveLineView()
-    private let skipButton = UIButton(type: .system)
+    private let skipButton = AuraGramOnboardingButton(type: .system)
     private let scrollView = UIScrollView()
     private let contentStack = UIStackView()
     private let bottomBar = UIView()
-    private let backButton = UIButton(type: .system)
-    private let nextButton = UIButton(type: .system)
+    private let backButton = AuraGramOnboardingButton(type: .system)
+    private let nextButton = AuraGramOnboardingButton(type: .system)
     private var nextLeadingConstraint: NSLayoutConstraint?
+    private var didShowNavigation = false
 
     private var step: Int
     private var selectedLangCode: String
@@ -204,6 +225,25 @@ final class AuraGramOnboardingView: UIView {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard self.window != nil, !self.didShowNavigation else { return }
+        self.didShowNavigation = true
+        guard !UIAccessibility.isReduceMotionEnabled && AuraGramAppearance.animationsEnabled else { return }
+
+        // Animate the container separately from the buttons' press transforms.
+        self.bottomBar.alpha = 0.68
+        self.bottomBar.transform = CGAffineTransform(translationX: 0, y: 6)
+        if !self.skipButton.isHidden {
+            self.skipButton.alpha = 0.68
+        }
+        UIView.animate(withDuration: 0.24, delay: 0, options: [.allowUserInteraction, .curveEaseOut], animations: {
+            self.bottomBar.alpha = 1
+            self.bottomBar.transform = .identity
+            self.skipButton.alpha = 1
+        })
+    }
 
     func updateOnComplete(_ handler: @escaping (String) -> Void) {
         self.onComplete = handler

@@ -188,6 +188,7 @@ final class ChatSendMessageContextScreenComponent: Component {
         
         private var mediaCaptionIsAbove: Bool = false
         private var choosingAuraFont = false
+        private var choosingAuraBubbleCorners = false
         
         private let messageEffectDisposable = MetaDisposable()
         private var selectedMessageEffect: AvailableMessageEffects.MessageEffect?
@@ -714,7 +715,25 @@ final class ChatSendMessageContextScreenComponent: Component {
                 let key = AuraOptions.messageFontKey(component.context.account.peerId.toInt64(), peerId.toInt64())
                 let current = UserDefaults.standard.integer(forKey: key)
                 let choices = ["Обычный", "Жирный", "Курсив", "Жирный курсив"]
-                if self.choosingAuraFont {
+                let bubbleKey = AuraDialogBubbleCorners.key(account: component.context.account.peerId.toInt64(), peer: peerId.toInt64())
+                if self.choosingAuraBubbleCorners {
+                    items.removeAll()
+                    let selected = AuraDialogBubbleCorners.current(for: bubbleKey)
+                    let presets: [(AuraDialogBubbleCorners, String)] = [(.inherit, "Как в настройках"), (.compact, "Компактные"), (.rounded, "Закруглённые")]
+                    for (preset, label) in presets {
+                        items.append(.action(ContextMenuActionItem(
+                            id: AnyHashable("aura.bubbleCorners.\(preset.rawValue)"), text: label,
+                            icon: { theme in
+                                guard preset == selected else { return nil }
+                                return UIImage(systemName: "checkmark")?.withTintColor(theme.contextMenu.primaryColor)
+                            }, action: { [weak self] _, _ in
+                                preset.save(for: bubbleKey)
+                                self?.choosingAuraBubbleCorners = false
+                                self?.state?.updated(transition: .immediate)
+                            }
+                        )))
+                    }
+                } else if self.choosingAuraFont {
                     items.removeAll()
                     for (index, label) in choices.enumerated() {
                         items.append(.action(ContextMenuActionItem(
@@ -735,6 +754,14 @@ final class ChatSendMessageContextScreenComponent: Component {
                         icon: { theme in UIImage(systemName: "textformat")?.withTintColor(theme.contextMenu.primaryColor) },
                         action: { [weak self] _, _ in
                             self?.choosingAuraFont = true
+                            self?.state?.updated(transition: .immediate)
+                        }
+                    )))
+                    items.append(.action(ContextMenuActionItem(
+                        id: AnyHashable("aura.bubbleCorners"), text: "Форма пузырьков этого чата",
+                        icon: { theme in UIImage(systemName: "bubble.left")?.withTintColor(theme.contextMenu.primaryColor) },
+                        action: { [weak self] _, _ in
+                            self?.choosingAuraBubbleCorners = true
                             self?.state?.updated(transition: .immediate)
                         }
                     )))

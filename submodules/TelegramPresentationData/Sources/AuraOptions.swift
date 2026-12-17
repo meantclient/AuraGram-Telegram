@@ -67,6 +67,7 @@ public enum AuraOptions {
         case 1: return [0x152B4A, 0x0C434A, 0x24316C, 0x111526]
         case 2: return [0x522840, 0x422A62, 0x1B234B, 0x182446]
         case 3: return [0x1D2330, 0x393B48, 0x27232F, 0x10141C]
+        case 0 where AuraGramAppearance.style == .material3: return [0x182338]
         default: return [AuraGramAppearance.style == .nothing ? 0x000000 : 0x0D111A]
         }
     }

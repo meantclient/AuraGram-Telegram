@@ -37,6 +37,10 @@ final class AuraConversation: NSObject {
     private var motion: UIMotionEffectGroup?
     private var visible: [(Int32,String)] = []
     private var started = Date()
+    private func streakPetKey(for peer: EnginePeer.Id) -> String {
+        "AuraGram.streakPet.\(account).\(peer.toInt64())"
+    }
+
     private var locked: Bool { peer.map { AuraContacts.locked(account,$0.toInt64()) } ?? false }
 
     override init() {
@@ -244,6 +248,12 @@ final class AuraConversation: NSObject {
     private func update() {
         let day = AuraTimeline.day(Date())
         let n = timeline.streak(today:day)
+        if let peer, n >= 7 {
+            let threshold = n >= 30 ? 30 : 7
+            let key = streakPetKey(for: peer) + ".best"
+            let defaults = UserDefaults.standard
+            if defaults.integer(forKey: key) < threshold { defaults.set(threshold, forKey: key) }
+        }
         let needsReply = timeline.days[day]?.both != true
         let value = n >= 3 ? (needsReply ? " 🔥 \(n) ⏳ " : " 🔥 \(n) ") : " ◈ "
         if flame.title(for:.normal) != value {
@@ -352,6 +362,19 @@ final class AuraConversation: NSObject {
         page.count = timeline.streak(today:today)
         page.onClose = { [weak self] in self?.stopHistory(); self?.flush() }
         page.rows = [
+            ("sparkles","Питомец серии и гардероб",{ [weak self,weak page] in
+                guard let self, self.peer == peer, self.cover == nil, let navigation = page?.navigationController else { return }
+                let days = self.timeline.streak(today: AuraTimeline.day(Date()))
+                let sharedUser = user.flatMap { $0.id == peer && $0.botInfo == nil && !$0.isDeleted ? $0 : nil }
+                let sharedRequest: AuraStreakPetController.SharedRequest? = sharedUser.map { user in
+                    let account = owner.context.account
+                    return { action, completion in
+                        AuraGramCloudGifts.sharedStreak(account: account, peer: user, action: action, completion: completion)
+                    }
+                }
+                let pet = AuraStreakPetController(settingsKey: self.streakPetKey(for: peer), streakDays: days, sharedRequest: sharedRequest)
+                navigation.pushViewController(pet, animated: AuraOptions.motion && !UIAccessibility.isReduceMotionEnabled)
+            }),
             ("chart.bar","Учесть ещё до 1000 сообщений",{ [weak self,weak page] in
                 guard let self, let page, !self.loading else { return }
                 if self.timeline.count >= 30000 { page.title = "Достигнут лимит истории"; return }
@@ -418,6 +441,401 @@ final class AuraConversation: NSObject {
     }
 }
 
+
+private final class AuraStreakPetController: UITableViewController {
+    private enum Outfit: String, CaseIterable {
+        case ember, cap, cosmic
+
+        var title: String {
+            switch self {
+            case .ember: return "Искра"
+            case .cap: return "Искра в шапке"
+            case .cosmic: return "Космическая искра"
+            }
+        }
+
+        var unlockDay: Int {
+            switch self {
+            case .ember: return 0
+            case .cap: return 7
+            case .cosmic: return 30
+            }
+        }
+    }
+
+    private let settingsKey: String
+    private let streakDays: Int
+    private let unlockedDays: Int
+    typealias SharedRequest = (AuraSharedStreak.Action?, @escaping (Result<AuraSharedStreak, Error>) -> Void) -> URLSessionDataTask?
+    private let sharedRequest: SharedRequest?
+    private var sharedMode = false
+    private var sharedLoading = false
+    private var sharedState: AuraSharedStreak?
+    private var sharedError: String?
+    private var sharedTask: URLSessionDataTask?
+    private var outfit: Outfit
+    private let scene = UIView()
+    private let mascot = MascotView()
+    private let status = UILabel()
+
+    init(settingsKey: String, streakDays: Int, sharedRequest: SharedRequest?) {
+        self.sharedRequest = sharedRequest
+        let defaults = UserDefaults.standard
+        self.settingsKey = settingsKey
+        self.streakDays = streakDays
+        let unlockedDays = max(streakDays, defaults.integer(forKey: settingsKey + ".best"))
+        self.unlockedDays = unlockedDays
+        let saved = defaults.string(forKey: settingsKey + ".outfit").flatMap(Outfit.init(rawValue:))
+        self.outfit = saved.flatMap { $0.unlockDay <= unlockedDays ? $0 : nil } ?? .ember
+        super.init(style: .insetGrouped)
+    }
+
+    required init?(coder: NSCoder) { return nil }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = "Питомец серии"
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.estimatedRowHeight = 60
+        let header = UIView(frame: CGRect(x: 0, y: 0, width: tableView.bounds.width, height: 224))
+        scene.translatesAutoresizingMaskIntoConstraints = false
+        scene.backgroundColor = UIColor(red: 0.13, green: 0.10, blue: 0.22, alpha: 1)
+        scene.layer.cornerRadius = 24
+        header.addSubview(scene)
+        mascot.translatesAutoresizingMaskIntoConstraints = false
+        mascot.backgroundColor = .clear
+        mascot.isOpaque = false
+        scene.addSubview(mascot)
+        status.translatesAutoresizingMaskIntoConstraints = false
+        status.font = .preferredFont(forTextStyle: .footnote)
+        status.adjustsFontForContentSizeCategory = true
+        status.textAlignment = .center
+        status.numberOfLines = 0
+        status.textColor = .white
+        scene.addSubview(status)
+        NSLayoutConstraint.activate([
+            scene.topAnchor.constraint(equalTo: header.topAnchor, constant: 12),
+            scene.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 18),
+            scene.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -18),
+            scene.bottomAnchor.constraint(equalTo: header.bottomAnchor, constant: -8),
+            mascot.topAnchor.constraint(equalTo: scene.topAnchor, constant: 9),
+            mascot.centerXAnchor.constraint(equalTo: scene.centerXAnchor),
+            mascot.widthAnchor.constraint(equalToConstant: 144),
+            mascot.heightAnchor.constraint(equalToConstant: 144),
+            status.topAnchor.constraint(equalTo: mascot.bottomAnchor, constant: 5),
+            status.leadingAnchor.constraint(equalTo: scene.leadingAnchor, constant: 12),
+            status.trailingAnchor.constraint(equalTo: scene.trailingAnchor, constant: -12),
+            status.bottomAnchor.constraint(lessThanOrEqualTo: scene.bottomAnchor, constant: -8)
+        ])
+        tableView.tableHeaderView = header
+        renderOutfit()
+        NotificationCenter.default.addObserver(self, selector: #selector(updateMotion), name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        updateMotion()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        mascot.layer.removeAnimation(forKey: "aura.pet.bounce")
+    }
+
+    @objc private func updateMotion() {
+        mascot.layer.removeAnimation(forKey: "aura.pet.bounce")
+        guard viewIfLoaded?.window != nil, AuraOptions.motion, !UIAccessibility.isReduceMotionEnabled else { return }
+        let float = CABasicAnimation(keyPath: "transform.translation.y")
+        float.fromValue = 2
+        float.toValue = -5
+        float.duration = 0.9
+        float.autoreverses = true
+        float.repeatCount = .infinity
+        float.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        mascot.layer.add(float, forKey: "aura.pet.bounce")
+    }
+
+    deinit { sharedTask?.cancel() }
+
+    private var activeSharedState: AuraSharedStreak? {
+        guard sharedMode, sharedState?.state == .active else { return nil }
+        return sharedState
+    }
+
+    private var visibleOutfit: Outfit {
+        if let state = activeSharedState, let outfit = state.outfit {
+            return Outfit(rawValue: outfit.rawValue) ?? .ember
+        }
+        return sharedMode ? .ember : outfit
+    }
+
+    private func renderOutfit() {
+        mascot.outfit = visibleOutfit
+        if let state = activeSharedState, let days = state.streak {
+            status.text = "\(visibleOutfit.title) · Общая серия: \(days) дн."
+        } else if sharedMode {
+            status.text = "Общий питомец"
+        } else {
+            status.text = "\(outfit.title) · Серия: \(streakDays) дн."
+        }
+    }
+
+    private func loadShared(_ action: AuraSharedStreak.Action? = nil) {
+        guard sharedMode, !sharedLoading, let sharedRequest else { return }
+        sharedLoading = true
+        sharedError = nil
+        tableView.reloadData()
+        sharedTask = sharedRequest(action) { [weak self] result in
+            guard let self else { return }
+            self.sharedTask = nil
+            self.sharedLoading = false
+            switch result {
+            case let .success(state):
+                self.sharedState = state
+            case let .failure(error):
+                self.sharedState = nil
+                self.sharedError = (error as NSError).code == 401
+                    ? "Войдите в AuraGram, чтобы открыть общую серию."
+                    : "Не удалось обновить общую серию. Можно повторить или вернуться к локальному питомцу."
+            }
+            self.renderOutfit()
+            self.tableView.reloadData()
+        }
+    }
+
+    private enum SharedRow { case mode, refresh, consent, revoke, checkIn }
+    private var sharedRows: [SharedRow] {
+        guard sharedRequest != nil else { return [] }
+        guard sharedMode else { return [.mode] }
+        guard let sharedState else { return [.mode, .refresh] }
+        switch sharedState.state {
+        case .inactive: return [.mode, .consent, .refresh]
+        case .pending: return [.mode, .revoke, .refresh]
+        case .active: return [.mode, .checkIn, .revoke, .refresh]
+        }
+    }
+
+    private func confirmShared(title: String, message: String, button: String, destructive: Bool = false, proceed: @escaping () -> Void) {
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        alert.addAction(UIAlertAction(title: button, style: destructive ? .destructive : .default) { _ in proceed() })
+        present(alert, animated: true)
+    }
+
+    private func selectShared(_ row: SharedRow) {
+        switch row {
+        case .mode:
+            if sharedMode {
+                sharedMode = false
+                sharedState = nil
+                sharedError = nil
+                renderOutfit()
+                tableView.reloadData()
+            } else {
+                confirmShared(title: "Общая серия", message: "Чтобы проверить статус, AuraGram использует ID собеседника и ваш вход в AuraGram. Сообщения и история чата не передаются. Проверка не подключает общую серию.", button: "Проверить") { [weak self] in
+                    guard let self else { return }
+                    self.sharedMode = true
+                    self.renderOutfit()
+                    self.loadShared()
+                }
+            }
+        case .refresh: loadShared()
+        case .consent:
+            confirmShared(title: "Подключить общую серию?", message: "Общий питомец появится только после согласия обоих. Для серии каждый отмечается вручную в течение одного дня по UTC. Наряд будет общим.", button: "Подключить") { [weak self] in
+                self?.loadShared(.consent)
+            }
+        case .revoke:
+            confirmShared(title: "Отключить общую серию?", message: "Это отменит ваше согласие. Если серия уже активна, общие дни и наряды сбросятся у обоих. Локальный питомец не изменится.", button: "Отключить", destructive: true) { [weak self] in
+                self?.loadShared(.revoke)
+            }
+        case .checkIn:
+            guard activeSharedState?.checkedInToday == false else { return }
+            loadShared(.checkIn)
+        }
+    }
+
+    private func sharedTitle(_ row: SharedRow) -> String {
+        switch row {
+        case .mode: return sharedMode ? "К локальному питомцу" : "Открыть общую серию"
+        case .refresh: return sharedLoading ? "Загрузка…" : "Обновить статус"
+        case .consent: return "Согласиться на общую серию"
+        case .revoke: return sharedState?.state == .pending ? "Отозвать согласие" : "Отключить общую серию"
+        case .checkIn: return activeSharedState?.checkedInToday == true ? "Вы уже отметились сегодня" : "Отметиться сегодня"
+        }
+    }
+
+    private func outfitAvailable(_ item: Outfit) -> Bool {
+        if sharedMode {
+            guard let cloudOutfit = AuraSharedStreak.Outfit(rawValue: item.rawValue) else { return false }
+            return activeSharedState?.unlockedOutfits?.contains(cloudOutfit) == true
+        }
+        return unlockedDays >= item.unlockDay
+    }
+
+    override func numberOfSections(in tableView: UITableView) -> Int {
+        sharedRequest == nil ? 1 : 2
+    }
+
+    override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        if section == 1 { return "Общая серия AuraGram" }
+        return sharedMode && activeSharedState == nil ? nil : "Гардероб"
+    }
+
+    override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+        if section == 1 {
+            if let sharedError { return sharedError }
+            guard sharedMode else { return "Отдельный режим для двоих. Не влияет на локального питомца." }
+            switch sharedState?.state {
+            case .pending?: return "Вы согласились. Серия начнётся, когда оба подключат её."
+            case .active?: return "День засчитывается, когда оба вручную отметятся в один день по UTC."
+            case .inactive?, nil: return "Общая серия требует согласия обоих."
+            }
+        }
+        if sharedMode {
+            return activeSharedState == nil ? nil : "Общие наряды открываются за дни общей серии. Выбор видят оба."
+        }
+        return "Наряды открываются за дни серии. Выбор сохраняется для этого чата на этом устройстве."
+    }
+
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        if section == 1 { return sharedRows.count }
+        return sharedMode && activeSharedState == nil ? 0 : Outfit.allCases.count
+    }
+
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        if indexPath.section == 1 {
+            let row = sharedRows[indexPath.row]
+            let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
+            cell.textLabel?.text = sharedTitle(row)
+            cell.textLabel?.numberOfLines = 0
+            cell.textLabel?.font = .preferredFont(forTextStyle: .body)
+            cell.textLabel?.adjustsFontForContentSizeCategory = true
+            let disabled = sharedLoading || (row == .checkIn && activeSharedState?.checkedInToday != false)
+            if disabled { cell.accessibilityTraits.insert(.notEnabled) }
+            else { cell.accessibilityTraits.insert(.button) }
+            cell.textLabel?.textColor = disabled ? .secondaryLabel : (row == .revoke ? .systemRed : .label)
+            return cell
+        }
+        let item = Outfit.allCases[indexPath.row]
+        let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
+        let available = outfitAvailable(item)
+        cell.textLabel?.text = item.title
+        cell.textLabel?.numberOfLines = 0
+        cell.textLabel?.font = .preferredFont(forTextStyle: .body)
+        cell.textLabel?.adjustsFontForContentSizeCategory = true
+        cell.detailTextLabel?.text = available ? "Доступно" : "Откроется на \(item.unlockDay)-й день серии"
+        cell.detailTextLabel?.numberOfLines = 0
+        cell.detailTextLabel?.font = .preferredFont(forTextStyle: .footnote)
+        cell.detailTextLabel?.adjustsFontForContentSizeCategory = true
+        cell.accessoryType = visibleOutfit == item ? .checkmark : .none
+        if visibleOutfit == item { cell.accessibilityTraits.insert(.selected) }
+        return cell
+    }
+
+    override func tableView(_ tableView: UITableView, willSelectRowAt indexPath: IndexPath) -> IndexPath? {
+        guard !sharedLoading else { return nil }
+        if indexPath.section == 1 {
+            let row = sharedRows[indexPath.row]
+            return row == .checkIn && activeSharedState?.checkedInToday != false ? nil : indexPath
+        }
+        return outfitAvailable(Outfit.allCases[indexPath.row]) ? indexPath : nil
+    }
+
+    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: false)
+        guard !sharedLoading else { return }
+        if indexPath.section == 1 {
+            guard sharedRows.indices.contains(indexPath.row) else { return }
+            selectShared(sharedRows[indexPath.row])
+            return
+        }
+        let item = Outfit.allCases[indexPath.row]
+        if sharedMode {
+            if item != visibleOutfit, outfitAvailable(item), let selected = AuraSharedStreak.Outfit(rawValue: item.rawValue) {
+                loadShared(.outfit(selected))
+            }
+        } else {
+            outfit = item
+            UserDefaults.standard.set(outfit.rawValue, forKey: settingsKey + ".outfit")
+            renderOutfit()
+            tableView.reloadData()
+        }
+    }
+
+    private final class MascotView: UIView {
+        var outfit: Outfit = .ember { didSet { setNeedsDisplay() } }
+
+        override func draw(_ rect: CGRect) {
+            guard let context = UIGraphicsGetCurrentContext() else { return }
+            context.saveGState()
+            defer { context.restoreGState() }
+            context.scaleBy(x: bounds.width / 144, y: bounds.height / 144)
+
+            func oval(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ color: UIColor) {
+                color.setFill()
+                UIBezierPath(ovalIn: CGRect(x: x, y: y, width: w, height: h)).fill()
+            }
+
+            oval(32, 118, 80, 16, UIColor.black.withAlphaComponent(0.23))
+            oval(12, 72, 5, 5, UIColor(red: 1, green: 0.71, blue: 0.37, alpha: 0.95))
+            oval(123, 53, 7, 7, UIColor(red: 1, green: 0.61, blue: 0.41, alpha: 0.85))
+            oval(112, 27, 4, 4, UIColor.white.withAlphaComponent(0.66))
+            let flame = UIBezierPath()
+            flame.move(to: CGPoint(x: 69, y: 122))
+            flame.addCurve(to: CGPoint(x: 24, y: 83), controlPoint1: CGPoint(x: 40, y: 122), controlPoint2: CGPoint(x: 21, y: 108))
+            flame.addCurve(to: CGPoint(x: 47, y: 48), controlPoint1: CGPoint(x: 26, y: 67), controlPoint2: CGPoint(x: 39, y: 63))
+            flame.addQuadCurve(to: CGPoint(x: 50, y: 67), controlPoint: CGPoint(x: 45, y: 59))
+            flame.addCurve(to: CGPoint(x: 83, y: 18), controlPoint1: CGPoint(x: 73, y: 51), controlPoint2: CGPoint(x: 81, y: 35))
+            flame.addCurve(to: CGPoint(x: 118, y: 85), controlPoint1: CGPoint(x: 88, y: 47), controlPoint2: CGPoint(x: 121, y: 59))
+            flame.addCurve(to: CGPoint(x: 69, y: 122), controlPoint1: CGPoint(x: 119, y: 108), controlPoint2: CGPoint(x: 96, y: 122))
+            flame.close()
+
+            let warm = [UIColor(red: 1, green: 0.84, blue: 0.42, alpha: 1), UIColor(red: 0.96, green: 0.33, blue: 0.27, alpha: 1)]
+            let cosmic = [UIColor(red: 0.57, green: 0.96, blue: 1, alpha: 1), UIColor(red: 0.56, green: 0.35, blue: 1, alpha: 1)]
+            let palette = outfit == .cosmic ? cosmic : warm
+            context.saveGState()
+            flame.addClip()
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: palette.map { $0.cgColor } as CFArray, locations: nil) {
+                context.drawLinearGradient(gradient, start: CGPoint(x: 57, y: 16), end: CGPoint(x: 89, y: 124), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+            } else {
+                palette[0].setFill()
+                flame.fill()
+            }
+            context.restoreGState()
+
+            let ink = UIColor(red: 0.18, green: 0.10, blue: 0.24, alpha: 1)
+            oval(53, 78, 8, 11, ink)
+            oval(81, 78, 8, 11, ink)
+            oval(46, 91, 13, 6, UIColor.white.withAlphaComponent(0.36))
+            oval(83, 91, 13, 6, UIColor.white.withAlphaComponent(0.36))
+            let smile = UIBezierPath()
+            smile.move(to: CGPoint(x: 67, y: 94))
+            smile.addQuadCurve(to: CGPoint(x: 76, y: 94), controlPoint: CGPoint(x: 71.5, y: 101))
+            smile.lineWidth = 2.4
+            smile.lineCapStyle = .round
+            ink.setStroke()
+            smile.stroke()
+
+            if outfit == .cap {
+                let purple = UIColor(red: 0.35, green: 0.23, blue: 0.72, alpha: 1)
+                oval(58, 18, 49, 43, purple)
+                oval(75, 12, 13, 13, UIColor(red: 0.86, green: 0.76, blue: 1, alpha: 1))
+                UIColor(red: 0.74, green: 0.62, blue: 1, alpha: 1).setFill()
+                UIBezierPath(roundedRect: CGRect(x: 54, y: 47, width: 57, height: 13), cornerRadius: 6).fill()
+            } else if outfit == .cosmic {
+                let orbit = UIBezierPath(ovalIn: CGRect(x: 18, y: 69, width: 107, height: 39))
+                orbit.apply(CGAffineTransform(translationX: -72, y: -89))
+                orbit.apply(CGAffineTransform(rotationAngle: -.pi / 9))
+                orbit.apply(CGAffineTransform(translationX: 72, y: 89))
+                orbit.lineWidth = 2.8
+                UIColor(red: 0.78, green: 0.98, blue: 1, alpha: 0.83).setStroke()
+                orbit.stroke()
+                oval(106, 68, 8, 8, .white)
+            }
+        }
+    }
+}
+
 private final class AuraChatTools: UITableViewController {
     typealias Row = (String,String,()->Void)
     var onClose: (() -> Void)?
@@ -435,7 +853,8 @@ private final class AuraChatTools: UITableViewController {
         navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem:.done,target:self,action:#selector(close))
         renderChart()
     }
-    func renderChart() {
+    private var chartSpan = 1
+    func renderChart(animated: Bool = false) {
         let header = UIView(frame:CGRect(x:0,y:0,width:view.bounds.width,height:224))
         let stack = UIStackView()
         stack.axis = .vertical
@@ -461,30 +880,87 @@ private final class AuraChatTools: UITableViewController {
         progress.progressTintColor = count < 7 ? .systemOrange : (count < 30 ? .systemRed : .systemPurple)
         progress.setProgress(Float(count) / Float(goal), animated: AuraOptions.motion)
         stack.addArrangedSubview(progress)
+        let picker = UIStackView()
+        picker.spacing = 6
+        picker.distribution = .fillEqually
+        for (span, title) in [(1, "7 дней"), (4, "28 дней")] {
+            let option = UIButton(type: .custom)
+            let selected = chartSpan == span
+            let accent = AuraGramAppearance.effectiveAccent
+            option.setTitle(title, for: .normal)
+            option.setTitleColor(selected ? AuraRowStyle.contrastingTextColor(for: accent) : .secondaryLabel, for: .normal)
+            option.titleLabel?.font = AuraRowStyle.font(14, weight: .semibold)
+            option.backgroundColor = selected ? accent : UIColor.secondarySystemFill
+            option.layer.cornerRadius = 19
+            option.heightAnchor.constraint(equalToConstant: 40).isActive = true
+            if selected { option.accessibilityTraits.insert(.selected) }
+            option.addAction(UIAction { [weak self] _ in
+                guard let self, self.chartSpan != span else { return }
+                self.chartSpan = span
+                self.renderChart(animated: true)
+            }, for: .touchUpInside)
+            picker.addArrangedSubview(option)
+        }
+        stack.addArrangedSubview(picker)
         let chart = UIStackView()
         chart.spacing = 6
         chart.distribution = .fillEqually
         chart.heightAnchor.constraint(equalToConstant:62).isActive = true
         stack.addArrangedSubview(chart)
-        let week = ((day - 6)...day).map { days[$0] }
-        let totals = week.map { ($0?.sent ?? 0) + ($0?.received ?? 0) }
-        let peak = max(1,totals.max() ?? 1)
+        let buckets = AuraTimeline.buckets(days, ending: day, span: chartSpan)
+        let totals = buckets.map { $0.sent + $0.received }
+        let peak = max(1, totals.max() ?? 1)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ru_RU")
+        formatter.dateFormat = "d MMM"
         for i in 0..<7 {
             let holder = UIView()
             chart.addArrangedSubview(holder)
             let bar = UIView()
-            bar.backgroundColor = week[i]?.both == true ? .systemOrange : .systemBlue
-            bar.layer.cornerRadius = 3
+            bar.backgroundColor = totals[i] == 0 ? .tertiarySystemFill : buckets[i].both ? .systemOrange : AuraGramAppearance.effectiveAccent
+            bar.layer.cornerRadius = 4
             bar.translatesAutoresizingMaskIntoConstraints = false
             holder.addSubview(bar)
             let total = UILabel()
-            total.font = .monospacedDigitSystemFont(ofSize:11,weight:.medium)
+            total.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
             total.text = "\(totals[i])"
+            total.textAlignment = .center
+            total.adjustsFontSizeToFitWidth = true
+            total.minimumScaleFactor = 0.62
             total.translatesAutoresizingMaskIntoConstraints = false
             holder.addSubview(total)
-            NSLayoutConstraint.activate([bar.bottomAnchor.constraint(equalTo:holder.bottomAnchor),bar.widthAnchor.constraint(equalTo:holder.widthAnchor),bar.leadingAnchor.constraint(equalTo:holder.leadingAnchor),bar.heightAnchor.constraint(equalToConstant:max(3,44*CGFloat(totals[i])/CGFloat(peak))),total.bottomAnchor.constraint(equalTo:bar.topAnchor,constant:-2),total.centerXAnchor.constraint(equalTo:holder.centerXAnchor)])
+            let height = max(3, 44 * CGFloat(totals[i]) / CGFloat(peak))
+            NSLayoutConstraint.activate([
+                bar.bottomAnchor.constraint(equalTo: holder.bottomAnchor), bar.widthAnchor.constraint(equalTo: holder.widthAnchor),
+                bar.leadingAnchor.constraint(equalTo: holder.leadingAnchor), bar.heightAnchor.constraint(equalToConstant: height),
+                total.bottomAnchor.constraint(equalTo: bar.topAnchor, constant: -2),
+                total.widthAnchor.constraint(equalTo: holder.widthAnchor), total.centerXAnchor.constraint(equalTo: holder.centerXAnchor)
+            ])
+            let end = Calendar.current.date(byAdding: .day, value: (i - 6) * chartSpan, to: Date()) ?? Date()
+            let start = Calendar.current.date(byAdding: .day, value: 1 - chartSpan, to: end) ?? end
+            let interval = chartSpan == 1 ? formatter.string(from: end) : "\(formatter.string(from: start)) – \(formatter.string(from: end))"
+            let info = "\(interval)\nОтправлено \(buckets[i].sent) · Получено \(buckets[i].received)"
+            let inspect = UIButton(type: .custom)
+            inspect.accessibilityLabel = info
+            inspect.frame = holder.bounds
+            inspect.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            inspect.addAction(UIAction { [weak self] _ in
+                let dialog = AuraDialog(title: "Сообщения", message: info)
+                dialog.addAction(AuraDialogAction(title: "Понятно", style: .default))
+                self?.present(dialog, animated: false)
+            }, for: .touchUpInside)
+            holder.addSubview(inspect)
+            if animated && AuraOptions.motion {
+                let show = CABasicAnimation(keyPath: "opacity")
+                show.fromValue = 0.1
+                show.toValue = 1
+                show.duration = 0.19 + Double(i) * 0.035
+                holder.layer.add(show, forKey: "aura.interval")
+            }
         }
-        label("7 дней до сегодня · оранжевым отмечены взаимные",12,.secondaryLabel)
+        let caption = chartSpan == 1 ? "Столбец за день" : "Столбец за 4 дня"
+        label("\(caption) · нажми для подробностей", 12, .secondaryLabel)
+        label("За период  ↑ \(buckets.reduce(0) { $0 + $1.sent })   ↓ \(buckets.reduce(0) { $0 + $1.received })", 14, .secondaryLabel)
         label("Дней общения \(days.count)   ↑ \(days.values.reduce(0){ $0+$1.sent })   ↓ \(days.values.reduce(0){ $0+$1.received })",16,.label)
         let required = stack.systemLayoutSizeFitting(CGSize(width: stack.bounds.width, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
         header.frame.size.height = ceil(required.height) + 22
@@ -494,7 +970,7 @@ private final class AuraChatTools: UITableViewController {
     @objc private func close() { dismiss(animated:true) }
     override func numberOfSections(in tableView:UITableView) -> Int { messages.isEmpty ? 1 : 2 }
     override func tableView(_ tableView:UITableView,titleForFooterInSection section:Int) -> String? {
-        section == 0 ? "Сначала учитываются 100 последних и просмотренные. Подгружай предыдущие порциями до 1000. Всего до 30 000 сообщений на устройстве. Защита входа использует биометрию или код iPhone. Поиск и уведомления остаются доступны." : nil
+        section == 0 ? "Сначала учитываются 100 последних и просмотренные. Подгружай предыдущие порциями до 1000. Всего до 30 000 сообщений на устройстве. Защита входа использует биометрию или код iPhone. Текст скрыт из общего поиска и баннеров внутри приложения. Системные уведомления настраиваются отдельно." : nil
     }
     override func tableView(_ tableView:UITableView,titleForHeaderInSection section:Int) -> String? {
         section == 1 ? "На экране · выделение текста и правки" : nil

@@ -278,6 +278,27 @@ private final class ContactSyncNode: ASDisplayNode {
 }
 
 final class AuthorizationSequencePhoneEntryControllerNode: ASDisplayNode {
+    private static func auraTitleFont() -> UIFont {
+        let font = UIFont.systemFont(ofSize: 28.0, weight: .bold)
+        let design: UIFontDescriptor.SystemDesign = AuraGramAppearance.style == .nothing ? .monospaced : .rounded
+        return font.fontDescriptor.withDesign(design).map { UIFont(descriptor: $0, size: 28.0) } ?? font
+    }
+
+    private static func auraContinueTheme(_ original: SolidRoundedButtonTheme) -> SolidRoundedButtonTheme {
+        let rgb = AuraGramAppearance.effectiveAccentUInt32
+        func linearComponent(_ shift: UInt32) -> Double {
+            let value = Double((rgb >> shift) & 0xFF) / 255.0
+            return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * linearComponent(16) + 0.7152 * linearComponent(8) + 0.0722 * linearComponent(0)
+        return SolidRoundedButtonTheme(
+            backgroundColor: AuraGramAppearance.effectiveAccent,
+            foregroundColor: luminance >= 0.179 ? .black : .white,
+            disabledBackgroundColor: original.disabledBackgroundColor,
+            disabledForegroundColor: original.disabledForegroundColor
+        )
+    }
+
     private let sharedContext: SharedAccountContext
     private var account: UnauthorizedAccount?
     private let strings: PresentationStrings
@@ -288,6 +309,7 @@ final class AuthorizationSequencePhoneEntryControllerNode: ASDisplayNode {
     private let managedAnimationNode: ManagedPhoneAnimationNode
     private let titleNode: ASTextNode
     private let auraBackdrop = ASDisplayNode()
+    private let auraSparkles = ASImageNode()
     private let titleActivateAreaNode: AccessibilityAreaNode
     private let noticeNode: ImmediateTextNode
     private let noticeActivateAreaNode: AccessibilityAreaNode
@@ -399,7 +421,8 @@ final class AuthorizationSequencePhoneEntryControllerNode: ASDisplayNode {
         
         self.phoneAndCountryNode = PhoneAndCountryNode(strings: strings, theme: theme)
         
-        self.proceedNode = SolidRoundedButtonNode(title: self.strings.Login_Continue, theme: SolidRoundedButtonTheme(theme: self.theme), glass: false, height: 54.0, cornerRadius: 18.0)
+        let nativeButtonTheme = SolidRoundedButtonTheme(theme: theme)
+        self.proceedNode = SolidRoundedButtonNode(title: self.strings.Login_Continue, theme: account != nil ? Self.auraContinueTheme(nativeButtonTheme) : nativeButtonTheme, glass: false, height: 54.0, cornerRadius: account != nil ? 27.0 : 18.0)
         self.proceedNode.progressType = .embedded
         self.proceedNode.isEnabled = false
         self.proceedNode.accessibilityIdentifier = "Auth.PhoneEntry.ContinueButton"
@@ -411,10 +434,19 @@ final class AuthorizationSequencePhoneEntryControllerNode: ASDisplayNode {
         })
         
         self.backgroundColor = theme.list.plainBackgroundColor
-        self.auraBackdrop.backgroundColor = AuraGramAppearance.effectiveAccent.withAlphaComponent(0.08)
+        let auraAccent = AuraGramAppearance.effectiveAccent
+        self.auraBackdrop.backgroundColor = auraAccent.withAlphaComponent(account != nil ? 0.10 : 0.08)
         self.auraBackdrop.cornerRadius = 140
         self.auraBackdrop.isUserInteractionEnabled = false
         self.addSubnode(self.auraBackdrop)
+        if account != nil {
+            let symbolConfiguration = UIImage.SymbolConfiguration(pointSize: 44.0, weight: .semibold)
+            self.auraSparkles.image = UIImage(systemName: "sparkles", withConfiguration: symbolConfiguration)?.withTintColor(auraAccent.withAlphaComponent(0.18), renderingMode: .alwaysOriginal)
+            self.auraSparkles.contentMode = .scaleAspectFit
+            self.auraSparkles.isUserInteractionEnabled = false
+            self.auraSparkles.isAccessibilityElement = false
+            self.addSubnode(self.auraSparkles)
+        }
         
         self.addSubnode(self.titleNode)
         self.addSubnode(self.noticeNode)
@@ -483,6 +515,9 @@ final class AuthorizationSequencePhoneEntryControllerNode: ASDisplayNode {
     
     override func didLoad() {
         super.didLoad()
+        if self.account != nil, AuraGramAppearance.animationsEnabled, !UIAccessibility.isReduceMotionEnabled {
+            self.auraSparkles.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.24)
+        }
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--auragram-preview-phone") {
             let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -585,6 +620,8 @@ final class AuthorizationSequencePhoneEntryControllerNode: ASDisplayNode {
     
     func containerLayoutUpdated(_ layout: ContainerViewLayout, navigationBarHeight: CGFloat, transition: ContainedViewLayoutTransition) {
         self.auraBackdrop.frame = CGRect(x: -90, y: -70, width: 280, height: 280)
+        self.auraSparkles.frame = CGRect(x: 24.0, y: navigationBarHeight + 8.0, width: 52.0, height: 52.0)
+        self.auraSparkles.isHidden = layout.size.width <= 320.0 || layout.size.width > layout.size.height
         var insets = layout.insets(options: [])
         insets.top = layout.statusBarHeight ?? 20.0
         if let inputHeight = layout.inputHeight, !inputHeight.isZero {
@@ -594,7 +631,7 @@ final class AuthorizationSequencePhoneEntryControllerNode: ASDisplayNode {
         let titleInset: CGFloat = layout.size.width > 320.0 ? 18.0 : 0.0
         let additionalBottomInset: CGFloat = layout.size.width > 320.0 ? 80.0 : 10.0
         
-        self.titleNode.attributedText = NSAttributedString(string: self.account == nil ? self.strings.Login_NewNumber : (self.strings.primaryComponent.languageCode.hasPrefix("ru") ? "Вход в AuraGram" : "Sign in to AuraGram"), font: Font.bold(28.0), textColor: self.theme.list.itemPrimaryTextColor)
+        self.titleNode.attributedText = NSAttributedString(string: self.account == nil ? self.strings.Login_NewNumber : (self.strings.primaryComponent.languageCode.hasPrefix("ru") ? "Вход в AuraGram" : "Sign in to AuraGram"), font: self.account != nil ? Self.auraTitleFont() : Font.bold(28.0), textColor: self.theme.list.itemPrimaryTextColor)
         self.titleActivateAreaNode.accessibilityLabel = self.titleNode.attributedText?.string ?? ""
         
         // iPhone Duo: beside a side strip the content keeps to the band between the side insets; on the unfolded screen it

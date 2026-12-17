@@ -100,9 +100,25 @@ export async function handle(req, bot, rpc) {
         check(match, 401)
         const session = await digest(match[1])
         const profile = /^GET \/v1\/profiles\/([1-9]\d*)\/gifts$/.exec(route)
+        const streak = /^(GET|POST) \/v1\/streak\/([1-9]\d*)$/.exec(route)
         const gift = /^POST \/v1\/gifts\/([1-9]\d*)\/(visibility|revoke)$/.exec(route)
         let action, data = {}
-        if (route === "GET /v1/dashboard") action = "dashboard"
+        if (streak) {
+            action = "streak"
+            data.peer = Number(streak[2])
+            check(positive(data.peer))
+            if (streak[1] === "GET") data.operation = "state"
+            else {
+                const input = await readBody(req)
+                check(["consent","revoke","check_in","outfit"].includes(input.action))
+                check(Object.keys(input).every(key => key === "action" || (key === "outfit" && input.action === "outfit")))
+                data.operation = input.action
+                if (input.action === "outfit") {
+                    check(["ember","cap","cosmic"].includes(input.outfit))
+                    data.outfit = input.outfit
+                }
+            }
+        } else if (route === "GET /v1/dashboard") action = "dashboard"
         else if (route === "POST /v1/dashboard") {
             const input = await readBody(req)
             action = input.action
