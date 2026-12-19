@@ -34,6 +34,51 @@ final class AuraConversation: NSObject {
     private var clip: AVAudioPlayer?
     private var lastBatch = Date.distantPast
     private let flame = UIButton(type:.system)
+    private var sharedTask: URLSessionDataTask?
+    private var sharedDay: Int?
+    private var shared: AuraSharedStreak?
+    private var lastSentDay: Int?
+    private var nextSync = Date.distantPast
+    private var syncGeneration = 0
+
+    private func sent(_ date: Date) {
+        let day = Int(floor(date.timeIntervalSince1970 / 86400))
+        if lastSentDay != day && day == Int(floor(Date().timeIntervalSince1970 / 86400)) {
+            lastSentDay = day
+            nextSync = .distantPast
+        }
+    }
+
+    private func acceptShared(_ state: AuraSharedStreak, peer: EnginePeer.Id, day: Int) {
+        guard self.peer == peer else { return }
+        UserDefaults.standard.set(state.state != .inactive, forKey: streakPetKey(for: peer) + ".shared")
+        shared = state
+        sharedDay = day
+        nextSync = Date().addingTimeInterval(state.state == .active && state.checkedInToday == false && lastSentDay == day ? 0 : 60)
+        update()
+    }
+
+    private func syncShared() {
+        guard active, cover == nil, sharedTask == nil, Date() >= nextSync, let owner, let peer,
+              UserDefaults.standard.bool(forKey: streakPetKey(for: peer) + ".shared"),
+              let user = owner.presentationInterfaceState.renderedPeer?.peer as? TelegramUser,
+              user.id == peer, user.botInfo == nil, !user.isDeleted,
+              AuraGramCloudGifts.isConnected(accountId: owner.context.account.peerId.id._internalGetInt64Value()) else { return }
+        let day = Int(floor(Date().timeIntervalSince1970 / 86400))
+        let report = shared?.state == .active && lastSentDay == day && (sharedDay != day || shared?.checkedInToday == false)
+        nextSync = Date().addingTimeInterval(60)
+        let generation = syncGeneration
+        sharedTask = AuraGramCloudGifts.sharedStreak(account: owner.context.account, peer: user, action: report ? .checkIn : nil) { [weak self] result in
+            guard let self, self.syncGeneration == generation else { return }
+            self.sharedTask = nil
+            if case let .success(state) = result {
+                self.acceptShared(state, peer: peer, day: day)
+            } else {
+                self.shared = nil
+                self.nextSync = Date().addingTimeInterval(30)
+            }
+        }
+    }
     private var motion: UIMotionEffectGroup?
     private var visible: [(Int32,String)] = []
     private var started = Date()
@@ -48,7 +93,7 @@ final class AuraConversation: NSObject {
         NotificationCenter.default.addObserver(self,selector:#selector(background),name:UIApplication.didEnterBackgroundNotification,object:nil)
         NotificationCenter.default.addObserver(self,selector:#selector(background),name:UIApplication.willResignActiveNotification,object:nil)
     }
-    deinit { ticker?.invalidate(); delayTimer?.invalidate(); request?.dispose() }
+    deinit { sharedTask?.cancel(); ticker?.invalidate(); delayTimer?.invalidate(); request?.dispose() }
     func attach(_ owner:ChatControllerImpl) {
         guard case let .peer(id) = owner.chatLocation, id.namespace == Namespaces.Peer.CloudUser, id != owner.context.account.peerId else { return }
         if case .messageOptions = owner.presentationInterfaceState.subject { return }
@@ -166,6 +211,7 @@ final class AuraConversation: NSObject {
             guard let self, let rows else { return }
             if self.nextPage == 0 { self.nextPage = rows.next }
             for row in rows.entries {
+                if !row.incoming { self.sent(Date(timeIntervalSince1970:Double(row.timestamp))) }
                 if self.timeline.record(id:row.id,date:Date(timeIntervalSince1970:Double(row.timestamp)),incoming:row.incoming) { self.dirty = true }
             }
             self.update()
@@ -225,6 +271,7 @@ final class AuraConversation: NSObject {
             if !text.isEmpty { self.visible.append((id,text)) }
             let incoming = message.flags.contains(.Incoming)
             let date = Date(timeIntervalSince1970:Double(message.timestamp))
+            if !incoming { self.sent(date) }
             let fresh = !self.timeline.contains(id) && date > self.started && abs(date.timeIntervalSinceNow) < 4
             if self.timeline.record(id:id,date:date,incoming:incoming,text:save ? text : nil,edited:message.attributes.contains(where:{ $0 is EditedMessageAttribute })) { self.dirty = true }
             if fresh {
@@ -242,6 +289,7 @@ final class AuraConversation: NSObject {
                 } else if sound > 0 { AudioServicesPlaySystemSound(sound == 1 ? 1104 : 1057) }
             }
         }
+        syncShared()
         update()
         flush()
     }
@@ -254,18 +302,20 @@ final class AuraConversation: NSObject {
             let defaults = UserDefaults.standard
             if defaults.integer(forKey: key) < threshold { defaults.set(threshold, forKey: key) }
         }
-        let needsReply = timeline.days[day]?.both != true
-        let value = n >= 3 ? (needsReply ? " 🔥 \(n) ⏳ " : " 🔥 \(n) ") : " ◈ "
+        let activePair = shared?.state == .active ? shared : nil
+        let count = activePair?.streak ?? n
+        let needsReply = activePair?.checkedInToday.map { !$0 } ?? (timeline.days[day]?.both != true)
+        let value = count >= 3 ? (needsReply ? " 🔥 \(count) ⏳ " : " 🔥 \(count) ") : " ◈ "
         if flame.title(for:.normal) != value {
             flame.setTitle(value,for:.normal)
-            if n >= 3 && AuraOptions.motion {
+            if count >= 3 && AuraOptions.motion {
                 let pop = CAKeyframeAnimation(keyPath: "transform.scale")
                 pop.values = [0.94,1.12,1]
                 pop.duration = 0.32
                 flame.layer.add(pop,forKey:"aura.streak")
             }
         }
-        flame.accessibilityLabel = "Инструменты чата. Серия \(n) дн."
+        flame.accessibilityLabel = "Инструменты чата. Серия \(count) дн."
     }
     func countdown(_ chat:ChatControllerImpl, seconds:Int, send:@escaping () -> Void) {
         guard delayTimer == nil else { return }
@@ -373,14 +423,15 @@ final class AuraConversation: NSObject {
                     }
                 }
                 let pet = AuraStreakPetController(settingsKey: self.streakPetKey(for: peer), streakDays: days, sharedRequest: sharedRequest)
+                pet.onShared = { [weak self] state in
+                    guard let self else { return }
+                    self.syncGeneration += 1
+                    self.sharedTask?.cancel()
+                    self.sharedTask = nil
+                    self.acceptShared(state, peer: peer, day: Int(floor(Date().timeIntervalSince1970 / 86400)))
+                    self.syncShared()
+                }
                 navigation.pushViewController(pet, animated: AuraOptions.motion && !UIAccessibility.isReduceMotionEnabled)
-            }),
-            ("chart.bar","Учесть ещё до 1000 сообщений",{ [weak self,weak page] in
-                guard let self, let page, !self.loading else { return }
-                if self.timeline.count >= 30000 { page.title = "Достигнут лимит истории"; return }
-                guard self.nextPage != nil else { page.title = "Начало достигнуто"; return }
-                self.stopHistory()
-                self.older(page,remaining:10,generation:self.generation)
             }),
             ("arrow.up.to.line","К первому сообщению",{ [weak owner, weak self, weak page] in
                 guard let owner, let self else { return }
@@ -437,7 +488,12 @@ final class AuraConversation: NSObject {
             }))
         }
         let nav = AuraPanelNavigation(panel: page)
-        owner.present(nav, animated: AuraOptions.motion)
+        owner.present(nav, animated: AuraOptions.motion) { [weak self, weak page] in
+            guard let self, let page, self.peer == peer, self.cover == nil, !self.loading,
+                  self.nextPage != nil, self.timeline.count < 30000 else { return }
+            self.stopHistory()
+            self.older(page, remaining: 10, generation: self.generation)
+        }
     }
 }
 
@@ -468,6 +524,7 @@ private final class AuraStreakPetController: UITableViewController {
     private let unlockedDays: Int
     typealias SharedRequest = (AuraSharedStreak.Action?, @escaping (Result<AuraSharedStreak, Error>) -> Void) -> URLSessionDataTask?
     private let sharedRequest: SharedRequest?
+    var onShared: ((AuraSharedStreak) -> Void)?
     private var sharedMode = false
     private var sharedLoading = false
     private var sharedState: AuraSharedStreak?
@@ -495,6 +552,7 @@ private final class AuraStreakPetController: UITableViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "Питомец серии"
+        sharedMode = sharedRequest != nil && UserDefaults.standard.bool(forKey: settingsKey + ".shared")
         tableView.rowHeight = UITableView.automaticDimension
         tableView.estimatedRowHeight = 60
         let header = UIView(frame: CGRect(x: 0, y: 0, width: tableView.bounds.width, height: 224))
@@ -535,6 +593,7 @@ private final class AuraStreakPetController: UITableViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         updateMotion()
+        if sharedMode { loadShared() }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -592,6 +651,7 @@ private final class AuraStreakPetController: UITableViewController {
             switch result {
             case let .success(state):
                 self.sharedState = state
+                self.onShared?(state)
             case let .failure(error):
                 self.sharedState = nil
                 self.sharedError = (error as NSError).code == 401
@@ -603,7 +663,7 @@ private final class AuraStreakPetController: UITableViewController {
         }
     }
 
-    private enum SharedRow { case mode, refresh, consent, revoke, checkIn }
+    private enum SharedRow { case mode, refresh, consent, revoke }
     private var sharedRows: [SharedRow] {
         guard sharedRequest != nil else { return [] }
         guard sharedMode else { return [.mode] }
@@ -611,15 +671,16 @@ private final class AuraStreakPetController: UITableViewController {
         switch sharedState.state {
         case .inactive: return [.mode, .consent, .refresh]
         case .pending: return [.mode, .revoke, .refresh]
-        case .active: return [.mode, .checkIn, .revoke, .refresh]
+        case .active: return [.mode, .revoke, .refresh]
         }
     }
 
     private func confirmShared(title: String, message: String, button: String, destructive: Bool = false, proceed: @escaping () -> Void) {
-        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        alert.addAction(UIAlertAction(title: button, style: destructive ? .destructive : .default) { _ in proceed() })
-        present(alert, animated: true)
+        let alert = AuraDialog(title: title, message: message, actions: [
+            (button, !destructive, destructive, proceed),
+            ("Отмена", false, false, nil)
+        ])
+        present(alert, animated: AuraOptions.motion)
     }
 
     private func selectShared(_ row: SharedRow) {
@@ -641,16 +702,13 @@ private final class AuraStreakPetController: UITableViewController {
             }
         case .refresh: loadShared()
         case .consent:
-            confirmShared(title: "Подключить общую серию?", message: "Общий питомец появится только после согласия обоих. Для серии каждый отмечается вручную в течение одного дня по UTC. Наряд будет общим.", button: "Подключить") { [weak self] in
+            confirmShared(title: "Подключить общую серию?", message: "Общий питомец появится только после согласия обоих. Когда оба напишут в чат за день по UTC, серия продлится автоматически. На сервер передаётся факт отправки за день без текста и вложений. Наряд общий.", button: "Подключить") { [weak self] in
                 self?.loadShared(.consent)
             }
         case .revoke:
             confirmShared(title: "Отключить общую серию?", message: "Это отменит ваше согласие. Если серия уже активна, общие дни и наряды сбросятся у обоих. Локальный питомец не изменится.", button: "Отключить", destructive: true) { [weak self] in
                 self?.loadShared(.revoke)
             }
-        case .checkIn:
-            guard activeSharedState?.checkedInToday == false else { return }
-            loadShared(.checkIn)
         }
     }
 
@@ -660,7 +718,6 @@ private final class AuraStreakPetController: UITableViewController {
         case .refresh: return sharedLoading ? "Загрузка…" : "Обновить статус"
         case .consent: return "Согласиться на общую серию"
         case .revoke: return sharedState?.state == .pending ? "Отозвать согласие" : "Отключить общую серию"
-        case .checkIn: return activeSharedState?.checkedInToday == true ? "Вы уже отметились сегодня" : "Отметиться сегодня"
         }
     }
 
@@ -684,10 +741,10 @@ private final class AuraStreakPetController: UITableViewController {
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         if section == 1 {
             if let sharedError { return sharedError }
-            guard sharedMode else { return "Отдельный режим для двоих. Не влияет на локального питомца." }
+            guard sharedMode else { return "У обоих собеседников будет общий питомец и одна серия." }
             switch sharedState?.state {
             case .pending?: return "Вы согласились. Серия начнётся, когда оба подключат её."
-            case .active?: return "День засчитывается, когда оба вручную отметятся в один день по UTC."
+            case .active?: return "Обменяйтесь сообщениями до полуночи UTC. Серия продлится автоматически."
             case .inactive?, nil: return "Общая серия требует согласия обоих."
             }
         }
@@ -710,7 +767,7 @@ private final class AuraStreakPetController: UITableViewController {
             cell.textLabel?.numberOfLines = 0
             cell.textLabel?.font = .preferredFont(forTextStyle: .body)
             cell.textLabel?.adjustsFontForContentSizeCategory = true
-            let disabled = sharedLoading || (row == .checkIn && activeSharedState?.checkedInToday != false)
+            let disabled = sharedLoading
             if disabled { cell.accessibilityTraits.insert(.notEnabled) }
             else { cell.accessibilityTraits.insert(.button) }
             cell.textLabel?.textColor = disabled ? .secondaryLabel : (row == .revoke ? .systemRed : .label)
@@ -735,8 +792,7 @@ private final class AuraStreakPetController: UITableViewController {
     override func tableView(_ tableView: UITableView, willSelectRowAt indexPath: IndexPath) -> IndexPath? {
         guard !sharedLoading else { return nil }
         if indexPath.section == 1 {
-            let row = sharedRows[indexPath.row]
-            return row == .checkIn && activeSharedState?.checkedInToday != false ? nil : indexPath
+            return indexPath
         }
         return outfitAvailable(Outfit.allCases[indexPath.row]) ? indexPath : nil
     }

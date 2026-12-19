@@ -134,6 +134,18 @@ test("Telegram login, private RPC, profile and grant lifecycle", async t => {
     await run("dashboard",admin.token,issue,409)
     await run("dashboard",owner,{action:"redeemCode",code})
     await run("dashboard",visitor.token,{action:"redeemCode",code},404)
+    await run("me/style",owner,{style},403)
+    await run("me/style",owner,{style:{gradient:"sky",premium:false}})
+    await run("dashboard",admin.token,{...issue,value:"frame.invalid"},400)
+    for (const reward of ["gradient.gold","frame.neon"]) {
+        const valueCode = "AURA-" + randomUUID().replaceAll("-","").slice(0,24).toUpperCase()
+        await run("dashboard",admin.token,{...issue,value:reward,code:valueCode})
+        await run("dashboard",owner,{action:"redeemCode",code:valueCode})
+        await run("dashboard",visitor.token,{action:"redeemCode",code:valueCode},404)
+    }
+    await run("me/style",owner,{style:{...style,frame:"gold"}},403)
+    await run("me/style",owner,{style:{...style,frame:"neon"}})
+    assert.equal((await profile(visitor.token)).style.frame,"neon")
     await run("me/style",owner,{style})
     assert.deepEqual((await profile(visitor.token)).style,style)
     await run("dashboard",admin.token,{action:"badge",uid:12,value:"bughunter",enabled:false})

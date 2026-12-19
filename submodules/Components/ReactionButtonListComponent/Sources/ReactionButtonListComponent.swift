@@ -1197,6 +1197,13 @@ public final class ReactionButtonAsyncNode: ContextControllerSourceView {
         self.containerView.contentRect = CGRect(origin: CGPoint(), size: layout.extractedSize)
         
         let buttonFrame = CGRect(origin: CGPoint(), size: layout.size)
+        let auraGlyph: String?
+        switch layout.spec.component.reaction.value {
+        case let .builtin(value): auraGlyph = value
+        case .stars: auraGlyph = "⭐️"
+        case .custom: auraGlyph = nil
+        }
+        AuraOptions.reactionHalo(self.containerView.contentView.layer, glyph: layout.spec.component.isTag ? nil : auraGlyph, pill: buttonFrame)
         animation.animator.updatePosition(layer: self.buttonNode.layer, position: buttonFrame.center, completion: nil)
         animation.animator.updateBounds(layer: self.buttonNode.layer, bounds: CGRect(origin: CGPoint(), size: buttonFrame.size), completion: nil)
         

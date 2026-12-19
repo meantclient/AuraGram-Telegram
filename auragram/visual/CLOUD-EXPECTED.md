@@ -99,3 +99,7 @@ For the next capture, the current onboarding page should stay visible until its 
 4a3a572b, settings film. Frames 315-328 keep content in view during the slide. The chat card, visual balance and animation controls fit the available space.
 
 Check that the welcome button returns to full size, the ornament turns while the two pages slide, and no title or button overlaps. Check the contrast of the selected chips and the spacing of the chat, wallet and MAX controls. The MAX screen should allow pasting several links. Live phone entry, chat-specific bubble shapes, the activity chart and shared pet need a signed client with an account.
+
+## #42 planned capture
+In the dock film, compare glass, material and Nothing. Glass should let the chat pass through both platters with a thin light edge, retain a detached gear and show no black footer. Material should remain opaque. Watch the highlight follow the active label without squeezing the icon.
+In the settings film, expect the existing style selector followed by an Appearance tile instead of Streamer. The badges landing page has two tabs and exactly three actions. Visual Premium must toggle twice without altering real spending. The account display fields should stay separate from the gift actions. Watch for title clipping and unexpected content jumps. This fixture does not test Telegram purchases or a live server.

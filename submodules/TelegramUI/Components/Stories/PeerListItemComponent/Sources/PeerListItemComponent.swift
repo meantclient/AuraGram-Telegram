@@ -1020,7 +1020,7 @@ public final class PeerListItemComponent: Component {
                     }
                 } else if peer.isVerified {
                     statusIcon = .verified(fillColor: component.theme.list.itemCheckColors.fillColor, foregroundColor: component.theme.list.itemCheckColors.foregroundColor, sizeType: .compact)
-                } else if peer.isPremium {
+                } else if (peer.isPremium || (peer.id == component.context.account.peerId && AuraOptions.visualPremium(peer.id.id._internalGetInt64Value()))) {
                     statusIcon = .premium(color: component.theme.list.itemAccentColor)
                 }
             }

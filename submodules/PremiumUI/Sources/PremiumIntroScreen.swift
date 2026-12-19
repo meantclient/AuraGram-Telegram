@@ -4122,6 +4122,20 @@ public final class PremiumIntroScreen: ViewControllerComponentContainer {
         self.focusOnItemTag = focusOnItemTag
         
         let presentationData = screenContext.presentationData
+        // Only the account's own Premium summary. Gift, checkout and business flows use server data.
+        let preview: Bool
+        if case .premium = mode, case let .accountContext(account) = screenContext {
+            switch source {
+            case .gift, .giftTerms, .premiumGift, .auth, .channelBoost, .emojiStatus:
+                preview = false
+            case let .profile(id) where id != account.account.peerId:
+                preview = false
+            default:
+                preview = AuraOptions.visualPremium(account.account.peerId.id._internalGetInt64Value())
+            }
+        } else {
+            preview = false
+        }
         
         var updateInProgressImpl: ((Bool) -> Void)?
         var pushImpl: ((ViewController) -> Void)?
@@ -4143,7 +4157,7 @@ public final class PremiumIntroScreen: ViewControllerComponentContainer {
             mode: mode,
             source: source,
             forceDark: forceDark,
-            forceHasPremium: forceHasPremium,
+            forceHasPremium: forceHasPremium || preview,
             updateInProgress: { inProgress in
                 updateInProgressImpl?(inProgress)
             },

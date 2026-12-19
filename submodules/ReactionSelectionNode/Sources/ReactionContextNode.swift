@@ -1146,6 +1146,18 @@ public final class ReactionContextNode: ASDisplayNode, ASScrollViewDelegate {
                 maskTransition = itemTransition
                 
                 itemNode.accessibilityTraits = isSelected ? [.button, .selected] : .button
+                let glowEmoji: String?
+                switch self.items[i] {
+                case let .staticEmoji(value): glowEmoji = value
+                case let .reaction(item, _):
+                    switch item.reaction.rawValue {
+                    case let .builtin(value): glowEmoji = value
+                    case .stars: glowEmoji = "⭐️"
+                    case .custom: glowEmoji = nil
+                    }
+                case .premium: glowEmoji = nil
+                }
+                AuraOptions.reactionHalo(itemNode.layer, glyph: glowEmoji, pill: CGRect(origin: .zero, size: itemFrame.size))
                 
                 if let selectionView = itemNode.selectionView, let selectionTintView = itemNode.selectionTintView {
                     if isSelected {

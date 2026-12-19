@@ -116,6 +116,8 @@ public struct AuraGramUserCosmeticsProfile: Codable, Equatable {
     public var visualNFTs: [AuraGramVisualNFT]
     public var activeNFTId: String?
     public var fakePremium: Bool
+    public var premiumOverride: Bool?
+    public var solidNick: String?
     public var particlesEffect: String
     public var customTitle: String?
     public var fakeStarsDisplay: Int?
@@ -245,7 +247,7 @@ public enum AuraGramCosmetics {
         var value = AuraGramProfileStyle()
         value.badge = profile.activeBadgeId
         value.frame = profile.activeFrameId
-        value.gradient = profile.activeGradientId
+        value.gradient = profile.activeGradientId ?? profile.solidNick
         value.particles = profile.particlesEffect
         value.title = profile.customTitle?.components(separatedBy: .newlines).joined(separator: " ")
         // The visual wallet is private to this installation.
@@ -278,11 +280,11 @@ public enum AuraGramCosmetics {
         for nft in wallet.ownedNFTs.values where !starter.visualNFTs.contains(where: { $0.id == nft.id }) {
             starter.visualNFTs.append(nft)
         }
-        if wallet.premium { starter.fakePremium = wallet.isPremium }
-        if wallet.isPremium {
-            starter.fakePremium = true
-            starter.unlockedFrames = self.frames.map { $0.id }
-            starter.unlockedGradients = self.gradients.map { $0.id }
+        // The switch always wins over a legacy wallet or a creator default.
+        if let override = starter.premiumOverride {
+            starter.fakePremium = override
+        } else if wallet.premium {
+            starter.fakePremium = wallet.isPremium
         }
         return starter
     }

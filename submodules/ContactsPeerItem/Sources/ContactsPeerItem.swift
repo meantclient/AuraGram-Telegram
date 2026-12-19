@@ -966,7 +966,7 @@ public class ContactsPeerItemNode: ItemListRevealOptionsItemNode {
                         if let color = emojiStatus.color {
                             emojiStatusParticleColor = UIColor(rgb: UInt32(bitPattern: color))
                         }
-                    } else if peer.isPremium && !premiumConfiguration.isPremiumDisabled {
+                    } else if (peer.isPremium || (peer.id == item.context.account.peerId && AuraOptions.visualPremium(peer.id.id._internalGetInt64Value()))) && !premiumConfiguration.isPremiumDisabled {
                         credibilityStatusIcon = .premium(color: item.presentationData.theme.list.itemAccentColor)
                     }
                     

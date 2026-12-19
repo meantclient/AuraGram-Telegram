@@ -120,6 +120,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     private var auraStyleKey: String?
     private let auraBanner = UIImageView()
     private var auraBannerLoaded = false
+    private var auraBannerRevision = 0
     private let auraStatus = UILabel()
     private let auraBadges = AuraProfileBadges()
     private var auraStyle: AuraGramProfileStyle?
@@ -129,6 +130,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
 
     func invalidateAuraStyle() {
         self.auraStyleKey = nil
+        self.auraBannerLoaded = false
+        self.auraBannerRevision += 1
     }
 
     private func updateAuraDecoration(style: AuraGramProfileStyle?, size: CGFloat) {
@@ -813,7 +816,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 credibilityIcon = .scam
             } else if let emojiStatus = peer.emojiStatus {
                 statusIcon = .emojiStatus(emojiStatus)
-            } else if peer.isPremium && !premiumConfiguration.isPremiumDisabled && (peer.id != self.context.account.peerId || self.isSettings || self.isMyProfile) {
+            } else if (peer.isPremium || (peer.id == self.context.account.peerId && AuraOptions.visualPremium(peer.id.id._internalGetInt64Value()))) && !premiumConfiguration.isPremiumDisabled && (peer.id != self.context.account.peerId || self.isSettings || self.isMyProfile) {
                 credibilityIcon = .premium
             } else {
                 credibilityIcon = .none
@@ -1346,6 +1349,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
            let start = AuraGramAppearance.color(fromHex: gradient.startHex), let end = AuraGramAppearance.color(fromHex: gradient.endHex) {
             titleTint = start.mixedWith(end, alpha: min(1.0, max(0.0, contentOffset / 100.0)))
         }
+        if displayAuraStyle?.gradient == "sky" { titleTint = UIColor(red: 0.63, green: 0.83, blue: 1.0, alpha: 1.0) }
+        if displayAuraStyle?.gradient == "white" { titleTint = .white }
         self.titleNode.updateTintColor(color: titleTint, transition: navigationTransition)
         self.subtitleNode.updateTintColor(color: navigationContentsSecondaryColor, transition: navigationTransition)
         self.panelSubtitleNode.updateTintColor(color: navigationContentsSecondaryColor, transition: navigationTransition)
@@ -1379,7 +1384,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         var panelSubtitleString: (text: String, attributes: MultiScaleTextState.Attributes)?
         let usernameString: (text: String, attributes: MultiScaleTextState.Attributes)
         if let peer = peer {
-            isPremium = peer.isPremium
+            isPremium = peer.isPremium || (peer.id == self.context.account.peerId && AuraOptions.visualPremium(peer.id.id._internalGetInt64Value()))
             isVerified = peer.isVerified
             isFake = peer.isFake || peer.isScam
         }
@@ -1561,7 +1566,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             issued = AuraGramCloudGifts.member(account: self.context.account, peerId: peer.id)?.badges ?? []
         }
         let auraBadgeWidth = self.auraBadges.configure(selected: displayAuraStyle?.badge, issued: issued,
-            premium: displayAuraStyle?.premium == true && !isPremium, available: titleConstrainedSize.width - 80)
+            premium: !self.isMyProfile && displayAuraStyle?.premium == true && !isPremium, available: titleConstrainedSize.width - 80)
         titleConstrainedSize.width = max(1, titleConstrainedSize.width - auraBadgeWidth)
         // VoiceOver reads the badge drawn beside the name, as a chat list row does (ChatListItem).
         var titleAccessibilityText = titleStringText
@@ -2640,11 +2645,15 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             self.auraBanner.alpha = 0.44 * auraFraction
             if !self.auraBannerLoaded {
                 self.auraBannerLoaded = true
+                let revision = self.auraBannerRevision
                 let url = AuraOptions.bannerURL(account:self.context.account.peerId.toInt64())
                 let animate = AuraOptions.motion
                 DispatchQueue.global(qos:.utility).async { [weak self] in
-                    guard let data = try? Data(contentsOf:url), let image = AuraOptions.gif(data,animate:animate) else { return }
-                    DispatchQueue.main.async { self?.auraBanner.image = image }
+                    let image = (try? Data(contentsOf:url)).flatMap { AuraOptions.gif($0,animate:animate) }
+                    DispatchQueue.main.async {
+                        guard let self, self.auraBannerRevision == revision else { return }
+                        self.auraBanner.image = image
+                    }
                 }
             }
         }

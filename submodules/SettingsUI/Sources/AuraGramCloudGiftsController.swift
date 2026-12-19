@@ -406,7 +406,7 @@ final class AuraGramCloudGiftsController: UIViewController {
         self.view.endEditing(true)
         self.listRequest?.cancel()
         self.listGeneration += 1
-        let tab = self.tabs.selectedSegmentIndex
+        let tab = self.connected && self.isCreator ? self.tabs.selectedSegmentIndex : 0
         self.title = tab == 1 ? "Выдать подарок" : (tab == 2 ? "Выданные подарки" : "Синхронизация")
         self.accountPanel.isHidden = tab != 0
         self.creator.isHidden = tab != 1
@@ -475,7 +475,7 @@ final class AuraGramCloudGiftsController: UIViewController {
         let repeatButton = UIButton(type: .system)
         repeatButton.setTitle("Заполнить форму", for: .normal)
         repeatButton.addAction(UIAction { [weak self] _ in
-            guard let self else { return }
+            guard let self, self.connected, self.isCreator else { return }
             self.collectionName = collection
             self.collectionButton.setTitle("Коллекция · " + (collection ?? "По образцу"), for: .normal)
             self.recipient.text = String(recipient)
@@ -577,6 +577,7 @@ final class AuraGramCloudGiftsController: UIViewController {
 
     @objc private func issueTapped() {
         #if !AURAGRAM_PREVIEW
+        guard self.connected, self.isCreator else { return }
         self.view.endEditing(true)
         let recipient = (self.recipient.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let slug = self.sourceSlug

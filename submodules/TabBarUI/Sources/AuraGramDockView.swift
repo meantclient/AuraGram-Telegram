@@ -19,6 +19,7 @@ final class AuraGramDockView: UIView {
         let spacing: Int
         let showLabels: Bool
         let reduceMotion: Bool
+        let glassTone: Int
         let reduceTransparency: Bool
     }
     private final class ItemButton: UIControl {
@@ -160,26 +161,45 @@ final class AuraGramDockView: UIView {
         let spacing = AuraOptions.choice("dockSpacing")
         let speed = AuraOptions.choice("dockSpeed")
         let motionDisabled = speed == 2 || self.reduceMotionOverride || UIAccessibility.isReduceMotionEnabled || !AuraGramAppearance.animationsEnabled
-        let key = LayoutKey(identities: items.map { ObjectIdentifier($0) }, titles: items.map { $0.title }, selected: selected, maximumWidth: maximumWidth, style: style, accentHex: accentHex, order: order, spacing: spacing, showLabels: showLabels, reduceMotion: motionDisabled, reduceTransparency: UIAccessibility.isReduceTransparencyEnabled)
+        let key = LayoutKey(identities: items.map { ObjectIdentifier($0) }, titles: items.map { $0.title }, selected: selected, maximumWidth: maximumWidth, style: style, accentHex: accentHex, order: order, spacing: spacing, showLabels: showLabels, reduceMotion: motionDisabled, glassTone: AuraOptions.choice("glassTone"), reduceTransparency: UIAccessibility.isReduceTransparencyEnabled)
         let isGlass = style == .liquidGlass && !UIAccessibility.isReduceTransparencyEnabled
-        let panelColor = UIAccessibility.isReduceTransparencyEnabled ? style.panel.withAlphaComponent(1) : style.panel
-        if self.layoutKey?.style != key.style || self.layoutKey?.reduceTransparency != key.reduceTransparency {
-          for platter in [self.capsule, self.settings] {
-            if isGlass {
-                if #available(iOS 26.0, *) {
-                    platter.effect = UIGlassEffect(style: .regular)
-                } else {
-                    platter.effect = UIBlurEffect(style: .systemUltraThinMaterialDark)
-                }
-            } else {
-                platter.effect = nil
-            }
-            platter.contentView.backgroundColor = panelColor
-            platter.layer.borderColor = UIColor.white.withAlphaComponent(style == .nothing ? 0.24 : 0.10).cgColor
-          }
+        let surfaceChanged = self.layoutKey?.style != key.style
+            || self.layoutKey?.glassTone != key.glassTone
+            || self.layoutKey?.reduceTransparency != key.reduceTransparency
+        let panelColor: UIColor
+        if isGlass {
+            panelColor = UIColor.black.withAlphaComponent(key.glassTone == 1 ? 0.06 : (key.glassTone == 2 ? 0.45 : 0.18))
+        } else {
+            panelColor = key.reduceTransparency ? style.panel.withAlphaComponent(1) : style.panel
         }
-        self.selection.backgroundColor = accentColor
-        self.settings.contentView.backgroundColor = selected == items.count - 1 ? accentColor : panelColor
+        let highlight = isGlass ? accentColor.withAlphaComponent(0.65) : accentColor
+        if surfaceChanged {
+            let duration = self.layoutKey == nil || motionDisabled ? 0.0 : 0.28
+            for platter in [self.capsule, self.settings] {
+                if duration > 0 {
+                    let fade = CATransition()
+                    fade.type = .fade
+                    fade.duration = duration
+                    platter.layer.add(fade, forKey: "aura.surface")
+                }
+                if isGlass {
+                    if #available(iOS 26.0, *) {
+                        platter.effect = UIGlassEffect(style: key.glassTone == 1 ? .clear : .regular)
+                    } else {
+                        platter.effect = UIBlurEffect(style: key.glassTone == 1 ? .systemUltraThinMaterialDark : .systemThinMaterialDark)
+                    }
+                } else {
+                    platter.effect = nil
+                }
+                platter.layer.borderWidth = isGlass ? 1 : 0.5
+                platter.layer.borderColor = UIColor.white.withAlphaComponent(isGlass ? 0.32 : (style == .nothing ? 0.24 : 0.10)).cgColor
+            }
+            self.selection.layer.borderColor = UIColor.white.withAlphaComponent(0.35).cgColor
+            self.selection.layer.borderWidth = isGlass ? 0.75 : 0
+        }
+        self.capsule.contentView.backgroundColor = panelColor
+        self.selection.backgroundColor = highlight
+        self.settings.contentView.backgroundColor = selected == items.count - 1 ? highlight : panelColor
 
         let font = UIFont.systemFont(ofSize: 15, weight: .semibold)
         let rounded = font.fontDescriptor.withDesign(style == .nothing ? .monospaced : .rounded) ?? font.fontDescriptor

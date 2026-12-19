@@ -148,14 +148,31 @@ public enum AuraGramCloudGifts {
         }
     }
 
+    // The menu is visible only after a successful role check for this exact login.
+    private static let creatorSessions = Atomic<[Int64: String]>(value: [:])
+    public static func hasCreatorSession(_ account: Int64) -> Bool {
+        guard let current = token(account), !current.isEmpty else { return false }
+        return creatorSessions.with { $0[account] == current }
+    }
+
     private static let members = Atomic<[String: AuraMember]>(value: [:])
     public static func member(account: Account, peerId: EnginePeer.Id) -> AuraMember? {
         return self.members.with { $0[self.cacheKey(account: account, peerId: peerId)] }
     }
 
     @discardableResult public static func dashboard(_ accountId: Int64, completion: @escaping (Result<AuraDashboard, Error>) -> Void) -> URLSessionDataTask? {
-        return self.request(path: "v1/dashboard", token: self.token(accountId)) { result in
-            completion(result.flatMap { data in Result { try JSONDecoder().decode(AuraDashboard.self, from: data) } })
+        let session = self.token(accountId)
+        return self.request(path: "v1/dashboard", token: session) { result in
+            guard session == self.token(accountId) else { completion(.failure(self.error("Сменился аккаунт."))); return }
+            let decoded = result.flatMap { data in Result { try JSONDecoder().decode(AuraDashboard.self, from: data) } }
+            if case let .success(board) = decoded {
+                _ = self.creatorSessions.modify { current in
+                    var next = current
+                    next[accountId] = board.creator ? session : nil
+                    return next
+                }
+            }
+            completion(decoded)
         }
     }
 
@@ -241,6 +258,7 @@ public enum AuraGramCloudGifts {
         if let token = self.token(accountId) {
             _ = self.request(path: "v1/logout", method: "POST", body: [:], token: token, completion: { _ in })
         }
+        _ = self.creatorSessions.modify { map in map.filter { $0.key != accountId } }
         SecItemDelete(self.keychainQuery(accountId) as CFDictionary)
         self.clearStyles(accountId: accountId)
         _ = self.cache.modify { _ in [:] }

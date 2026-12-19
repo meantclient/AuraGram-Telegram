@@ -25,7 +25,7 @@ final class AuraPrivacy: NSObject {
         if wasCaptured != AuraOptions.captured {
             NotificationCenter.default.post(name:AuraOptions.captureChanged,object:nil)
         }
-        let cover = (inactive && AuraGramAppearance.modBool("switcher")) || (AuraOptions.stream && AuraOptions.captured)
+        let cover = (inactive && AuraGramAppearance.modBool("switcher"))
         for id in Array(curtains.keys) where !cover || !scenes.contains(where: { $0.session.persistentIdentifier == id }) {
             curtains.removeValue(forKey:id)?.isHidden = true
         }

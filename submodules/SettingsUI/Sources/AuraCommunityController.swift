@@ -74,7 +74,7 @@ final class AuraCommunityController: UITableViewController {
                 Row("Рекомендовать", "В профиле будут видны дата, причина и автор", "checkmark.seal.fill") { [weak self] in self?.prompt("Рекомендация", "Причина · до 150 символов", "recommend", target: true) },
                 Row("Снять рекомендацию", "Убрать отметку из профиля", "minus.circle") { [weak self] in self?.prompt("Снять рекомендацию", "", "recommend", target: true) },
                 Row("Бейджи", "Выдать или отозвать значок", "rosette") { [weak self] in self?.chooseBadge() },
-                Row("Промокод на бейдж", "Одна активация в течение семи дней", "ticket.fill") { [weak self] in self?.chooseBadge(code:true) },
+                Row("Подарочный код", "Одна активация в течение семи дней", "ticket.fill") { [weak self] in self?.chooseBadge(code:true) },
                 Row("Создать коллекцию", "Выбери её в конструкторе при выдаче", "square.stack.3d.up") { [weak self] in self?.prompt("Новая коллекция", "Название · до 36 символов", "collection") },
                 Row("Опубликовать новость", "Покажется у всех в «Мой Aura ID»", "megaphone.fill") { [weak self] in self?.prompt("Новость", "Текст · до 450 символов", "news") }
             ]))
@@ -111,7 +111,7 @@ final class AuraCommunityController: UITableViewController {
     }
 
     private func chooseBadge(code:Bool = false) {
-        let menu = AuraDialog(title: "Выбери бейдж", message: nil)
+        let menu = AuraDialog(title: code ? "Награда за код" : "Выбери бейдж", message: nil)
         for badge in AuraGramCosmetics.badges {
             menu.addAction(AuraDialogAction(title: badge.title, style: .default) { [weak self] _ in
                 if code {
@@ -121,6 +121,16 @@ final class AuraCommunityController: UITableViewController {
                     self?.prompt(badge.title, "", "badge", target: true, badge: badge.id)
                 }
             })
+        }
+        if code {
+            let frames = AuraGramCosmetics.frames.filter { $0.id != "none" }.map { ("Рамка · " + $0.title, "frame." + $0.id) }
+            let gradients = AuraGramCosmetics.gradients.filter { $0.id != "solid" }.map { ("Градиент · " + $0.title, "gradient." + $0.id) }
+            for (name, value) in frames + gradients {
+                menu.addAction(AuraDialogAction(title: name, style: .secondary) { [weak self] _ in
+                    let token = "AURA-" + String(UUID().uuidString.replacingOccurrences(of:"-",with:"").prefix(24))
+                    self?.confirm("Создать одноразовый код на «\(name)»?", ["action":"issueCode","value":value,"code":token])
+                })
+            }
         }
         menu.addAction(AuraDialogAction(title: "Отмена", style: .cancel))
         self.present(menu, animated: false)

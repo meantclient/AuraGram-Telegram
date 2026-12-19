@@ -35,7 +35,7 @@ function style(input) {
     for (const [field, values] of Object.entries({
         badge: ["developer","manager","bughunter","supporter","feature","media","helper"],
         frame: ["none","angel","neon","gold","crimson","cyber","flame"],
-        gradient: ["solid","aurora","sunset","gold","nothing","ice","matrix"],
+        gradient: ["sky","white","solid","aurora","sunset","gold","nothing","ice","matrix"],
         particles: ["none","sparkles","snow","matrix","hearts"]
     })) {
         if (input[field] != null) {
@@ -146,7 +146,11 @@ export async function handle(req, bot, rpc) {
                 check(data.value.length <= ({news:450,recommend:150,collection:36,mood:40}[action] ?? 24))
                 check(data.value || action === "recommend" || action === "mood")
                 if (action === "flag") check(["mood","recommendations","showcase"].includes(value))
-                if (action === "badge" || action === "issueCode") check(["developer","manager","bughunter","supporter","feature","media","helper"].includes(value))
+                if (action === "badge" || action === "issueCode") {
+                    const badge = ["developer","manager","bughunter","supporter","feature","media","helper"].includes(value)
+                    const decoration = /^(frame\.(angel|neon|gold|crimson|cyber|flame)|gradient\.(aurora|sunset|gold|nothing|ice|matrix))$/.test(value)
+                    check(badge || (action === "issueCode" && decoration))
+                }
             }
         }
         else if (route === "GET /v1/me") action = "me"

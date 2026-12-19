@@ -3,6 +3,41 @@ import UIKit
 import ImageIO
 
 public enum AuraOptions {
+    // Display state only. Never used for entitlements, wallet or purchase authorization.
+    public static func visualPremium(_ account: Int64) -> Bool {
+        UserDefaults.standard.bool(forKey: "auragram.visualPremium.\(account)")
+    }
+    public static func setVisualPremium(_ account: Int64, _ value: Bool) {
+        UserDefaults.standard.set(value, forKey: "auragram.visualPremium.\(account)")
+    }
+    public static func displayValues(_ account: Int64, _ field: String) -> [String] {
+        UserDefaults.standard.stringArray(forKey: "auragram.visual.\(account).\(field)") ?? []
+    }
+
+    @discardableResult public static func saveDisplay(_ account: Int64, _ field: String, _ input: String) -> Bool {
+        guard ["phone","aliases","collectibles"].contains(field), input.utf8.count <= 512 else { return false }
+        let raw = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        var values: [String] = []
+        if field == "phone" {
+            if !raw.isEmpty {
+                let phone = raw.filter { !$0.isWhitespace && !"-()".contains($0) }
+                guard phone.range(of: #"^\+?[0-9]{5,15}$"#, options: .regularExpression) != nil else { return false }
+                values = [phone.hasPrefix("+") ? phone : "+" + phone]
+            }
+        } else {
+            var seen = Set<String>()
+            for token in raw.split(whereSeparator: { $0 == "," || $0.isWhitespace }) {
+                let value = token.hasPrefix("@") ? String(token.dropFirst()) : String(token)
+                guard value.range(of: #"^[a-zA-Z0-9_]{1,32}$"#, options: .regularExpression) != nil else { return false }
+                if seen.insert(value.lowercased()).inserted { values.append("@" + value) }
+            }
+            guard (raw.isEmpty || !values.isEmpty), values.count <= 8 else { return false }
+        }
+        UserDefaults.standard.set(values, forKey: "auragram.visual.\(account).\(field)")
+        NotificationCenter.default.post(name: AuraGramAppearance.changed, object: nil)
+        return true
+    }
+
     public static var markVisuals: Bool { !AuraGramAppearance.modBool("hideAuraPrefix") }
     public static func choice(_ name: String) -> Int {
         let key = "auragram.choice." + name
@@ -72,13 +107,74 @@ public enum AuraOptions {
         }
     }
 
-    public static var stream: Bool { AuraGramAppearance.modBool("streamer") }
     public static let captureChanged = Notification.Name("AuraGram.captureChanged")
     public static var captured = false
-    public static var hideNumber: Bool { stream || (captured && AuraGramAppearance.modBool("hidePhone")) }
+    public static var hideNumber: Bool { (captured && AuraGramAppearance.modBool("hidePhone")) }
 
     public static func messageFontKey(_ account: Int64, _ chat: Int64) -> String {
         "auragram.font.\(account).\(chat)"
+    }
+
+    private static let reactionPalette: NSCache<NSString, UIColor> = {
+        let cache = NSCache<NSString, UIColor>()
+        cache.countLimit = 160
+        return cache
+    }()
+
+    // Sample a small glyph once. Weight saturated pixels to keep highlights from washing out the halo.
+    public static func reactionColor(_ glyph: String) -> UIColor {
+        if let color = reactionPalette.object(forKey: glyph as NSString) { return color }
+        var pixels = [UInt8](repeating: 0, count: 32 * 32 * 4)
+        pixels.withUnsafeMutableBytes { bytes in
+            guard let cg = CGContext(data: bytes.baseAddress, width: 32, height: 32, bitsPerComponent: 8,
+                bytesPerRow: 128, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue) else { return }
+            cg.translateBy(x: 0, y: 32)
+            cg.scaleBy(x: 1, y: -1)
+            UIGraphicsPushContext(cg)
+            defer { UIGraphicsPopContext() }
+            (glyph as NSString).draw(at: CGPoint(x: 1,y: 0), withAttributes: [.font: UIFont.systemFont(ofSize: 26)])
+        }
+        var r = 0.0, g = 0.0, b = 0.0, sum = 0.0
+        for i in stride(from: 0, to: pixels.count, by: 4) where pixels[i+3] > 170 {
+            let red = Double(pixels[i]), green = Double(pixels[i+1]), blue = Double(pixels[i+2])
+            let peak = max(red, green, blue)
+            let weight = peak * (35 + peak - min(red, green, blue))
+            r += red * weight
+            g += green * weight
+            b += blue * weight
+            sum += weight
+        }
+        guard sum > 0 else { return AuraGramAppearance.effectiveAccent }
+        let norm = max(r,g,b,1)
+        let color = UIColor(red: CGFloat(r/norm), green: CGFloat(g/norm), blue: CGFloat(b/norm), alpha: 1)
+        reactionPalette.setObject(color, forKey: glyph as NSString)
+        return color
+    }
+
+    public static func reactionHalo(_ layer: CALayer, glyph: String?, pill: CGRect? = nil) {
+        let name = "auragram.reaction.halo"
+        let old = layer.sublayers?.first { $0.name == name }
+        guard let glyph, AuraGramAppearance.modBool("emojiGlow"), !UIAccessibility.isReduceTransparencyEnabled else {
+            old?.removeFromSuperlayer()
+            return
+        }
+        let color = reactionColor(glyph)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        let glow = old ?? CALayer()
+        glow.name = name
+        glow.shadowColor = color.cgColor
+        glow.shadowOffset = .zero
+        glow.shadowRadius = pill == nil ? 7 : 9
+        glow.shadowOpacity = pill == nil ? 0.62 : 0.82
+        glow.backgroundColor = color.withAlphaComponent(pill == nil ? 0.10 : 0.34).cgColor
+        let box = pill ?? layer.bounds
+        glow.frame = box.insetBy(dx: 2, dy: 2)
+        glow.cornerRadius = min(glow.bounds.height,glow.bounds.width) * 0.5
+        glow.shadowPath = UIBezierPath(roundedRect: glow.bounds, cornerRadius: glow.cornerRadius).cgPath
+        if old == nil { layer.insertSublayer(glow, at: 0) }
     }
 
     public static func emojiGlow(_ layer: CALayer, active: Bool) {

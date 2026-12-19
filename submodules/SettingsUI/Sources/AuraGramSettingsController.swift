@@ -6,6 +6,7 @@
 import Foundation
 import UIKit
 import AVFoundation
+import ImageIO
 import UniformTypeIdentifiers
 import AsyncDisplayKit
 import Display
@@ -154,7 +155,7 @@ private func makeEnvironment(
         onBanner: { [weak controller] in
             guard let controller else { return }
             let picker = AuraBannerPicker(account:context.account.peerId.toInt64())
-            controller.present(UINavigationController(rootViewController:picker),animated:AuraOptions.motion,completion:nil)
+            controller.present(AuraPanelNavigation(panel:picker),animated:AuraOptions.motion,completion:nil)
         },
         onUpdates: { [weak controller] in
             guard let controller else { return }
@@ -412,6 +413,9 @@ private final class AuraClipPicker: UIViewController, UIDocumentPickerDelegate {
 }
 
 private final class AuraBannerPicker: UIViewController, UIDocumentPickerDelegate {
+    private var revision = 0
+    private var pendingBanner: Data?
+    private let apply = UIButton(type: .system)
     private let file: URL
     private let preview = UIImageView()
     private let hint = UILabel()
@@ -430,13 +434,13 @@ private final class AuraBannerPicker: UIViewController, UIDocumentPickerDelegate
         self.preview.layer.cornerRadius = 20
         self.preview.backgroundColor = .secondarySystemGroupedBackground
         self.preview.heightAnchor.constraint(equalToConstant:146).isActive = true
-        self.hint.text = "GIF до 6 МБ. Баннер виден тебе на этом устройстве."
+        self.hint.text = "GIF до 6 МБ или видео до 60 МБ. Для баннера используются первые 3 секунды без звука."
         self.hint.numberOfLines = 0
         self.hint.font = .preferredFont(forTextStyle:.footnote)
         let choose = UIButton(type:.system)
-        choose.setTitle("Выбрать GIF из файлов",for:.normal)
+        choose.setTitle("Выбрать видео или GIF",for:.normal)
         choose.addAction(UIAction { [weak self] _ in
-            let picker = UIDocumentPickerViewController(forOpeningContentTypes:[.gif],asCopy:true)
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes:[.gif, .movie],asCopy:true)
             picker.delegate = self
             self?.present(picker,animated:true)
         },for:.touchUpInside)
@@ -445,6 +449,9 @@ private final class AuraBannerPicker: UIViewController, UIDocumentPickerDelegate
         clear.tintColor = .systemRed
         clear.addAction(UIAction { [weak self] _ in
             guard let self else { return }
+            self.revision += 1
+            self.pendingBanner = nil
+            self.apply.isHidden = true
             if FileManager.default.fileExists(atPath:self.file.path) {
                 do { try FileManager.default.removeItem(at:self.file) } catch { self.hint.text = "Не удалось удалить файл."; return }
             }
@@ -452,7 +459,21 @@ private final class AuraBannerPicker: UIViewController, UIDocumentPickerDelegate
             self.hint.text = "Баннер снят"
             NotificationCenter.default.post(name:AuraGramAppearance.changed,object:nil)
         },for:.touchUpInside)
-        let stack = UIStackView(arrangedSubviews:[self.preview, self.hint, choose, clear])
+        apply.configuration = .filled()
+        apply.setTitle("Установить баннер", for: .normal)
+        apply.isHidden = true
+        apply.addAction(UIAction { [weak self] _ in
+            guard let self, let data = self.pendingBanner else { return }
+            do {
+                try FileManager.default.createDirectory(at: self.file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: self.file, options: [.atomic, .completeFileProtection])
+                self.hint.text = "Баннер сохранён"
+                self.apply.isHidden = true
+                self.pendingBanner = nil
+                NotificationCenter.default.post(name: AuraGramAppearance.changed, object: nil)
+            } catch { self.hint.text = "Не удалось сохранить баннер." }
+        }, for: .touchUpInside)
+        let stack = UIStackView(arrangedSubviews:[self.preview, self.hint, choose, apply, clear])
         stack.axis = .vertical
         stack.spacing = 14
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -465,29 +486,61 @@ private final class AuraBannerPicker: UIViewController, UIDocumentPickerDelegate
         if let source = urls.first { self.show(source) }
     }
     private func show(_ source: URL) {
+        revision += 1
+        let version = revision
         let motion = AuraOptions.motion
-        let target = self.file
-        DispatchQueue.global(qos:.userInitiated).async { [weak self] in
-            guard let size = try? source.resourceValues(forKeys:[.fileSizeKey]).fileSize, size <= 6_000_000,
-                  let data = try? Data(contentsOf:source), let image = AuraOptions.gif(data,animate:motion) else {
-                if source != target { DispatchQueue.main.async { [weak self] in self?.hint.text = "Выбери корректный GIF до 6 МБ." } }
-                return
-            }
-            if source != target {
-                do {
-                    try FileManager.default.createDirectory(at:target.deletingLastPathComponent(),withIntermediateDirectories:true)
-                    try data.write(to:target,options:[.atomic,.completeFileProtection])
-                } catch { DispatchQueue.main.async { [weak self] in self?.hint.text = "Ошибка сохранения." }; return }
-            }
+        let existing = source == file
+        pendingBanner = nil
+        apply.isHidden = true
+        if !existing { hint.text = "Готовим предпросмотр…" }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let data = auraBannerData(source)
+            let image = data.flatMap { AuraOptions.gif($0, animate: motion) }
             DispatchQueue.main.async { [weak self] in
-                self?.preview.image = image
-                if source != target {
-                    self?.hint.text = "Баннер сохранён"
-                    NotificationCenter.default.post(name:AuraGramAppearance.changed,object:nil)
+                guard let self, self.revision == version else { return }
+                guard let image, let data else {
+                    if !existing { self.hint.text = "Не удалось прочитать файл. Выбери GIF до 6 МБ или видео до 60 МБ." }
+                    return
+                }
+                self.preview.image = image
+                if !existing {
+                    self.pendingBanner = data
+                    self.apply.isHidden = false
+                    self.hint.text = "Предпросмотр · только на этом устройстве"
                 }
             }
         }
     }
+}
+
+// Decode only the short silent loop used by the profile. Never persist the original video.
+private func auraBannerData(_ url: URL) -> Data? {
+    guard url.isFileURL, let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+          size > 0, size <= 60_000_000 else { return nil }
+    if url.pathExtension.lowercased() == "gif" {
+        return size <= 6_000_000 ? try? Data(contentsOf: url) : nil
+    }
+    guard ["mov", "mp4", "m4v"].contains(url.pathExtension.lowercased()) else { return nil }
+    let asset = AVURLAsset(url: url)
+    let seconds = asset.duration.seconds
+    guard seconds.isFinite, seconds > 0 else { return nil }
+    let duration = min(3.0, seconds)
+    let count = max(1, Int(ceil(duration * 10)))
+    let generator = AVAssetImageGenerator(asset: asset)
+    generator.appliesPreferredTrackTransform = true
+    generator.maximumSize = CGSize(width: 384, height: 384)
+    generator.requestedTimeToleranceBefore = CMTime(seconds: 0.045, preferredTimescale: 600)
+    generator.requestedTimeToleranceAfter = generator.requestedTimeToleranceBefore
+    let result = NSMutableData()
+    guard let output = CGImageDestinationCreateWithData(result, UTType.gif.identifier as CFString, count, nil) else { return nil }
+    let properties = [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: duration / Double(count)]] as CFDictionary
+    for index in 0..<count {
+        let instant = CMTime(seconds: duration * Double(index) / Double(count), preferredTimescale: 600)
+        guard let frame = try? generator.copyCGImage(at: instant, actualTime: nil) else { return nil }
+        CGImageDestinationAddImage(output, frame, properties)
+    }
+    guard CGImageDestinationFinalize(output), result.length <= 6_000_000 else { return nil }
+    return result as Data
 }
 
 private final class AuraUpdatesController: UIViewController {

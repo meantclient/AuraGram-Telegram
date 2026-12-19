@@ -99,7 +99,7 @@ private final class PreviewHubController: UIViewController {
             }
             return nil
         }
-        for key in ["unreadGlow", "streamer"] {
+        for key in ["unreadGlow"] {
             guard let button = find("aura.quick." + key, in: hub) else { preconditionFailure("Missing toggle") }
             AuraGramAppearance.setModBool(key, false)
             button.sendActions(for: .touchUpInside)
@@ -239,6 +239,16 @@ private final class PreviewHubController: UIViewController {
         precondition(!AuraStarMode.real(888888))
         precondition(control(in: visual.view, named: "aura.visual.balance") != nil)
         precondition(AuraStarMode.balance(888888) == 1000000)
+        precondition(AuraOptions.saveDisplay(888888, "aliases", "@Alpha alpha, beta"))
+        precondition(AuraOptions.displayValues(888888, "aliases") == ["@Alpha", "@beta"])
+        precondition(AuraOptions.displayValues(888887, "aliases").isEmpty)
+        precondition(!AuraOptions.saveDisplay(888888, "phone", "invalid"))
+        precondition(AuraOptions.saveDisplay(888888, "aliases", ""))
+        let original = AuraOptions.visualPremium(888888)
+        tap("aura.visual.premium", on: visual)
+        precondition(AuraOptions.visualPremium(888888) != original)
+        tap("aura.visual.premium", on: visual)
+        precondition(AuraOptions.visualPremium(888888) == original)
         let badges = AuraProfileBadges()
         let issued = ["bughunter", "developer", "supporter", "manager"]
         precondition(badges.configure(selected: "bughunter", issued: issued, premium: true, available: 120) == 112)

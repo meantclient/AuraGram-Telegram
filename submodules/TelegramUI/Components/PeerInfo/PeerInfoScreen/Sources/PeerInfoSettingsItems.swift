@@ -303,8 +303,11 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
     
     let premiumConfiguration = PremiumConfiguration.with(appConfiguration: context.currentAppConfiguration.with { $0 })
     let isPremiumDisabled = premiumConfiguration.isPremiumDisabled
+    let previewPremium = AuraOptions.visualPremium(context.account.peerId.id._internalGetInt64Value())
     if !isPremiumDisabled || context.isPremium {
-        items[.payment]!.append(PeerInfoScreenDisclosureItem(id: 100, label: .text(""), text: presentationData.strings.Settings_Premium, icon: PresentationResourcesSettings.premium, action: {
+        let subscribed = previewPremium || context.isPremium
+        let title = previewPremium && !context.isPremium && AuraOptions.markVisuals ? "Aura Premium" : presentationData.strings.Settings_Premium
+        items[.payment]!.append(PeerInfoScreenDisclosureItem(id: 100, label: .text(subscribed ? "Подключено" : ""), text: title, icon: PresentationResourcesSettings.premium, action: {
             interaction.openSettings(.premium)
         }))
     }

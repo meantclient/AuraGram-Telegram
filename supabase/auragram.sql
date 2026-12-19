@@ -229,6 +229,17 @@ begin
     elsif p_action='logout' then
         delete from auragram.sessions where digest=p_session;
     elsif p_action='style' then
+        if not admin and exists(
+            select 1 from (values
+                ('frame',nullif(p_input->'style'->>'frame','none')),
+                ('gradient',case when p_input->'style'->>'gradient' not in ('solid','sky','white')
+                                 then p_input->'style'->>'gradient' end)
+            ) as choice(kind, item)
+            where choice.item is not null and not exists(
+                select 1 from auragram.members m where m.uid=caller
+                    and (choice.kind||'.'||choice.item)=any(m.badges)
+            )
+        ) then return '{"status":403}'; end if;
         if not admin and p_input->'style'->>'badge' is not null
            and not exists(select 1 from auragram.members m where m.uid=caller and (p_input->'style'->>'badge')=any(m.badges)) then
             return '{"status":403}';
@@ -242,7 +253,7 @@ begin
     elsif p_action='profile' then
         target := (p_input->>'uid')::bigint;
         return jsonb_build_object(
-            'member',(select jsonb_build_object('number',m.aura_id,'badges',m.badges,
+            'member',(select jsonb_build_object('number',m.aura_id,'badges',array(select key from unnest(m.badges) as key where key not like 'frame.%' and key not like 'gradient.%'),
                 'mood',case when coalesce((select enabled from auragram.options where key='mood'),true) then m.mood end,
                 'recommendation',case when coalesce((select enabled from auragram.options where key='recommendations'),true) then m.recommendation end)
                 from auragram.members m where m.uid=target),
