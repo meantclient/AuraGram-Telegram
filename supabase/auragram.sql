@@ -54,6 +54,7 @@ create table if not exists auragram.streak_pets (
     outfit text not null default 'ember' check (outfit in ('ember','cap','cosmic')),
     primary key(uid_low,uid_high)
 );
+alter table auragram.streak_pets add column if not exists previous_streak integer not null default 0 check (previous_streak >= 0);
 create table if not exists auragram.options (key text primary key, enabled boolean not null);
 -- Do not infer the order of historical signups from their Telegram IDs.
 insert into auragram.members(uid) select distinct uid from auragram.sessions where expires>now() on conflict do nothing;
@@ -104,7 +105,7 @@ begin
         target := (p_input->>'peer')::bigint;
         if target = caller or target > 9007199254740991 then return '{"status":400}'; end if;
         pet_operation := p_input->>'operation';
-        if pet_operation is null or pet_operation not in ('state','consent','revoke','check_in','outfit') then
+        if pet_operation is null or pet_operation not in ('state','consent','revoke','check_in','restore','outfit') then
             return '{"status":400}';
         end if;
         pair_low := least(caller,target);
@@ -130,7 +131,7 @@ begin
         end if;
         select * into pet from auragram.streak_pets where uid_low=pair_low and uid_high=pair_high;
         if not found or not (pet.low_opted and pet.high_opted) then
-            if pet_operation in ('check_in','outfit') then return '{"status":409}'; end if;
+            if pet_operation in ('check_in','restore','outfit') then return '{"status":409}'; end if;
             if (case when caller_is_low then pet.low_opted else pet.high_opted end) then
                 return '{"state":"pending"}';
             end if;
@@ -139,14 +140,26 @@ begin
         if pet_operation = 'check_in' then
             if caller_is_low then pet.low_check_in := utc_day; else pet.high_check_in := utc_day; end if;
             if pet.low_check_in=utc_day and pet.high_check_in=utc_day and pet.completed_day is distinct from utc_day then
+                -- Only a reciprocal day can bridge a single missed UTC day.
+                pet.previous_streak := case when pet.completed_day=utc_day-2 and pet.streak>=3 then pet.streak else 0 end;
                 pet.streak := case when pet.completed_day=utc_day-1 then pet.streak+1 else 1 end;
                 pet.completed_day := utc_day;
                 pet.unlocked := greatest(pet.unlocked, case when pet.streak >= 30 then 30 when pet.streak >= 7 then 7 else 0 end);
             end if;
             update auragram.streak_pets set
                 low_check_in=pet.low_check_in,high_check_in=pet.high_check_in,
-                completed_day=pet.completed_day,streak=pet.streak,unlocked=pet.unlocked
+                completed_day=pet.completed_day,streak=pet.streak,unlocked=pet.unlocked,previous_streak=pet.previous_streak
             where uid_low=pair_low and uid_high=pair_high;
+        end if;
+        if pet_operation = 'restore' then
+            if pet.completed_day is distinct from utc_day or pet.previous_streak < 3 or pet.streak <> 1 then
+                return '{"status":409}';
+            end if;
+            pet.streak := pet.previous_streak + 1;
+            pet.previous_streak := 0;
+            pet.unlocked := greatest(pet.unlocked, case when pet.streak >= 30 then 30 when pet.streak >= 7 then 7 else 0 end);
+            update auragram.streak_pets set streak=pet.streak, previous_streak=0, unlocked=pet.unlocked
+                where uid_low=pair_low and uid_high=pair_high;
         end if;
         current_streak := case when pet.completed_day in (utc_day,utc_day-1) then pet.streak else 0 end;
         if pet_operation = 'outfit' then
@@ -160,7 +173,10 @@ begin
         return jsonb_build_object('state','active','streak',current_streak,'outfit',pet.outfit,
             'unlocked_outfits',case when pet.unlocked >= 30 then '["ember","cap","cosmic"]'::jsonb
                 when pet.unlocked >= 7 then '["ember","cap"]'::jsonb else '["ember"]'::jsonb end,
-            'checked_in_today',coalesce((case when caller_is_low then pet.low_check_in else pet.high_check_in end)=utc_day,false));
+            'checked_in_today',coalesce((case when caller_is_low then pet.low_check_in else pet.high_check_in end)=utc_day,false))
+            || case when pet.completed_day=utc_day and pet.previous_streak>=3 and pet.streak=1
+                    then jsonb_build_object('restore_days',pet.previous_streak)
+                    else '{}'::jsonb end;
     end if;
     admin := exists(select 1 from auragram.creators where uid=caller);
     if p_action in ('login','dashboard','me') then

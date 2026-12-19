@@ -33,6 +33,61 @@ final class AuraConversation: NSObject {
     private var cover: UIButton?
     private var authenticating = false
     private var clip: AVAudioPlayer?
+    private var wallPlayer: AVQueuePlayer?
+    private var wallLoop: AVPlayerLooper?
+    private var wallSurface: UIView?
+    private var wallObserver: NSKeyValueObservation?
+
+    private func stopWallpaper() {
+        wallObserver?.invalidate()
+        wallObserver = nil
+        wallPlayer?.pause()
+        wallLoop?.disableLooping()
+        wallLoop = nil
+        wallPlayer = nil
+        wallSurface?.removeFromSuperview()
+        wallSurface = nil
+    }
+
+    @objc private func refreshWallpaper() {
+        stopWallpaper()
+        guard active, let owner, cover == nil, AuraOptions.motion,
+              UIApplication.shared.applicationState == .active,
+              !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
+        let url = AuraOptions.videoWallURL(account)
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        let host: UIView = owner.chatDisplayNode.backgroundNode.view
+        let surface = UIView(frame: host.bounds)
+        surface.isUserInteractionEnabled = false
+        surface.isAccessibilityElement = false
+        surface.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        surface.backgroundColor = .black
+        surface.alpha = 0
+        let player = AVQueuePlayer()
+        player.isMuted = true
+        let movie = AuraWallpaperMovie(frame: surface.bounds)
+        movie.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        movie.video.player = player
+        movie.video.videoGravity = .resizeAspectFill
+        movie.alpha = CGFloat(1 - AuraOptions.wallShade(account))
+        surface.addSubview(movie)
+        host.addSubview(surface)
+        wallSurface = surface
+        wallPlayer = player
+        wallObserver = movie.video.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self, weak surface] layer, _ in
+            guard layer.isReadyForDisplay else { return }
+            DispatchQueue.main.async {
+                guard let self, let surface, surface === self.wallSurface else { return }
+                UIView.animate(withDuration: 0.25) { surface.alpha = 1 }
+            }
+        }
+        wallLoop = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
+        player.play()
+    }
+    private final class AuraWallpaperMovie: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+        var video: AVPlayerLayer { layer as! AVPlayerLayer }
+    }
     private var lastBatch = Date.distantPast
     private let flame = UIButton(type:.system)
     private var sharedTask: URLSessionDataTask?
@@ -42,6 +97,29 @@ final class AuraConversation: NSObject {
     private var lastSentDay: Int?
     private var nextSync = Date.distantPast
     private var syncGeneration = 0
+
+    @objc private func delivery(_ note: Notification) {
+        guard let peer, let key = note.object as? String, streakPetKey(for: peer) == key,
+              let state = note.userInfo?["state"] as? AuraSharedStreak,
+              let day = note.userInfo?["day"] as? Int else { return }
+        syncGeneration += 1
+        sharedTask?.cancel()
+        sharedTask = nil
+        lastSentDay = day
+        acceptShared(state, peer: peer, day: day)
+    }
+
+    @objc private func disconnected(_ note: Notification) {
+        guard let peer, let prefix = note.object as? String, streakPetKey(for: peer).hasPrefix(prefix) else { return }
+        syncGeneration += 1
+        sharedTask?.cancel()
+        sharedTask = nil
+        shared = nil
+        sharedDay = nil
+        toolsPage?.pair = nil
+        toolsPage?.renderChart()
+        update()
+    }
 
     private func sent(_ date: Date) {
         let day = Int(floor(date.timeIntervalSince1970 / 86400))
@@ -54,6 +132,7 @@ final class AuraConversation: NSObject {
     private func acceptShared(_ state: AuraSharedStreak, peer: EnginePeer.Id, day: Int) {
         guard self.peer == peer else { return }
         UserDefaults.standard.set(state.state != .inactive, forKey: streakPetKey(for: peer) + ".shared")
+        toolsPage?.networkPaused = false
         let changed = sharedDay != day || shared != state || toolsPage?.pair != state
         shared = state
         sharedDay = day
@@ -61,7 +140,13 @@ final class AuraConversation: NSObject {
             page.pair = state
             page.renderChart()
         }
-        let reminderKey = streakPetKey(for: peer) + ".reminder"
+        let key = streakPetKey(for: peer)
+        if state.checkedInToday == true {
+            UserDefaults.standard.set(day, forKey: key + ".day")
+        } else if state.state != .active {
+            UserDefaults.standard.removeObject(forKey: key + ".day")
+        }
+        let reminderKey = key + ".reminder"
         if state.state == .inactive {
             AuraStreakReminder.cancel(reminderKey)
         } else if state.state == .active {
@@ -87,7 +172,8 @@ final class AuraConversation: NSObject {
             if case let .success(state) = result {
                 self.acceptShared(state, peer: peer, day: day)
             } else {
-                self.shared = nil
+                // A failed refresh must not replace the pair's counter with the local history.
+                self.toolsPage?.networkPaused = true
                 self.nextSync = Date().addingTimeInterval(30)
             }
         }
@@ -103,10 +189,15 @@ final class AuraConversation: NSObject {
 
     override init() {
         super.init()
+        for name in [UIApplication.didBecomeActiveNotification, UIAccessibility.reduceMotionStatusDidChangeNotification, Notification.Name.NSProcessInfoPowerStateDidChange, AuraOptions.wallChanged] {
+            NotificationCenter.default.addObserver(self, selector: #selector(refreshWallpaper), name: name, object: nil)
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(delivery(_:)), name: AuraGramCloudGifts.streakDelivered, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(disconnected(_:)), name: AuraGramCloudGifts.streakDisconnected, object: nil)
         NotificationCenter.default.addObserver(self,selector:#selector(background),name:UIApplication.didEnterBackgroundNotification,object:nil)
         NotificationCenter.default.addObserver(self,selector:#selector(background),name:UIApplication.willResignActiveNotification,object:nil)
     }
-    deinit { sharedTask?.cancel(); ticker?.invalidate(); delayTimer?.invalidate(); request?.dispose() }
+    deinit { stopWallpaper(); sharedTask?.cancel(); ticker?.invalidate(); delayTimer?.invalidate(); request?.dispose() }
     func attach(_ owner:ChatControllerImpl) {
         guard case let .peer(id) = owner.chatLocation, id.namespace == Namespaces.Peer.CloudUser, id != owner.context.account.peerId else { return }
         if case .messageOptions = owner.presentationInterfaceState.subject { return }
@@ -171,6 +262,7 @@ final class AuraConversation: NSObject {
         pausedAt = nil
         if let cover { owner.view.bringSubviewToFront(cover) }
         started = Date()
+        refreshWallpaper()
         if loaded { begin() }
         if AuraOptions.motion && AuraGramAppearance.modBool("parallax") && motion == nil {
             let group = UIMotionEffectGroup()
@@ -186,6 +278,7 @@ final class AuraConversation: NSObject {
     func pause() {
         if active { pausedAt = ProcessInfo.processInfo.systemUptime }
         active = false
+        stopWallpaper()
         if locked && AuraOptions.choice("chatLockTime") == 0 { conceal() }
         clip?.stop()
         ticker?.invalidate()
@@ -195,6 +288,7 @@ final class AuraConversation: NSObject {
         flush()
     }
     @objc private func background() {
+        stopWallpaper()
         cancel()
         clip?.stop()
         stopHistory()
@@ -367,6 +461,7 @@ final class AuraConversation: NSObject {
         cancelButton?.removeFromSuperview()
     }
     @objc private func conceal() {
+        stopWallpaper()
         guard let owner, cover == nil else { return }
         cancel()
         owner.view.endEditing(true)
@@ -413,6 +508,7 @@ final class AuraConversation: NSObject {
             guard let self, self.active else { return }
             self.cover?.removeFromSuperview()
             self.cover = nil
+            self.refreshWallpaper()
             self.owner?.chatDisplayNode.historyNode.view.accessibilityElementsHidden = false
             if self.loaded { self.begin() }
         }
@@ -537,7 +633,23 @@ final class AuraConversation: NSObject {
 }
 
 
-private enum AuraStreakReminder {
+enum AuraStreakReminder {
+    static func start() { _ = observers }
+    private static let observers: [NSObjectProtocol] = [
+        NotificationCenter.default.addObserver(forName: AuraGramCloudGifts.streakDisconnected, object: nil, queue: .main) { note in
+            guard let prefix = note.object as? String else { return }
+            let center = UNUserNotificationCenter.current()
+            center.getPendingNotificationRequests { items in
+                let keys = items.map { $0.identifier }.filter { $0.hasPrefix(prefix) && $0.hasSuffix(".reminder") }
+                center.removePendingNotificationRequests(withIdentifiers: keys)
+            }
+        },
+        NotificationCenter.default.addObserver(forName: AuraGramCloudGifts.streakDelivered, object: nil, queue: .main) { note in
+            guard let key = note.object as? String else { return }
+            schedule(key + ".reminder", sent: true)
+        }
+    ]
+
     static func cancel(_ key: String) {
         UserDefaults.standard.removeObject(forKey: key)
         UserDefaults.standard.removeObject(forKey: key + ".ticket")
@@ -738,7 +850,7 @@ private final class AuraStreakPetController: UITableViewController {
         }
     }
 
-    private enum SharedRow { case mode, refresh, consent, revoke, reminder }
+    private enum SharedRow { case mode, refresh, consent, revoke, reminder, restore }
     private var sharedRows: [SharedRow] {
         guard sharedRequest != nil else { return [] }
         guard sharedMode else { return [.mode] }
@@ -746,7 +858,10 @@ private final class AuraStreakPetController: UITableViewController {
         switch sharedState.state {
         case .inactive: return [.mode, .consent, .refresh]
         case .pending: return [.mode, .revoke, .refresh]
-        case .active: return [.reminder, .refresh, .mode, .revoke]
+        case .active:
+            var rows: [SharedRow] = [.reminder, .refresh, .mode, .revoke]
+            if (sharedState.restoreDays ?? 0) >= 3 { rows.insert(.restore, at: 0) }
+            return rows
         }
     }
 
@@ -806,6 +921,11 @@ private final class AuraStreakPetController: UITableViewController {
                     self.loadShared()
                 }
             }
+        case .restore:
+            guard let days = activeSharedState?.restoreDays else { return }
+            confirmShared(title: "Вернуть огонёк?", message: "После перерыва вы снова написали друг другу. Вернём \(days) дн. и добавим сегодняшний день. Пропущенный день не засчитывается.", button: "Восстановить") { [weak self] in
+                self?.loadShared(.restore)
+            }
         case .reminder: reminders()
         case .refresh: loadShared()
         case .consent:
@@ -821,6 +941,7 @@ private final class AuraStreakPetController: UITableViewController {
 
     private func sharedTitle(_ row: SharedRow) -> String {
         switch row {
+        case .restore: return "Вернуть серию · \(activeSharedState?.restoreDays ?? 0) дн."
         case .reminder:
             let lead = UserDefaults.standard.integer(forKey: settingsKey + ".reminder")
             return lead == 0 ? "Настроить напоминание" : (lead == 1 ? "Напомнить за час" : "Напомнить за 3 часа")
@@ -881,6 +1002,7 @@ private final class AuraStreakPetController: UITableViewController {
             case .consent: symbol = "checkmark.circle.fill"
             case .revoke: symbol = "xmark.circle"
             case .reminder: symbol = "bell.fill"
+            case .restore: symbol = "arrow.counterclockwise.circle.fill"
             }
             cell.imageView?.image = UIImage(systemName: symbol)
             cell.imageView?.tintColor = row == .revoke ? .systemRed : AuraGramAppearance.effectiveAccent
@@ -1025,6 +1147,9 @@ private final class AuraChatTools: UITableViewController {
     }
     var rows: [Row] = []
     var messages: [Row] = []
+    var networkPaused = false {
+        didSet { if oldValue != networkPaused && isViewLoaded { renderChart() } }
+    }
     var pair: AuraSharedStreak?
     var count = 0
     var days: [Int:AuraTimeline.Day] = [:]
@@ -1088,7 +1213,12 @@ private final class AuraChatTools: UITableViewController {
         }
         line(active ? "ОБЩАЯ СЕРИЯ" : pair?.state == .pending ? "ЖДЁМ СОГЛАСИЯ СОБЕСЕДНИКА" : "ПО ИСТОРИИ ЧАТА", 12, warm)
         line(count >= 3 ? "🔥 Серия · \(count) дн." : "До огонька · \(3-count) дн.",25,theme.primaryText)
-        if active {
+        if active, let previous = pair?.restoreDays {
+            line("Можно вернуть серию за \(previous) дн. до полуночи UTC. Откройте питомца.", 14, warm)
+        }
+        if networkPaused {
+            line("Нет связи с сервером. Повторим синхронизацию автоматически.", 14, theme.secondaryText)
+        } else if active {
             let reset = Date(timeIntervalSince1970: (floor(Date().timeIntervalSince1970 / 86400) + 1) * 86400)
             let time = DateFormatter.localizedString(from: reset, dateStyle: .none, timeStyle: .short)
             line(pair?.checkedInToday == true ? "Ваше сообщение зачтено. Для серии важен ответ обоих." : "Обменяйтесь сообщениями до \(time) по вашему времени.",14,theme.secondaryText)

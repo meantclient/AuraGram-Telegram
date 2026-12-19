@@ -110,7 +110,7 @@ export async function handle(req, bot, rpc) {
             if (streak[1] === "GET") data.operation = "state"
             else {
                 const input = await readBody(req)
-                check(["consent","revoke","check_in","outfit"].includes(input.action))
+                check(["consent","revoke","check_in","restore","outfit"].includes(input.action))
                 check(Object.keys(input).every(key => key === "action" || (key === "outfit" && input.action === "outfit")))
                 data.operation = input.action
                 if (input.action === "outfit") {

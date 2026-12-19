@@ -205,6 +205,15 @@ public enum AuraOptions {
         layer.clipsToBounds = true
         target.insertSubview(layer, at: 0)
     }
+    public static let wallChanged = Notification.Name("AuraGramVideoWallChanged")
+    public static func videoWallURL(_ account: Int64) -> URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("wall-\(account).mov")
+    }
+    public static func wallShade(_ account: Int64) -> Float {
+        let value = UserDefaults.standard.float(forKey: "aura.wall.dim.\(account)")
+        return (0.15...0.85).contains(value) ? value : 0.45
+    }
+
     public static func soundURL(_ key:String) -> URL {
         let file = key == "inSound" ? "aura-incoming.audio" : "aura-outgoing.audio"
         return FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent(file)

@@ -2253,6 +2253,7 @@ public final class PendingMessageManager {
         return applyUpdateMessage(postbox: postbox, stateManager: stateManager, message: message, cacheReferenceKey: content.cacheReferenceKey, result: result, accountPeerId: self.accountPeerId, pendingMessageEvent: { [weak self] pendingMessageDelivered in
             queue.async {
                 if let strongSelf = self {
+                    AuraGramCloudGifts.completedSend(account: strongSelf.accountPeerId, event: pendingMessageDelivered)
                     if let context = strongSelf.peerSummaryContexts[message.id.peerId] {
                         for subscriber in context.messageDeliveredSubscribers.copyItems() {
                             subscriber([pendingMessageDelivered])
@@ -2297,6 +2298,9 @@ public final class PendingMessageManager {
         return applyUpdateGroupMessages(postbox: postbox, stateManager: stateManager, messages: messages, result: result, pendingMessageEvents: { [weak self] pendingMessagesDelivered in
             queue.async {
                 if let strongSelf = self {
+                    if let event = pendingMessagesDelivered.first(where: { !$0.isPendingProcessing }) {
+                        AuraGramCloudGifts.completedSend(account: strongSelf.accountPeerId, event: event)
+                    }
                     if let message = messages.first, let context = strongSelf.peerSummaryContexts[message.id.peerId], !pendingMessagesDelivered.isEmpty {
                         for subscriber in context.messageDeliveredSubscribers.copyItems() {
                             subscriber(pendingMessagesDelivered)

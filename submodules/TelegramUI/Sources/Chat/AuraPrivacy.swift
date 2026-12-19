@@ -4,7 +4,7 @@ import TelegramPresentationData
 
 final class AuraPrivacy: NSObject {
     private static let instance = AuraPrivacy()
-    static func start() { DispatchQueue.main.async { instance.refresh() } }
+    static func start() { DispatchQueue.main.async { AuraStreakReminder.start(); instance.refresh() } }
     private var curtains: [String:UIWindow] = [:]
     private var inactive = false
     private override init() {

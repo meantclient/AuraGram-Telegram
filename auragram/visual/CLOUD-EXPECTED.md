@@ -106,3 +106,6 @@ In the settings film, expect the existing style selector followed by an Appearan
 
 ## #43 planned capture
 In Visual, verify that Premium can be turned on and off, that switching the Aura label changes the caption and title without two pages overlapping, and cancelling a purchase keeps spending off. Check the custom dialog entrance and exit and the separate gear in the dock movie. The fixture cannot test a live conversation, system notifications or two accounts.
+
+## #44 planned capture
+Check chat settings for proper spacing and the new video wallpaper row beside the parallax preference. Confirm that changing the Aura label keeps the balance card and Premium row aligned. Verify the detached gear in dock transitions. Wallpaper playback, cloud restoration and background delivery require the full iPhone app.

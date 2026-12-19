@@ -150,7 +150,11 @@ private func makeEnvironment(
         },
         onSound: { [weak controller] key in
             let picker = AuraClipPicker(key:key)
-            controller?.present(UINavigationController(rootViewController:picker),animated:AuraOptions.motion,completion:nil)
+            controller?.present(AuraPanelNavigation(panel:picker),animated:AuraOptions.motion,completion:nil)
+        },
+        onVideoWall: { [weak controller] in
+            let picker = AuraVideoWallpaperPicker(account: context.account.peerId.toInt64())
+            controller?.present(AuraPanelNavigation(panel: picker), animated: AuraOptions.motion, completion: nil)
         },
         onBanner: { [weak controller] in
             guard let controller else { return }
@@ -585,4 +589,164 @@ private final class AuraUpdatesController: UIViewController {
         self.task?.resume()
     }
     @objc private func close() { self.dismiss(animated:true) }
+}
+
+
+private final class AuraVideoWallpaperPicker: UIViewController, UIDocumentPickerDelegate {
+    private let account: Int64
+    private let preview = UIView()
+    private let hint = UILabel()
+    private let dim = UISlider()
+    private let save = UIButton(type: .system)
+    private let player = AVQueuePlayer()
+    private lazy var video = AVPlayerLayer(player: player)
+    private var loop: AVPlayerLooper?
+    private var selection: URL?
+    private var revision = 0
+
+    init(account: Int64) {
+        self.account = account
+        super.init(nibName: nil, bundle: nil)
+    }
+    required init?(coder: NSCoder) { return nil }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = "Видеообои"
+        let colors = AuraRowStyle(AuraGramAppearance.style)
+        let accent = AuraGramAppearance.effectiveAccent
+        view.backgroundColor = colors.backgroundBottom
+        let scroll = UIScrollView()
+        let content = UIStackView()
+        content.axis = .vertical
+        content.spacing = 14
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        content.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(scroll)
+        scroll.addSubview(content)
+        let safe = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: safe.topAnchor), scroll.bottomAnchor.constraint(equalTo: safe.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: safe.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
+            content.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 12),
+            content.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -24),
+            content.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: 20),
+            content.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -20),
+            content.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -40)
+        ])
+        preview.backgroundColor = .black
+        preview.layer.cornerRadius = 26
+        preview.clipsToBounds = true
+        preview.heightAnchor.constraint(equalToConstant: 280).isActive = true
+        player.isMuted = true
+        video.videoGravity = .resizeAspectFill
+        preview.layer.addSublayer(video)
+        content.addArrangedSubview(preview)
+        for (index, text) in ["Как тебе новый фон?", "Оставляем!"].enumerated() {
+            let item = UILabel()
+            item.text = "   " + text + "   "
+            item.font = AuraRowStyle.font(15, weight: .medium)
+            item.backgroundColor = index == 0 ? colors.card : accent
+            item.textColor = index == 0 ? colors.primaryText : AuraRowStyle.contrastingTextColor(for: accent)
+            item.layer.cornerRadius = 17
+            item.clipsToBounds = true
+            item.translatesAutoresizingMaskIntoConstraints = false
+            preview.addSubview(item)
+            item.heightAnchor.constraint(equalToConstant: 38).isActive = true
+            item.bottomAnchor.constraint(equalTo: preview.bottomAnchor, constant: index == 0 ? -62 : -16).isActive = true
+            if index == 0 { item.leadingAnchor.constraint(equalTo: preview.leadingAnchor, constant: 14).isActive = true }
+            else { item.trailingAnchor.constraint(equalTo: preview.trailingAnchor, constant: -14).isActive = true }
+        }
+        let label = UILabel()
+        label.text = "Затемнение"
+        label.font = AuraRowStyle.font(16, weight: .semibold)
+        label.textColor = colors.primaryText
+        content.addArrangedSubview(label)
+        dim.minimumValue = 0.15
+        dim.maximumValue = 0.85
+        dim.value = AuraOptions.wallShade(account)
+        dim.accessibilityLabel = label.text
+        dim.tintColor = accent
+        dim.addAction(UIAction { [weak self] _ in self?.updateShade() }, for: .valueChanged)
+        updateShade()
+        content.addArrangedSubview(dim)
+        hint.textColor = colors.secondaryText
+        hint.numberOfLines = 0
+        hint.font = AuraRowStyle.font(14)
+        hint.text = "Для личных чатов. MP4 или MOV до 15 секунд и 30 МБ. Без звука. При экономии заряда и уменьшении движения остаётся обычный фон."
+        content.addArrangedSubview(hint)
+        let pick = UIButton(type: .system)
+        let clear = UIButton(type: .system)
+        for (button, text) in [(pick, "Выбрать видео"), (save, "Применить"), (clear, "Вернуть обычный фон")] {
+            button.setTitle(text, for: .normal)
+            button.layer.cornerRadius = 22
+            button.heightAnchor.constraint(equalToConstant: 48).isActive = true
+            button.backgroundColor = button === save ? accent : colors.card
+            button.setTitleColor(button === save ? AuraRowStyle.contrastingTextColor(for: accent) : colors.primaryText, for: .normal)
+            button.titleLabel?.font = AuraRowStyle.font(16, weight: .semibold)
+            content.addArrangedSubview(button)
+        }
+        save.isHidden = true
+        pick.addAction(UIAction { [weak self] _ in
+            let panel = UIDocumentPickerViewController(forOpeningContentTypes: [.mpeg4Movie, .quickTimeMovie], asCopy: true)
+            panel.delegate = self
+            self?.present(panel, animated: true)
+        }, for: .touchUpInside)
+        save.addAction(UIAction { [weak self] _ in self?.apply(clear: false) }, for: .touchUpInside)
+        clear.addAction(UIAction { [weak self] _ in self?.apply(clear: true) }, for: .touchUpInside)
+        let url = AuraOptions.videoWallURL(account)
+        if FileManager.default.fileExists(atPath: url.path) { inspect(url) }
+    }
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        video.frame = preview.bounds
+    }
+    private func updateShade() { video.opacity = 1 - dim.value }
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        if let source = urls.first { inspect(source) }
+    }
+    private func inspect(_ url: URL) {
+        revision += 1
+        let ticket = revision
+        save.isHidden = true
+        hint.text = "Проверяем видео…"
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            let asset = AVURLAsset(url: url)
+            let valid = size > 0 && size <= 30_000_000 && asset.isPlayable && !asset.hasProtectedContent &&
+                asset.duration.seconds > 0 && asset.duration.seconds <= 15.05 && !asset.tracks(withMediaType: .video).isEmpty
+            DispatchQueue.main.async {
+                guard let self, self.revision == ticket else { return }
+                guard valid else { self.hint.text = "Выбери доступное видео до 15 секунд и 30 МБ."; return }
+                self.selection = url
+                self.loop?.disableLooping()
+                self.player.removeAllItems()
+                self.loop = AVPlayerLooper(player: self.player, templateItem: AVPlayerItem(asset: asset))
+                if AuraOptions.motion && !ProcessInfo.processInfo.isLowPowerModeEnabled { self.player.play() }
+                self.hint.text = "Только в личных чатах этого аккаунта. При уменьшении движения или экономии заряда используется обычный фон."
+                self.save.isHidden = false
+            }
+        }
+    }
+    private func apply(clear: Bool) {
+        let url = AuraOptions.videoWallURL(account)
+        do {
+            if clear {
+                if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+                UserDefaults.standard.removeObject(forKey: "aura.wall.dim.\(account)")
+            } else {
+                guard let selection else { return }
+                if selection != url {
+                    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    let data = try Data(contentsOf: selection, options: .mappedIfSafe)
+                    guard data.count <= 30_000_000 else { hint.text = "Файл больше 30 МБ."; return }
+                    try data.write(to: url, options: [.atomic, .completeFileProtection])
+                }
+                UserDefaults.standard.set(dim.value, forKey: "aura.wall.dim.\(account)")
+            }
+            player.pause()
+            NotificationCenter.default.post(name: AuraOptions.wallChanged, object: nil)
+            dismiss(animated: AuraOptions.motion)
+        } catch { hint.text = "Не удалось изменить фон. Проверь доступ к файлу и свободное место." }
+    }
 }

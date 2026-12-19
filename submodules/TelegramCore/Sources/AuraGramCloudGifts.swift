@@ -88,7 +88,7 @@ public struct AuraSharedStreak: Decodable, Equatable {
     public enum State: String, Decodable { case inactive, pending, active }
     public enum Outfit: String, Decodable { case ember, cap, cosmic }
     public enum Action {
-        case consent, revoke, checkIn
+        case consent, revoke, checkIn, restore
         case outfit(Outfit)
 
         fileprivate var payload: [String: String] {
@@ -96,6 +96,7 @@ public struct AuraSharedStreak: Decodable, Equatable {
             case .consent: return ["action": "consent"]
             case .revoke: return ["action": "revoke"]
             case .checkIn: return ["action": "check_in"]
+            case .restore: return ["action": "restore"]
             case let .outfit(value): return ["action": "outfit", "outfit": value.rawValue]
             }
         }
@@ -103,12 +104,14 @@ public struct AuraSharedStreak: Decodable, Equatable {
 
     public let state: State
     public let streak: Int?
+    public let restoreDays: Int?
     public let checkedInToday: Bool?
     public let outfit: Outfit?
     public let unlockedOutfits: [Outfit]?
 
     private enum CodingKeys: String, CodingKey {
         case state, streak, outfit
+        case restoreDays = "restore_days"
         case checkedInToday = "checked_in_today"
         case unlockedOutfits = "unlocked_outfits"
     }
@@ -145,6 +148,56 @@ public enum AuraGramCloudGifts {
                     return value
                 }
             })
+        }
+    }
+
+    // Delivery can finish after the chat controller disappears. Only a pair that
+    // has opted in on this device is eligible. No message content is retained.
+    public static let streakDelivered = Notification.Name("AuraGramConfirmedStreak")
+    public static let streakDisconnected = Notification.Name("AuraGramStreakDisconnected")
+    private static var pendingDays: [String: Int] = [:] // main queue only
+
+    static func completedSend(account: PeerId, event: PeerPendingMessageDelivered) {
+        let peer = event.id.peerId
+        guard peer.namespace == Namespaces.Peer.CloudUser, peer != account,
+              event.id.namespace == Namespaces.Message.Cloud, event.id.id > 0,
+              !event.isPendingProcessing else { return }
+        let key = "AuraGram.streakPet.\(account.toInt64()).\(peer.toInt64())"
+        guard UserDefaults.standard.bool(forKey: key + ".shared") else { return }
+        let accountId = account.id._internalGetInt64Value()
+        let otherId = peer.id._internalGetInt64Value()
+        let day = Int(floor(Date().timeIntervalSince1970 / 86400))
+        DispatchQueue.main.async {
+            guard let token = self.token(accountId), !token.isEmpty else { return }
+            self.reportDay(key: key, day: day, accountId: accountId, otherId: otherId, token: token, retry: true)
+        }
+    }
+
+    private static func reportDay(key: String, day: Int, accountId: Int64, otherId: Int64, token: String, retry: Bool) {
+        let defaults = UserDefaults.standard
+        guard Int(floor(Date().timeIntervalSince1970 / 86400)) == day,
+              defaults.bool(forKey: key + ".shared"), defaults.integer(forKey: key + ".day") != day,
+              pendingDays[key] == nil, self.token(accountId) == token else { return }
+        pendingDays[key] = day
+        _ = self.request(path: "v1/streak/\(otherId)", method: "POST", body: ["action": "check_in"], token: token) { result in
+            self.pendingDays.removeValue(forKey: key)
+            guard defaults.bool(forKey: key + ".shared"), self.token(accountId) == token,
+                  Int(floor(Date().timeIntervalSince1970 / 86400)) == day else { return }
+            switch result {
+            case let .success(data):
+                guard let state = try? JSONDecoder().decode(AuraSharedStreak.self, from: data),
+                      state.state == .active, state.checkedInToday == true,
+                      let count = state.streak, count >= 0, let outfit = state.outfit,
+                      state.unlockedOutfits?.contains(outfit) == true else { return }
+                defaults.set(day, forKey: key + ".day")
+                NotificationCenter.default.post(name: self.streakDelivered, object: key, userInfo: ["state":state, "day":day])
+            case let .failure(error):
+                let code = (error as NSError).code
+                guard retry, code < 0 || code >= 500 else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
+                    self.reportDay(key: key, day: day, accountId: accountId, otherId: otherId, token: token, retry: false)
+                }
+            }
         }
     }
 
@@ -260,6 +313,14 @@ public enum AuraGramCloudGifts {
         }
         _ = self.creatorSessions.modify { map in map.filter { $0.key != accountId } }
         SecItemDelete(self.keychainQuery(accountId) as CFDictionary)
+        let prefix = "AuraGram.streakPet.\(PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(accountId)).toInt64())."
+        let defaults = UserDefaults.standard
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(prefix) && (key.hasSuffix(".shared") || key.hasSuffix(".day") || key.contains(".reminder")) {
+            defaults.removeObject(forKey: key)
+        }
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: self.streakDisconnected, object: prefix)
+        }
         self.clearStyles(accountId: accountId)
         _ = self.cache.modify { _ in [:] }
         NotificationCenter.default.post(name: self.changed, object: nil)

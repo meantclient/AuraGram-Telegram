@@ -26,6 +26,7 @@ struct AuraGramSettingsEnvironment {
     var onCommunity: (Bool) -> Void = { _ in }
     var onRedeem: (String,@escaping (String?) -> Void) -> Void = { _,done in done("Нужен вход в AuraGram.") }
     var onSound: (String) -> Void = { _ in }
+    var onVideoWall: () -> Void = {}
     var onBanner: () -> Void = {}
     var onUpdates: () -> Void = {}
     var cloudId: Int64 = 0
@@ -1591,6 +1592,7 @@ final class AuraGramSectionPageView: UIView {
         self.stack.addArrangedSubview(makeGroupedCard(rows:[
             self.modToggleRow(key:"revisions",icon:"pencil.and.list.clipboard",title:"История правок",subtitle:"На устройстве · только обычный текст",info:"Сохраняются замеченные версии открытых сообщений. Без секретных чатов, защищённых и исчезающих сообщений.",palette:palette),
             self.modToggleRow(key:"unreadGlow",icon:"sun.max.fill",title:"Свечение непрочитанных",subtitle:"Акцент за счётчиком",info:"Подсветка непрочитанных диалогов.",palette:palette),
+            AuraGramRowView(icon:"video.fill", title:"Видеообои", subtitle:"Личные чаты · видео и затемнение", palette:palette, onTap:{ [weak self] in self?.env.onVideoWall() }),
             self.modToggleRow(key:"parallax",icon:"move.3d",title:"Живой фон",subtitle:"Плавное движение при наклоне",info:"Эффект отключается с уменьшением движения в iOS.",palette:palette)
         ],palette:palette))
         self.choose("delay","Таймер отмены текста",["Выкл.","3 с","5 с","10 с"],palette:palette)
