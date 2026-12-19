@@ -244,6 +244,10 @@ private final class PreviewHubController: UIViewController {
         precondition(AuraOptions.displayValues(888887, "aliases").isEmpty)
         precondition(!AuraOptions.saveDisplay(888888, "phone", "invalid"))
         precondition(AuraOptions.saveDisplay(888888, "aliases", ""))
+        func hasText(_ root: UIView, _ value: String) -> Bool {
+            if (root as? UILabel)?.text == value { return true }
+            return root.subviews.contains { hasText($0, value) }
+        }
         let original = AuraOptions.visualPremium(888888)
         tap("aura.visual.premium", on: visual)
         precondition(AuraOptions.visualPremium(888888) != original)
@@ -259,6 +263,9 @@ private final class PreviewHubController: UIViewController {
         precondition(badges.isHidden)
         tap("aura.visual.mark", on: visual)
         precondition(AuraGramAppearance.modBool("hideAuraPrefix") && !AuraOptions.markVisuals)
+        precondition(hasText(visual.view, "Telegram Premium"))
+        precondition(hasText(visual.view, "Мои звёзды"))
+        precondition(!hasText(visual.view, "Aura Premium"))
         precondition(badges.configure(selected: nil, issued: [], premium: true, available: 120) > 0)
         precondition(badges.subviews.first?.accessibilityLabel == "Premium")
         tap("aura.visual.pay", on: visual)

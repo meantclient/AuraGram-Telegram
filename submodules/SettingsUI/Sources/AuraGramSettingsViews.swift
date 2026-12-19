@@ -1281,35 +1281,40 @@ final class AuraGramSectionPageView: UIView {
         let account = self.env.cloudId
         let real = AuraStarMode.real(account)
         let mark = AuraOptions.markVisuals
+        weak var premiumRow: AuraGramRowView?
+        weak var markerRow: AuraGramRowView?
+        weak var balanceCard: AuraBalanceCard?
         let premium = AuraGramRowView(
                 icon: "star.fill",
                 title: AuraOptions.markVisuals ? "Aura Premium" : "Telegram Premium",
-                subtitle: "Справа от имени в профиле",
+                subtitle: AuraOptions.visualPremium(account) ? "Подключено" : "Звезда рядом с именем",
                 switchInitial: AuraOptions.visualPremium(account),
                 palette: palette,
                 onToggle: { [weak self] on in
                     guard let self else { return }
+                    guard self.env.cloudId == account else { return }
                     AuraOptions.setVisualPremium(account, on)
+                    premiumRow?.updateLabels(subtitle: on ? "Подключено" : "Звезда рядом с именем")
                     AuraGramCosmetics.updateProfile(for: self.env.username) {
                         $0.fakePremium = on
                         $0.premiumOverride = on
                     }
                 }
             )
+        premiumRow = premium
         premium.accessibilityIdentifier = "aura.visual.premium"
         let marker = AuraGramRowView(
             icon: "sparkles", title: "Обозначать Ауру",
             subtitle: mark ? "Пометка на Premium, звёздах и подарках" : "Оформление Telegram",
             switchInitial: mark, palette: palette, onToggle: { [weak self] value in
-                AuraGramAppearance.setModBool("hideAuraPrefix", !value)
                 guard let self else { return }
-                if AuraOptions.motion {
-                    let change = CATransition()
-                    change.type = .fade
-                    change.duration = 0.21
-                    self.stack.layer.add(change, forKey: "aura.mark")
-                }
-                self.rebuild()
+                AuraGramAppearance.setModBool("hideAuraPrefix", !value)
+                premiumRow?.updateLabels(title: value ? "Aura Premium" : "Telegram Premium")
+                markerRow?.updateLabels(subtitle: value ? "Пометка на Premium, звёздах и подарках" : "Оформление Telegram")
+                balanceCard?.setMarked(value)
+                UIView.animate(withDuration: AuraOptions.motion ? 0.22 : 0, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: {
+                    self.stack.layoutIfNeeded()
+                })
             })
         let payment = AuraGramRowView(
             icon: "star.circle.fill", title: "Тратить настоящие звёзды",
@@ -1340,6 +1345,7 @@ final class AuraGramSectionPageView: UIView {
                 guard let self else { return }
                 showInfoSheet(title: "Покупки за звёзды", message: "В режиме примерки заказы, подарки, платные реакции и сообщения не отправляются. Доступ к материалам и подпискам не меняется. Действующие подписки могут продлеваться автоматически. Настройка действует для этого аккаунта на этом устройстве.", env: self.env)
             })
+        markerRow = marker
         marker.accessibilityIdentifier = "aura.visual.mark"
         payment.accessibilityIdentifier = "aura.visual.pay"
         if let old = AuraGramCosmetics.profile(for: self.env.username).fakeStarsDisplay {
@@ -1347,11 +1353,12 @@ final class AuraGramSectionPageView: UIView {
         }
         if !real {
             let balance = AuraBalanceCard(amount: AuraStarMode.balance(account), marked: mark, palette: palette)
+            balanceCard = balance
             balance.accessibilityIdentifier = "aura.visual.balance"
             balance.addAction(UIAction { [weak self] _ in
                 guard let self, account > 0, self.env.cloudId == account else { return }
                 let editor = AuraBalanceEditor(amount: AuraStarMode.balance(account), palette: palette)
-                self.env.onPresent(AuraGramModalAlertController(title: mark ? "Баланс Ауры" : "Мои звёзды",
+                self.env.onPresent(AuraGramModalAlertController(title: AuraOptions.markVisuals ? "Баланс Ауры" : "Мои звёзды",
                     message: "Сумма для примерки подарков. Баланс Telegram не изменится.",
                     bodyView: editor, actions: [
                         ("Сохранить", true, false, { [weak self] in

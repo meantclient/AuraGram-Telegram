@@ -103,3 +103,6 @@ Check that the welcome button returns to full size, the ornament turns while the
 ## #42 planned capture
 In the dock film, compare glass, material and Nothing. Glass should let the chat pass through both platters with a thin light edge, retain a detached gear and show no black footer. Material should remain opaque. Watch the highlight follow the active label without squeezing the icon.
 In the settings film, expect the existing style selector followed by an Appearance tile instead of Streamer. The badges landing page has two tabs and exactly three actions. Visual Premium must toggle twice without altering real spending. The account display fields should stay separate from the gift actions. Watch for title clipping and unexpected content jumps. This fixture does not test Telegram purchases or a live server.
+
+## #43 planned capture
+In Visual, verify that Premium can be turned on and off, that switching the Aura label changes the caption and title without two pages overlapping, and cancelling a purchase keeps spending off. Check the custom dialog entrance and exit and the separate gear in the dock movie. The fixture cannot test a live conversation, system notifications or two accounts.

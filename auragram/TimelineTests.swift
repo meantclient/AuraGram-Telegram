@@ -5,6 +5,10 @@ import Foundation
 @main
 struct TimelineTests {
     static func main() throws {
+        let utc = Date(timeIntervalSince1970: 86400)
+        precondition(AuraTimeline.reminderTime(now: utc, sentToday: false, hoursBeforeReset: 3).timeIntervalSince(utc) == 75600)
+        precondition(AuraTimeline.reminderTime(now: utc, sentToday: true, hoursBeforeReset: 1).timeIntervalSince(utc) == 169200)
+        precondition(AuraTimeline.reminderTime(now: utc.addingTimeInterval(85000), sentToday: false, hoursBeforeReset: 3).timeIntervalSince(utc) == 85060)
         var state = AuraTimeline()
         let midday = Date(timeIntervalSince1970: 1759348800)
         let today = AuraTimeline.day(midday)

@@ -285,6 +285,12 @@ final class AuraGramRowView: UIControl {
     var onTap: (() -> Void)?
     var onInfoTap: (() -> Void)?
     private let infoButton = UIButton(type: .system)
+    private weak var liveTitle: UILabel?
+    private weak var liveSubtitle: UILabel?
+    func updateLabels(title: String? = nil, subtitle: String? = nil) {
+        if let title { liveTitle?.text = title }
+        if let subtitle { liveSubtitle?.text = subtitle }
+    }
     private var toggleControl: AuraGramSwitch?
 
     init(
@@ -327,9 +333,11 @@ final class AuraGramRowView: UIControl {
 
         let titleLabel = AuraGramUI.label(title, size: 16, weight: .semibold, color: palette.primaryText, lines: 0)
         textStack.addArrangedSubview(titleLabel)
+        liveTitle = titleLabel
         if let subtitle, !subtitle.isEmpty {
             let subLabel = AuraGramUI.label(subtitle, size: 13, weight: .regular, color: palette.secondaryText, lines: 0)
             textStack.addArrangedSubview(subLabel)
+            liveSubtitle = subLabel
         }
 
         let trailingStack = UIStackView()
@@ -807,6 +815,12 @@ final class AuraChatStyleEditor: UIStackView {
 
 
 final class AuraBalanceCard: UIControl {
+    private weak var captionLabel: UILabel?
+    func setMarked(_ marked: Bool) {
+        let name = marked ? "Баланс Ауры" : "Мои звёзды"
+        captionLabel?.text = name
+        accessibilityLabel = name
+    }
     private let glow = CAGradientLayer()
 
     init(amount: Int64, marked: Bool, palette: AuraGramThemePalette) {
@@ -833,6 +847,7 @@ final class AuraBalanceCard: UIControl {
         star.layer.shadowOffset = .zero
         star.layer.shadowOpacity = 0.34
         let label = AuraGramUI.label(caption, size: 14, weight: .medium, color: palette.secondaryText, lines: 1)
+        captionLabel = label
         let value = AuraGramUI.label(formatted, size: 26, weight: .bold, color: palette.primaryText, lines: 1)
         value.adjustsFontSizeToFitWidth = true
         value.minimumScaleFactor = 0.62

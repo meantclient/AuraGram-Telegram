@@ -615,7 +615,9 @@ public final class AuraDialog: UIViewController {
         let accent = AuraGramAppearance.effectiveAccent
         shade.backgroundColor = UIColor.black.withAlphaComponent(0.59)
         shade.addAction(UIAction { [weak self] _ in self?.finish(nil) }, for: .touchUpInside)
-        card.backgroundColor = colors.card.withAlphaComponent(1)
+        let glass = AuraGramAppearance.style == .liquidGlass && !UIAccessibility.isReduceTransparencyEnabled
+        card.backgroundColor = colors.card.withAlphaComponent(glass ? 0.32 : 1)
+        if glass { AuraOptions.glass(card, radius: 30) }
         card.layer.cornerRadius = 30
         card.layer.cornerCurve = .continuous
         card.layer.borderColor = colors.separator.cgColor
@@ -776,6 +778,10 @@ public final class AuraPanelNavigation: UINavigationController {
         bar.backgroundColor = colors.backgroundBottom
         bar.shadowColor = .clear
         bar.titleTextAttributes = [.font: AuraRowStyle.font(18, weight: .bold), .foregroundColor: colors.primaryText]
+        navigationBar.standardAppearance = bar
+        navigationBar.scrollEdgeAppearance = bar
+        navigationBar.compactAppearance = bar
+        panel.navigationItem.backButtonDisplayMode = .minimal
         panel.navigationItem.standardAppearance = bar
         panel.navigationItem.scrollEdgeAppearance = bar
         panel.navigationItem.compactAppearance = bar

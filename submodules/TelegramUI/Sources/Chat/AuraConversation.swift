@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import UIKit
 import LocalAuthentication
+import UserNotifications
 import AudioToolbox
 import AVFoundation
 import Display
@@ -35,6 +36,7 @@ final class AuraConversation: NSObject {
     private var lastBatch = Date.distantPast
     private let flame = UIButton(type:.system)
     private var sharedTask: URLSessionDataTask?
+    private weak var toolsPage: AuraChatTools?
     private var sharedDay: Int?
     private var shared: AuraSharedStreak?
     private var lastSentDay: Int?
@@ -52,8 +54,19 @@ final class AuraConversation: NSObject {
     private func acceptShared(_ state: AuraSharedStreak, peer: EnginePeer.Id, day: Int) {
         guard self.peer == peer else { return }
         UserDefaults.standard.set(state.state != .inactive, forKey: streakPetKey(for: peer) + ".shared")
+        let changed = sharedDay != day || shared != state || toolsPage?.pair != state
         shared = state
         sharedDay = day
+        if changed, let page = toolsPage {
+            page.pair = state
+            page.renderChart()
+        }
+        let reminderKey = streakPetKey(for: peer) + ".reminder"
+        if state.state == .inactive {
+            AuraStreakReminder.cancel(reminderKey)
+        } else if state.state == .active {
+            AuraStreakReminder.schedule(reminderKey, sent: state.checkedInToday == true)
+        }
         nextSync = Date().addingTimeInterval(state.state == .active && state.checkedInToday == false && lastSentDay == day ? 0 : 60)
         update()
     }
@@ -222,32 +235,38 @@ final class AuraConversation: NSObject {
         request?.dispose()
         generation += 1
         loading = false
+        toolsPage?.isCounting = false
     }
     // A user-initiated batch is bounded. Stop on dismissal, background, or a request failure.
     private func older(_ page:AuraChatTools, remaining:Int, generation:Int) {
         guard self.generation == generation, active, let owner, let peer, let offset = nextPage, cover == nil else { return }
         page.title = "Подсчёт · \(timeline.count)"
         loading = true
+        page.isCounting = true
         request?.dispose()
         request = (AuraHistory.page(account:owner.context.account,peerId:peer,before:offset) |> deliverOnMainQueue).start(next:{ [weak self,weak page] result in
             guard let self, self.generation == generation else { return }
             guard let page, page.viewIfLoaded?.window != nil else { self.stopHistory(); return }
             guard let result else { self.stopHistory(); page.title = "Пауза · попробуй позже"; return }
             for row in result.entries {
+                if self.timeline.count >= 30000 { break }
                 if self.timeline.record(id:row.id,date:Date(timeIntervalSince1970:Double(row.timestamp)),incoming:row.incoming) { self.dirty = true }
             }
             self.nextPage = result.next.flatMap { offset == 0 || $0 < offset ? $0 : nil }
             self.update()
+            page.canContinue = self.nextPage != nil && self.timeline.count < 30000
             page.days = self.timeline.days
             page.count = self.timeline.streak(today:AuraTimeline.day(Date()))
-            page.renderChart()
-            if remaining > 1, self.nextPage != nil, self.timeline.count < 30000 {
+            let more = remaining > 1 && page.canContinue
+            if !more || remaining % 5 == 0 { page.renderChart() }
+            if more {
                 DispatchQueue.main.asyncAfter(deadline:.now()+0.85) { [weak self, weak page] in
                     guard let page else { self?.stopHistory(); return }
                     self?.older(page,remaining:remaining-1,generation:generation)
                 }
             } else {
                 self.loading = false
+                page.isCounting = false
                 self.flush()
                 page.title = self.nextPage == nil ? "До начала переписки" : "Учтено · \(self.timeline.count)"
             }
@@ -404,6 +423,21 @@ final class AuraConversation: NSObject {
         scan()
         let id = peer.toInt64()
         let page = AuraChatTools(style:.insetGrouped)
+        toolsPage = page
+        page.pair = shared
+        page.canContinue = nextPage != nil && timeline.count < 30000
+        page.toggleCount = { [weak self, weak page] in
+            guard let self, let page, self.peer == peer, self.cover == nil else { return }
+            if self.loading {
+                self.stopHistory()
+                self.flush()
+                page.renderChart()
+                page.title = "Пауза · \(self.timeline.count)"
+            } else if page.canContinue {
+                self.stopHistory()
+                self.older(page, remaining: 300, generation: self.generation)
+            }
+        }
         let favorite = AuraContacts.favorites(account)[String(id)] != nil
         let user = owner.presentationInterfaceState.renderedPeer?.peer as? TelegramUser
         let name = user?.firstName ?? user?.lastName ?? user?.username ?? "Чат"
@@ -483,6 +517,11 @@ final class AuraConversation: NSObject {
                 body.isSelectable = true
                 body.font = .preferredFont(forTextStyle:.body)
                 body.text = history
+                let colors = AuraRowStyle(AuraGramAppearance.style)
+                body.backgroundColor = colors.backgroundBottom
+                body.textColor = colors.primaryText
+                body.tintColor = AuraGramAppearance.effectiveAccent
+                body.font = AuraRowStyle.font(17)
                 viewer.view = body
                 page?.navigationController?.pushViewController(viewer,animated:true)
             }))
@@ -497,6 +536,40 @@ final class AuraConversation: NSObject {
     }
 }
 
+
+private enum AuraStreakReminder {
+    static func cancel(_ key: String) {
+        UserDefaults.standard.removeObject(forKey: key)
+        UserDefaults.standard.removeObject(forKey: key + ".ticket")
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [key])
+    }
+
+    static func schedule(_ key: String, sent: Bool, failed: (() -> Void)? = nil) {
+        let defaults = UserDefaults.standard
+        let hours = defaults.integer(forKey: key)
+        guard hours == 1 || hours == 3 else { return }
+        let now = Date()
+        let ticket = "\(Int(floor(now.timeIntervalSince1970 / 86400)) + (sent ? 1 : 0))-\(hours)"
+        guard defaults.string(forKey: key + ".ticket") != ticket else { return }
+        let target = AuraTimeline.reminderTime(now: now, sentToday: sent, hoursBeforeReset: hours)
+        let interval = target.timeIntervalSince(now)
+        guard interval > 1 else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Огонёк"
+        content.body = "Проверьте общую серию до конца дня."
+        content.sound = .default
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
+        defaults.set(ticket, forKey: key + ".ticket")
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: key, content: content, trigger: trigger)) { error in
+            guard error != nil else { return }
+            DispatchQueue.main.async {
+                guard defaults.string(forKey: key + ".ticket") == ticket else { return }
+                cancel(key)
+                failed?()
+            }
+        }
+    }
+}
 
 private final class AuraStreakPetController: UITableViewController {
     private enum Outfit: String, CaseIterable {
@@ -552,6 +625,8 @@ private final class AuraStreakPetController: UITableViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "Питомец серии"
+        tableView.backgroundColor = AuraRowStyle(AuraGramAppearance.style).backgroundBottom
+        tableView.tintColor = AuraGramAppearance.effectiveAccent
         sharedMode = sharedRequest != nil && UserDefaults.standard.bool(forKey: settingsKey + ".shared")
         tableView.rowHeight = UITableView.automaticDimension
         tableView.estimatedRowHeight = 60
@@ -663,7 +738,7 @@ private final class AuraStreakPetController: UITableViewController {
         }
     }
 
-    private enum SharedRow { case mode, refresh, consent, revoke }
+    private enum SharedRow { case mode, refresh, consent, revoke, reminder }
     private var sharedRows: [SharedRow] {
         guard sharedRequest != nil else { return [] }
         guard sharedMode else { return [.mode] }
@@ -671,7 +746,7 @@ private final class AuraStreakPetController: UITableViewController {
         switch sharedState.state {
         case .inactive: return [.mode, .consent, .refresh]
         case .pending: return [.mode, .revoke, .refresh]
-        case .active: return [.mode, .revoke, .refresh]
+        case .active: return [.reminder, .refresh, .mode, .revoke]
         }
     }
 
@@ -681,6 +756,37 @@ private final class AuraStreakPetController: UITableViewController {
             ("Отмена", false, false, nil)
         ])
         present(alert, animated: AuraOptions.motion)
+    }
+
+    private func reminders() {
+        let key = settingsKey + ".reminder"
+        let dialog = AuraDialog(title: "Напоминание об огоньке", message: "После синхронизации поставим одно напоминание до полуночи UTC. Если вы уже написали, напомним завтра. Имя и текст чата останутся скрыты.")
+        for hours in [3, 1] {
+            dialog.addAction(AuraDialogAction(title: hours == 3 ? "За 3 часа" : "За час", style: .default) { [weak self] _ in
+                UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
+                    DispatchQueue.main.async {
+                        guard let self, let state = self.activeSharedState else { return }
+                        let failed: () -> Void = { [weak self] in
+                            self?.sharedError = "Напоминание не установлено. Проверьте разрешение на уведомления в настройках iPhone."
+                            self?.tableView.reloadData()
+                        }
+                        AuraStreakReminder.cancel(key)
+                        guard granted else { failed(); return }
+                        UserDefaults.standard.set(hours, forKey: key)
+                        AuraStreakReminder.schedule(key, sent: state.checkedInToday == true, failed: failed)
+                        self.sharedError = nil
+                        self.tableView.reloadData()
+                    }
+                }
+            })
+        }
+        dialog.addAction(AuraDialogAction(title: "Выключить", style: .destructive) { [weak self] _ in
+            AuraStreakReminder.cancel(key)
+            self?.sharedError = nil
+            self?.tableView.reloadData()
+        })
+        dialog.addAction(AuraDialogAction(title: "Отмена", style: .cancel))
+        present(dialog, animated: false)
     }
 
     private func selectShared(_ row: SharedRow) {
@@ -700,6 +806,7 @@ private final class AuraStreakPetController: UITableViewController {
                     self.loadShared()
                 }
             }
+        case .reminder: reminders()
         case .refresh: loadShared()
         case .consent:
             confirmShared(title: "Подключить общую серию?", message: "Общий питомец появится только после согласия обоих. Когда оба напишут в чат за день по UTC, серия продлится автоматически. На сервер передаётся факт отправки за день без текста и вложений. Наряд общий.", button: "Подключить") { [weak self] in
@@ -714,6 +821,9 @@ private final class AuraStreakPetController: UITableViewController {
 
     private func sharedTitle(_ row: SharedRow) -> String {
         switch row {
+        case .reminder:
+            let lead = UserDefaults.standard.integer(forKey: settingsKey + ".reminder")
+            return lead == 0 ? "Настроить напоминание" : (lead == 1 ? "Напомнить за час" : "Напомнить за 3 часа")
         case .mode: return sharedMode ? "К локальному питомцу" : "Открыть общую серию"
         case .refresh: return sharedLoading ? "Загрузка…" : "Обновить статус"
         case .consent: return "Согласиться на общую серию"
@@ -763,6 +873,17 @@ private final class AuraStreakPetController: UITableViewController {
         if indexPath.section == 1 {
             let row = sharedRows[indexPath.row]
             let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
+            cell.backgroundColor = AuraRowStyle(AuraGramAppearance.style).card
+            let symbol: String
+            switch row {
+            case .mode: symbol = "person.2.fill"
+            case .refresh: symbol = "arrow.clockwise"
+            case .consent: symbol = "checkmark.circle.fill"
+            case .revoke: symbol = "xmark.circle"
+            case .reminder: symbol = "bell.fill"
+            }
+            cell.imageView?.image = UIImage(systemName: symbol)
+            cell.imageView?.tintColor = row == .revoke ? .systemRed : AuraGramAppearance.effectiveAccent
             cell.textLabel?.text = sharedTitle(row)
             cell.textLabel?.numberOfLines = 0
             cell.textLabel?.font = .preferredFont(forTextStyle: .body)
@@ -775,6 +896,9 @@ private final class AuraStreakPetController: UITableViewController {
         }
         let item = Outfit.allCases[indexPath.row]
         let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
+        cell.backgroundColor = AuraRowStyle(AuraGramAppearance.style).card
+        cell.imageView?.image = UIImage(systemName: item == .ember ? "flame.fill" : item == .cap ? "snowflake" : "sparkles")
+        cell.imageView?.tintColor = outfitAvailable(item) ? .systemOrange : .secondaryLabel
         let available = outfitAvailable(item)
         cell.textLabel?.text = item.title
         cell.textLabel?.numberOfLines = 0
@@ -901,17 +1025,30 @@ private final class AuraChatTools: UITableViewController {
     }
     var rows: [Row] = []
     var messages: [Row] = []
+    var pair: AuraSharedStreak?
     var count = 0
     var days: [Int:AuraTimeline.Day] = [:]
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "Переписка"
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.estimatedRowHeight = 56
+        tableView.cellLayoutMarginsFollowReadableWidth = true
         navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem:.done,target:self,action:#selector(close))
         renderChart()
     }
+    var toggleCount: (() -> Void)?
+    var isCounting = false { didSet { updateCounter() } }
+    var canContinue = true { didSet { updateCounter() } }
+    private weak var counter: UIButton?
+    private func updateCounter() {
+        let title = isCounting ? "Приостановить подсчёт" : canContinue ? "Загрузить историю до 30 000" : "Подсчёт завершён"
+        counter?.setTitle(title, for: .normal)
+        counter?.isEnabled = canContinue || isCounting
+    }
     private var chartSpan = 1
     func renderChart(animated: Bool = false) {
-        let header = UIView(frame:CGRect(x:0,y:0,width:view.bounds.width,height:224))
+        let header = UIView(frame:CGRect(x:0,y:0,width:tableView.bounds.width,height:224))
         let stack = UIStackView()
         stack.axis = .vertical
         stack.spacing = 8
@@ -928,14 +1065,44 @@ private final class AuraChatTools: UITableViewController {
         }
         let day = AuraTimeline.day(Date())
         let today = days[day]
-        label(count >= 3 ? "🔥 Серия · \(count) дн." : "До огонька · \(3-count) дн.",23,.label)
-        label(today?.both == true ? "Сегодня вы оба ответили" : (today?.sent ?? 0) > 0 ? "Осталось дождаться ответа" : "Для серии пишите друг другу каждый день",14,.secondaryLabel)
+        let active = pair?.state == .active
+        let count = active ? (pair?.streak ?? 0) : self.count
+        let theme = AuraRowStyle(AuraGramAppearance.style)
+        let warm = UIColor(red: 1, green: 0.62, blue: 0.22, alpha: 1)
+        let card = UIStackView()
+        card.axis = .vertical
+        card.spacing = 7
+        card.isLayoutMarginsRelativeArrangement = true
+        card.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 16, leading: 16, bottom: 18, trailing: 16)
+        card.backgroundColor = theme.card
+        card.layer.cornerRadius = 24
+        card.layer.cornerCurve = .continuous
+        stack.addArrangedSubview(card)
+        func line(_ value:String,_ size:CGFloat,_ color:UIColor) {
+            let item = UILabel()
+            item.numberOfLines = 0
+            item.text = value
+            item.textColor = color
+            item.font = AuraRowStyle.font(size, weight: size >= 20 ? .bold : .semibold)
+            card.addArrangedSubview(item)
+        }
+        line(active ? "ОБЩАЯ СЕРИЯ" : pair?.state == .pending ? "ЖДЁМ СОГЛАСИЯ СОБЕСЕДНИКА" : "ПО ИСТОРИИ ЧАТА", 12, warm)
+        line(count >= 3 ? "🔥 Серия · \(count) дн." : "До огонька · \(3-count) дн.",25,theme.primaryText)
+        if active {
+            let reset = Date(timeIntervalSince1970: (floor(Date().timeIntervalSince1970 / 86400) + 1) * 86400)
+            let time = DateFormatter.localizedString(from: reset, dateStyle: .none, timeStyle: .short)
+            line(pair?.checkedInToday == true ? "Ваше сообщение зачтено. Для серии важен ответ обоих." : "Обменяйтесь сообщениями до \(time) по вашему времени.",14,theme.secondaryText)
+        } else {
+            line(today?.both == true ? "Сегодня вы оба ответили" : (today?.sent ?? 0) > 0 ? "Осталось дождаться ответа" : "Пишите друг другу каждый день",14,theme.secondaryText)
+        }
         let goal = [3, 7, 14, 30, 50, 100, 200, 365].first(where: { $0 > count }) ?? (count / 100 + 1) * 100
-        label("Следующая цель · \(count) из \(goal) дней", 13, .secondaryLabel)
+        line("Следующая цель · \(count) из \(goal) дней", 13, .secondaryLabel)
         let progress = UIProgressView(progressViewStyle: .default)
         progress.progressTintColor = count < 7 ? .systemOrange : (count < 30 ? .systemRed : .systemPurple)
         progress.setProgress(Float(count) / Float(goal), animated: AuraOptions.motion)
-        stack.addArrangedSubview(progress)
+        card.addArrangedSubview(progress)
+        stack.setCustomSpacing(20, after: card)
+        label("Активность в чате", 18, theme.primaryText)
         let picker = UIStackView()
         picker.spacing = 6
         picker.distribution = .fillEqually
@@ -1018,6 +1185,17 @@ private final class AuraChatTools: UITableViewController {
         label("\(caption) · нажми для подробностей", 12, .secondaryLabel)
         label("За период  ↑ \(buckets.reduce(0) { $0 + $1.sent })   ↓ \(buckets.reduce(0) { $0 + $1.received })", 14, .secondaryLabel)
         label("Дней общения \(days.count)   ↑ \(days.values.reduce(0){ $0+$1.sent })   ↓ \(days.values.reduce(0){ $0+$1.received })",16,.label)
+        let more = UIButton(type: .system)
+        more.backgroundColor = AuraGramAppearance.effectiveAccent.withAlphaComponent(0.13)
+        more.tintColor = AuraGramAppearance.effectiveAccent
+        more.titleLabel?.font = AuraRowStyle.font(15, weight: .semibold)
+        more.titleLabel?.adjustsFontSizeToFitWidth = true
+        more.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        more.layer.cornerRadius = 16
+        more.addAction(UIAction { [weak self] _ in self?.toggleCount?() }, for: .touchUpInside)
+        stack.addArrangedSubview(more)
+        counter = more
+        updateCounter()
         let required = stack.systemLayoutSizeFitting(CGSize(width: stack.bounds.width, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
         header.frame.size.height = ceil(required.height) + 22
         stack.frame = header.bounds.insetBy(dx: 22, dy: 8)
@@ -1026,7 +1204,7 @@ private final class AuraChatTools: UITableViewController {
     @objc private func close() { dismiss(animated:true) }
     override func numberOfSections(in tableView:UITableView) -> Int { messages.isEmpty ? 1 : 2 }
     override func tableView(_ tableView:UITableView,titleForFooterInSection section:Int) -> String? {
-        section == 0 ? "Сначала учитываются 100 последних и просмотренные. Подгружай предыдущие порциями до 1000. Всего до 30 000 сообщений на устройстве. Защита входа использует биометрию или код iPhone. Текст скрыт из общего поиска и баннеров внутри приложения. Системные уведомления настраиваются отдельно." : nil
+        section == 0 ? "График учитывает до 30 000 загруженных сообщений. При открытии добавляется до 1 000 более ранних сообщений. Уведомления iPhone настраиваются отдельно." : nil
     }
     override func tableView(_ tableView:UITableView,titleForHeaderInSection section:Int) -> String? {
         section == 1 ? "На экране · выделение текста и правки" : nil
@@ -1035,6 +1213,12 @@ private final class AuraChatTools: UITableViewController {
     override func tableView(_ tableView:UITableView,cellForRowAt indexPath:IndexPath) -> UITableViewCell {
         let row = (indexPath.section == 0 ? rows : messages)[indexPath.row]
         let cell = UITableViewCell(style:.default,reuseIdentifier:nil)
+        let colors = AuraRowStyle(AuraGramAppearance.style)
+        cell.backgroundColor = colors.card
+        cell.textLabel?.font = AuraRowStyle.font(16, weight: .semibold)
+        cell.textLabel?.textColor = row.0 == "trash" ? .systemRed : colors.primaryText
+        cell.textLabel?.numberOfLines = indexPath.section == 0 ? 0 : 2
+        cell.imageView?.tintColor = row.0 == "trash" ? .systemRed : AuraGramAppearance.effectiveAccent
         cell.textLabel?.text = row.1
         cell.imageView?.image = UIImage(systemName:row.0)
         cell.accessoryType = .disclosureIndicator

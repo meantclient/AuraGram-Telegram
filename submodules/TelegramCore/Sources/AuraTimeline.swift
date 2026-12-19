@@ -17,6 +17,14 @@ public struct AuraTimeline: Codable {
     public private(set) var days: [Int:Day] = [:]
     public init() {}
 
+    /// One notification at most. Only schedule tomorrow after today's send.
+    public static func reminderTime(now: Date, sentToday: Bool, hoursBeforeReset: Int) -> Date {
+        let start = floor(now.timeIntervalSince1970 / 86400) * 86400
+        let lead = Double(min(12, max(1, hoursBeforeReset))) * 3600
+        let reset = start + (sentToday ? 172800 : 86400)
+        return Date(timeIntervalSince1970: min(reset - 1, max(now.timeIntervalSince1970 + 60, reset - lead)))
+    }
+
     public static func day(_ date: Date, zone: TimeZone = .current) -> Int {
         return Int(floor((date.timeIntervalSince1970 + Double(zone.secondsFromGMT(for:date))) / 86400.0))
     }
