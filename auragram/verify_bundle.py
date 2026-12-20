@@ -60,6 +60,24 @@ def macho_platforms(stream, offset=0):
     return platforms
 
 
+def check_loader(asset):
+    if asset.read(8) != b'\x89PNG\r\n\x1a\n':
+        raise ValueError('Invalid loader PNG signature')
+    chunk = asset.read(8)
+    # Xcode can add its CgBI chunk before IHDR when optimizing app resources.
+    if chunk[4:] == b'CgBI':
+        length = struct.unpack('>I', chunk[:4])[0]
+        if length > 1024:
+            raise ValueError('Invalid CgBI chunk')
+        asset.read(length + 4)
+        chunk = asset.read(8)
+    if chunk != struct.pack('>I4s', 13, b'IHDR'):
+        raise ValueError(f'Missing loader IHDR ({chunk.hex()})')
+    dimensions = asset.read(8)
+    if dimensions != struct.pack('>II', 1728, 1536):
+        raise ValueError(f'Unexpected Aura loader dimensions ({dimensions.hex()})')
+
+
 def verify(path, expected_platform=None):
     with zipfile.ZipFile(path) as archive:
         names = archive.namelist()
@@ -77,9 +95,7 @@ def verify(path, expected_platform=None):
         if loader not in names:
             raise ValueError('Missing Aura loader atlas')
         with archive.open(loader) as asset:
-            header = asset.read(24)
-        if len(header) != 24 or not header.startswith(b'\x89PNG\r\n\x1a\n') or struct.unpack('>II', header[16:]) != (1728, 1536):
-            raise ValueError('Unexpected Aura loader dimensions')
+            check_loader(asset)
         binaries = {}
         if expected_platform:
             plist_platform, binary_platform = {'device': ('iPhoneOS', 2), 'simulator': ('iPhoneSimulator', 7)}[expected_platform]

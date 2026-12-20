@@ -7,7 +7,11 @@ import struct
 import tempfile
 import unittest
 import zipfile
-from verify_bundle import macho_platforms, verify
+from verify_bundle import check_loader, macho_platforms, verify
+
+
+def loader_header(prefix=b'', width=1728):
+    return b'\x89PNG\r\n\x1a\n' + prefix + struct.pack('>I4sII', 13, b'IHDR', width, 1536)
 
 
 def binary(platform):
@@ -15,6 +19,14 @@ def binary(platform):
 
 
 class PlatformTests(unittest.TestCase):
+    def test_xcode_png_optimization(self):
+        cgbi = struct.pack('>I4sII', 4, b'CgBI', 0x50002002, 0)
+        check_loader(io.BytesIO(loader_header(cgbi)))
+        with self.assertRaisesRegex(ValueError, 'dimensions'):
+            check_loader(io.BytesIO(loader_header(cgbi, 864)))
+        with self.assertRaisesRegex(ValueError, 'IHDR'):
+            check_loader(io.BytesIO(loader_header(cgbi)[:21]))
+
     def test_arm64_platform_is_not_cpu_architecture(self):
         self.assertEqual(macho_platforms(io.BytesIO(binary(2))), [2])
         self.assertEqual(macho_platforms(io.BytesIO(binary(7))), [7])
@@ -40,7 +52,7 @@ class PlatformTests(unittest.TestCase):
                 with zipfile.ZipFile(path, 'w') as archive:
                     archive.writestr('Payload/AuraGram.app/Info.plist', plistlib.dumps(info))
                     archive.writestr('Payload/AuraGram.app/AuraGramLogo.jpg', b'logo')
-                    archive.writestr('Payload/AuraGram.app/aura_loader.png', b'\x89PNG\r\n\x1a\n' + bytes(8) + struct.pack('>II', 1728, 1536))
+                    archive.writestr('Payload/AuraGram.app/aura_loader.png', loader_header())
                     archive.writestr('Payload/AuraGram.app/AuraGram', binary(2))
                     archive.writestr('Payload/AuraGram.app/Frameworks/Core.framework/Core', binary(framework_platform))
                 if framework_platform == 7:
