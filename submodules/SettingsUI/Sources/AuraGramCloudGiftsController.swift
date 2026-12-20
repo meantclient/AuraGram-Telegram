@@ -33,7 +33,14 @@ final class AuraGramCloudGiftsController: UIViewController {
     private let tryAgain = UIButton(type: .system)
     private let historyMore = UIButton(type: .system)
     private var requestedIssue = false
-    private var isCreator = false
+    private var creatorRole = false
+    private var isCreator: Bool {
+        #if AURAGRAM_PREVIEW
+        return creatorRole
+        #else
+        return creatorRole && AuraGramCosmetics.isAdmin(username: username) && AuraGramCloudGifts.hasCreatorSession(accountId)
+        #endif
+    }
     private var cursor: Int64?
     private var listRequest: URLSessionDataTask?
     private var listGeneration = 0
@@ -374,9 +381,12 @@ final class AuraGramCloudGiftsController: UIViewController {
         self.connected = connected
         self.publish.isHidden = !connected
         self.unpublish.isHidden = !connected
-        self.isCreator = admin
+        self.creatorRole = connected && admin
+        let permitted = self.isCreator
+        self.creator.isUserInteractionEnabled = permitted
+        self.issue.isEnabled = permitted
         #if !AURAGRAM_PREVIEW
-        if admin {
+        if permitted {
             AuraGramCloudGifts.dashboard(self.accountId) { [weak self] result in
                 guard let self, case let .success(data) = result, data.creator, !data.collections.isEmpty else { return }
                 self.collectionButton.isHidden = false
@@ -391,8 +401,8 @@ final class AuraGramCloudGiftsController: UIViewController {
         }
         #endif
         self.tryAgain.isHidden = true
-        self.tabs.isHidden = !admin
-        self.tabs.selectedSegmentIndex = admin && self.requestedIssue ? 1 : 0
+        self.tabs.isHidden = !permitted
+        self.tabs.selectedSegmentIndex = permitted && self.requestedIssue ? 1 : 0
         self.switchTab()
         UIView.performWithoutAnimation {
             self.connect.setTitle(connected ? "Отключить аккаунт" : "Подключить через @auraloginbot", for: .normal)
@@ -524,6 +534,9 @@ final class AuraGramCloudGiftsController: UIViewController {
         #if !AURAGRAM_PREVIEW
         guard var style = AuraGramCosmetics.style(for: self.username) else { return }
         var message = "Рамка, цвет имени, эффекты, подпись, звёзды и выбранное украшение будут видны другим пользователям AuraGram."
+        if let frame = style.frame, !(UserDefaults.standard.stringArray(forKey: "auragram.earned.\(self.accountId)") ?? []).contains("frame." + frame) {
+            style.frame = nil
+        }
         if !self.isCreator, let badge = style.badge, !(UserDefaults.standard.stringArray(forKey:"auragram.earned.\(self.accountId)") ?? []).contains(badge) {
             style.badge = nil
             message += "\nВыбранный значок пока не подтверждён сервером. Опубликовать остальные изменения?"

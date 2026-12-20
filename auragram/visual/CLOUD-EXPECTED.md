@@ -109,3 +109,6 @@ In Visual, verify that Premium can be turned on and off, that switching the Aura
 
 ## #44 planned capture
 Check chat settings for proper spacing and the new video wallpaper row beside the parallax preference. Confirm that changing the Aura label keeps the balance card and Premium row aligned. Verify the detached gear in dock transitions. Wallpaper playback, cloud restoration and background delivery require the full iPhone app.
+
+## #45 planned capture
+Check the separate Interface and profile appearance entries, Visual without duplicate avatar controls, badge preview and compressed names. Check dock transitions and the creator fixture. Actual photo selection, account permissions, chat reuse and real profile geometry require on-device verification.

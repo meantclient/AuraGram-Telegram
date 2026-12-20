@@ -6016,11 +6016,21 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     }
                     let glow = isAuraCard && unreadCount.unread && !unreadCount.muted && AuraGramAppearance.modBool("unreadGlow")
                     let glowLayer = strongSelf.badgeNode.layer
-                    glowLayer.shadowOpacity = glow ? 0.75 : 0
+                    let wasGlowing = glowLayer.shadowOpacity > 0
+                    glowLayer.shadowOpacity = glow ? 0.58 : 0
+                    if !glow || !AuraOptions.motion {
+                        glowLayer.removeAnimation(forKey: "aura.unread")
+                    } else if !wasGlowing {
+                        let pulse = CAKeyframeAnimation(keyPath: "shadowOpacity")
+                        pulse.values = [0.12, 0.85, 0.58]
+                        pulse.duration = 0.52
+                        pulse.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeInEaseOut)]
+                        glowLayer.add(pulse, forKey: "aura.unread")
+                    }
                     if glow {
                         glowLayer.shadowColor = AuraRowStyle.glowColor.cgColor
                         glowLayer.shadowOffset = .zero
-                        glowLayer.shadowRadius = 6
+                        glowLayer.shadowRadius = 7
                     }
                     let cardRadius: CGFloat = isAuraCard ? AuraRowStyle.radius : 0
                     let corners = AuraRowStyle.corners(first: first || !isAuraCard, last: last || !isAuraCard)

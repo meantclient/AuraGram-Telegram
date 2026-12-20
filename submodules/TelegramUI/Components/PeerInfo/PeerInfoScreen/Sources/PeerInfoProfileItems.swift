@@ -44,6 +44,7 @@ enum InfoSection: Int, CaseIterable {
     case community
     case calls
     case personalChannel
+    case profileSummary
     case peerInfo
     case agentProviders
     case balances
@@ -214,18 +215,17 @@ func infoItems(
                 interaction.requestLayout(animated)
             }))
         }
-        if ownVisual {
-            for field in ["aliases", "collectibles"] {
-                let values = AuraOptions.displayValues(displayAccount, field)
-                for (index, alias) in values.enumerated() {
-                    let label = field == "aliases" ? presentationData.strings.Profile_Username : "Коллекционное имя"
-                    items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(
-                        id: "visual.\(field).\(index)", label: label, text: alias, textColor: .accent,
-                        action: nil, requestLayout: { interaction.requestLayout($0) }))
-                }
-            }
-        }
-        if let mainUsername = user.addressName {
+        let aliases = ownVisual ? AuraOptions.displayValues(displayAccount, "aliases") : []
+        let collectibles = ownVisual ? AuraOptions.displayValues(displayAccount, "collectibles") : []
+        if !aliases.isEmpty || !collectibles.isEmpty {
+            var names = aliases.isEmpty ? user.addressName.map { ["@" + $0] } ?? [] : aliases
+            for name in collectibles where !names.contains(name) { names.append(name) }
+            let extra = names.dropFirst().joined(separator: ", ")
+            items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(
+                id: ItemUsername, label: presentationData.strings.Profile_Username, text: names[0],
+                additionalText: extra.isEmpty ? nil : presentationData.strings.Profile_AdditionalUsernames(extra).string,
+                textColor: .accent, action: nil, requestLayout: { interaction.requestLayout($0) }))
+        } else if let mainUsername = user.addressName {
             var additionalUsernames: String?
             let usernames = user.usernames.filter { $0.isActive && $0.username != mainUsername }
             if !usernames.isEmpty {
@@ -275,7 +275,7 @@ func infoItems(
             ))
             if let rec = member.recommendation {
                 let info = "Администрация AuraGram рекомендует этот профиль.\n\nКогда   \(rec.date.prefix(10))\nЗа что   \(rec.reason)\nКто выдал   \(rec.by)"
-                items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(
+                items[.profileSummary]!.append(PeerInfoScreenLabeledValueItem(
                     id:3012,label:"AuraGram",text:"✓  Рекомендовано",textColor:.accent,
                     textBehavior:.multiLine(maxLines:1,enabledEntities:[]),action:auraInfo("Рекомендовано",info,"checkmark.seal.fill",.systemBlue),
                     requestLayout:{ animated in interaction.requestLayout(animated) }
@@ -384,7 +384,7 @@ func infoItems(
                     if let about = cachedData.about, !about.isEmpty {
                         label = user.botInfo == nil ? presentationData.strings.Profile_About : presentationData.strings.Profile_BotInfo
                     }
-                    items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(id: ItemAbout, label: label, text: cachedData.about ?? "", textColor: .primary, textBehavior: .multiLine(maxLines: 100, enabledEntities: user.isPremium ? enabledPublicBioEntities : enabledPrivateBioEntities), action: isMyProfile ? { node, _ in
+                    items[user.botInfo == nil ? .profileSummary : currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(id: ItemAbout, label: label, text: cachedData.about ?? "", textColor: .primary, textBehavior: .multiLine(maxLines: 100, enabledEntities: user.isPremium ? enabledPublicBioEntities : enabledPrivateBioEntities), action: isMyProfile ? { node, _ in
                         bioContextAction(node, nil, nil)
                     } : nil, linkItemAction: bioLinkAction, button: actionButton, contextAction: bioContextAction, requestLayout: { animated in
                         interaction.requestLayout(animated)
@@ -1036,6 +1036,9 @@ func infoItems(
     }
     
     var result: [(AnyHashable, [PeerInfoScreenItem])] = []
+    if let summary = items[.profileSummary], summary.count > 1 {
+        items[.profileSummary] = Array(summary.reversed())
+    }
     for section in InfoSection.allCases {
         if let sectionItems = items[section], !sectionItems.isEmpty {
             result.append((section, sectionItems))

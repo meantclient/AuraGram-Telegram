@@ -266,7 +266,6 @@ public enum AuraGramCosmetics {
         if self.adminUsernames.contains(key) {
             starter.unlockedBadges = self.badges.map { $0.id }
             if starter.activeBadgeId == nil { starter.activeBadgeId = "developer" }
-            starter.unlockedFrames = self.frames.map { $0.id }
             starter.unlockedGradients = self.gradients.map { $0.id }
             if all[key] == nil { starter.fakePremium = true }
         }
@@ -514,11 +513,22 @@ public enum AuraGramAvatarShape {
         case "roundedSquare":
             let path = UIBezierPath(roundedRect: rect, cornerRadius: floor(min(rect.width, rect.height) * 0.25))
             return path
+        case "flower":
+            let path = UIBezierPath()
+            let radius = min(rect.width, rect.height) * 0.47
+            for index in 0..<160 {
+                let angle = CGFloat(index) * .pi / 80
+                let r = radius * (1 + 0.056 * cos(10 * angle))
+                let point = CGPoint(x: rect.midX + cos(angle) * r, y: rect.midY + sin(angle) * r)
+                if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
+            }
+            path.close()
+            return path
         case "star":
             let path = UIBezierPath()
             let center = CGPoint(x: rect.midX, y: rect.midY)
             let outerR = min(rect.width, rect.height) * 0.49
-            let innerR = outerR * 0.48
+            let innerR = outerR * 0.66
             for i in 0..<10 {
                 let angle = -CGFloat.pi / 2.0 + CGFloat(i) * (.pi / 5.0)
                 let r = (i % 2 == 0) ? outerR : innerR
@@ -550,11 +560,25 @@ public enum AuraGramAvatarShape {
         return path
     }
 
+    private static let paths: NSCache<NSString, CGPath> = {
+        let cache = NSCache<NSString, CGPath>()
+        cache.countLimit = 96
+        return cache
+    }()
+
     public static func addClipPath(in context: CGContext, rect: CGRect) {
-        if AuraGramAppearance.avatarShape == "circle" {
+        let shape = AuraGramAppearance.avatarShape
+        if shape == "circle" {
             context.addEllipse(in: rect)
         } else {
-            context.addPath(self.bezierPath(in: rect).cgPath)
+            let key = "\(shape):\(rect)" as NSString
+            if let path = paths.object(forKey: key) {
+                context.addPath(path)
+            } else {
+                let path = self.bezierPath(in: rect, shape: shape).cgPath
+                paths.setObject(path, forKey: key)
+                context.addPath(path)
+            }
         }
     }
 }

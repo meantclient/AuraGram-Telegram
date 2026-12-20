@@ -369,7 +369,7 @@ public enum AuraGramAppearance {
               (theme.version ?? 1) == 1, AuraGramAppearanceStyle(rawValue: theme.style) != nil,
               uint32(fromHex: theme.accentHex) != nil else { return false }
         if let font = theme.font, AuraGramFontChoice(rawValue: font) == nil { return false }
-        if let shape = theme.shape, !["circle", "roundedSquare", "star", "hexagon", "octagon"].contains(shape) { return false }
+        if let shape = theme.shape, !["circle","flower", "roundedSquare", "star", "hexagon", "octagon"].contains(shape) { return false }
         let choices = theme.choices ?? [:]
         for (name, value) in choices {
             guard let limit = visualLimits[name], (0...limit).contains(value) else { return false }

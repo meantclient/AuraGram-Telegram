@@ -248,7 +248,7 @@ public final class AuraProfileBadges: UIView {
     private var measuredWidth: CGFloat = 0
 
     public func configure(selected: String?, issued: [String], premium: Bool, available: CGFloat) -> CGFloat {
-        let slots = max(0, min(4, Int(available / 28)))
+        let slots = max(0, Int(available / 28))
         let hidePrefix = !AuraOptions.markVisuals
         let key = "\(selected ?? "")|\(issued.joined(separator: ","))|\(premium)|\(hidePrefix)|\(slots)"
         if key == lastKey { return measuredWidth }
@@ -820,5 +820,16 @@ public final class AuraPanelNavigation: UINavigationController {
         slide.timingFunction = CAMediaTimingFunction(name: .easeOut)
         slide.duration = 0.26
         page.layer.add(slide, forKey: "aura.open")
+    }
+}
+
+extension AuraOptions {
+    public static func equipped(_ account: Int64, selected: String?, issued: [String]) -> [String] {
+        let saved = UserDefaults.standard.stringArray(forKey: "auragram.equipped.\(account)")
+        let allowed = Set(issued)
+        var seen = Set<String>()
+        return (saved ?? ([selected].compactMap { $0 } + issued)).filter { id in
+            allowed.contains(id) && AuraGramCosmetics.badges.contains { $0.id == id } && seen.insert(id).inserted
+        }
     }
 }

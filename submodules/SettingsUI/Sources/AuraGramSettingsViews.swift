@@ -284,7 +284,7 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
         }
         heading("Быстрые настройки")
         self.tiles([
-            link("paintpalette.fill", "Оформление", .appearance),
+            link("paintpalette.fill", "Интерфейс", .appearance),
             link("lock.shield.fill", "Приватность", .privacy, tinted: true)
         ], leading: 0.56)
         self.tiles([
@@ -299,7 +299,7 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
         heading("Мой профиль")
         self.tiles([
             link("sparkles", "Визуал", .visual, tinted: true),
-            link("rosette", "Мои бейджи", .badges)
+            link("rosette", "Оформление", .badges)
         ], leading: 0.44)
         self.bentoStack.addArrangedSubview(makeGroupedCard(rows: [
             AuraGramRowView(icon: "person.crop.circle.fill", title: "Мой Aura ID", subtitle: "Статус, достижения, витрина и новости", palette: palette, onTap: { [weak self] in
@@ -331,26 +331,23 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
             })
         ])
         group("AuraGram", [
-            AuraGramRowView(icon:"arrow.down.circle.fill",title:"Обновления AuraStore",subtitle:"Проверить версию AuraGram",palette:palette,onTap:{ [weak self] in self?.env.onUpdates() }),
             AuraGramRowView(icon: "paperplane.fill", title: "Канал проекта", rightText: "@auragrammod", palette: palette, onTap: { [weak self] in
                 self?.env.onOpenURL("https://t.me/auragrammod")
             }),
             AuraGramRowView(icon: "person.2.fill", title: "Создатели", palette: palette, onTap: { [weak self] in
                 guard let self else { return }
                 let handles = ["yuanqisup", "itz_yuanqi", "aurasnowy"]
-                var actions = handles.map { handle in
-                    (title: "@" + handle, isPrimary: false, isDestructive: false, handler: {
-                        self.env.onOpenURL("https://t.me/" + handle)
+                let people = handles.map { handle in
+                    AuraGramRowView(icon: "person.crop.circle.fill", title: "@" + handle, palette: palette, onTap: { [weak self] in
+                        self?.env.onOpenURL("https://t.me/" + handle)
                     })
                 }
-                actions.append((title: "Закрыть", isPrimary: false, isDestructive: false, handler: {}))
-                self.env.onPresent(AuraGramModalAlertController(title: "Создатели AuraGram", message: "Открыть профиль в Telegram", actions: actions))
-            }),
-            AuraGramRowView(icon: "info.circle", title: "О моде и сброс настроек", palette: palette, onTap: { [weak self] in self?.env.onOpenSection(.advanced) })
+                let card = makeGroupedCard(rows: people, palette: palette)
+                self.env.onPresent(AuraGramModalAlertController(title: "Создатели AuraGram", message: nil, bodyView: card,
+                    actions: [("Готово", true, false, nil)]))
+            })
         ])
 
-        let footer = AuraGramUI.label("AuraGram 0.9 Beta · GPLv3", size: 12, weight: .medium, color: palette.mutedText, lines: 0, align: .center)
-        self.bentoStack.addArrangedSubview(footer)
 
         self.applySearchFilter()
     }
@@ -449,7 +446,7 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
         let gear = AuraGramUI.circleButton(systemName: "gearshape.fill", palette: palette, accessibilityLabel: "Оформление")
         gear.addAction(UIAction { [weak self] _ in self?.env.onOpenSection(.appearance) }, for: .touchUpInside)
         let title = UIButton(type: .system)
-        title.setTitle("Оформление", for: .normal)
+        title.setTitle("Интерфейс", for: .normal)
         title.contentHorizontalAlignment = .left
         title.titleLabel?.font = AuraGramUI.font(20,weight:.heavy)
         title.titleLabel?.adjustsFontSizeToFitWidth = true
@@ -539,7 +536,7 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
         var catalog: [AuraGramSearchEntry] = [
             AuraGramSearchEntry(icon: "person.crop.circle.fill", title: "Мой Aura ID", subtitle: "Статус, достижения, витрина и новости", keywords: "уровень профиль", action: { [weak self] in self?.env.onCommunity(false) }),
             AuraGramSearchEntry(icon: "arrow.down.circle.fill", title: "Обновления AuraStore", subtitle: "Проверить версию AuraGram", keywords: "версия обновить", action: { [weak self] in self?.env.onUpdates() }),
-            AuraGramSearchEntry(icon: "paintpalette.fill", title: "Оформление", subtitle: "Дизайн-система, акцент, форма аватара, рамка", keywords: "оформление дизайн материал liquid glass nothing акцент форма", action: { [weak self] in self?.env.onOpenSection(.appearance) }),
+            AuraGramSearchEntry(icon: "paintpalette.fill", title: "Интерфейс", subtitle: "Дизайн-система, акцент, форма аватара, рамка", keywords: "оформление дизайн материал liquid glass nothing акцент форма", action: { [weak self] in self?.env.onOpenSection(.appearance) }),
             AuraGramSearchEntry(icon: "textformat.size", title: "Шрифты клиента", subtitle: AuraGramAppearance.fontChoice.title, keywords: "шрифт моноширинный nothing manrope rounded serif", action: { [weak self] in self?.env.onOpenSection(.fonts) }),
             AuraGramSearchEntry(icon: "dock.rectangle", title: "Таббар и вид", subtitle: "Плавающий таббар, подписи, компактность", keywords: "таббар панель нижняя подпись dock анимация", action: { [weak self] in self?.env.onOpenSection(.tabBar) }),
             AuraGramSearchEntry(icon: "lock.shield.fill", title: "Приватность (Режим призрака)", subtitle: "Скрыть онлайн, прочтение, печатает, антиудаление", keywords: "стример стримера трансляция экран приватность призрак онлайн чтение печатает истории антиудаление звонки", action: { [weak self] in self?.env.onOpenSection(.privacy) }),
@@ -550,7 +547,7 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
             AuraGramSearchEntry(icon: "message.fill", title: "Чаты MAX", subtitle: "MAX Web и ссылки на чаты", keywords: "макс мах max общение переписка", action: { [weak self] in self?.env.onOpenMAX() }),
             AuraGramSearchEntry(icon: "server.rack", title: "Мои прокси", subtitle: "MTProto и SOCKS5", keywords: "proxy прокси vpn впн подключение", action: { [weak self] in self?.env.onOpenProxy() }),
             AuraGramSearchEntry(icon: "sparkles", title: "Визуал", subtitle: "NFT, Premium, звёзды и эффекты профиля", keywords: "визуал telegram тг nft нфт прем премиум premium звезды звёзды stars подарки рамка аватара частицы подпись титул баннер gif обозначать ауру тратить настоящие звезды покупки примерки", action: { [weak self] in self?.env.onOpenSection(.visual) }),
-            AuraGramSearchEntry(icon: "rosette", title: "Мои бейджи", subtitle: "Значки, градиент и цвет ника", keywords: "аккаунт бейджи значки градиент ника цвет промокод", action: { [weak self] in self?.env.onOpenSection(.badges) }),
+            AuraGramSearchEntry(icon: "rosette", title: "Оформление", subtitle: "Значки, градиент и цвет ника", keywords: "аккаунт бейджи значки градиент ника цвет промокод", action: { [weak self] in self?.env.onOpenSection(.badges) }),
             AuraGramSearchEntry(icon: "slider.horizontal.3", title: "Дополнительно и о моде", subtitle: "Экспорт настроек, сброс, первый вход, создатели", keywords: "дополнительно сброс импорт темы json экспорт версия создатели лицензия вход", action: { [weak self] in self?.env.onOpenSection(.advanced) })
         ]
         if self.env.canCreate {
@@ -657,13 +654,13 @@ final class AuraGramSectionPageView: UIView {
     private func sectionMeta() -> (title: String, subtitle: String) {
         switch self.section {
         case .appearance:
-            return ("Оформление", "Акцент, таббар, шрифт, движение")
+            return ("Интерфейс", "Акцент, таббар, шрифт, движение")
         case .visual:
-            return ("Визуал", "NFT, Premium, звёзды и оформление профиля")
+            return ("Визуал", "Premium, звёзды, подарки и имена")
         case .profileDecor:
             return ("Оформление профиля", "Значки, цвет имени и рамка аватара")
         case .badges:
-            return ("Мои бейджи", "Значки, градиент и цвет ника")
+            return ("Оформление", "Значки, градиент и цвет ника")
         case .privacy:
             return ("Приватность", "Доступ, демонстрация экрана и переписка")
         case .chats:
@@ -919,19 +916,6 @@ final class AuraGramSectionPageView: UIView {
         self.stack.addArrangedSubview(makeGroupedCard(rows: [
             self.modToggleRow(key: "emojiGlow", icon: "sparkles", title: "Мягкое свечение эмодзи", subtitle: "В сообщениях и реакциях", info: "Цвет подсветки реакции подбирается по эмодзи. Изменения видны при повторном открытии чата.", palette: palette)
         ], palette: palette))
-        self.choose("profile", "Отображение профиля", ["Обычный","Слева","Справа"],palette:palette)
-        self.stack.addArrangedSubview(makeGroupedCard(rows:[
-            AuraGramRowView(icon:"photo.on.rectangle",title:"Видеобаннер или GIF",subtitle:"Над своим профилем на этом устройстве",palette:palette,onTap:{ [weak self] in self?.env.onBanner() }),
-            self.modToggleRow(key:"avatarPulse",icon:"hand.tap",title:"Отклик аватара",subtitle:"Пружина при касании",info:"Мягко уменьшает аватар во время касания.",palette:palette)
-        ],palette:palette))
-        let shapeTitle: String
-        switch AuraGramAppearance.avatarShape {
-        case "roundedSquare": shapeTitle = "Скруглённый квадрат"
-        case "star": shapeTitle = "Звезда"
-        case "hexagon": shapeTitle = "Шестиугольник"
-        case "octagon": shapeTitle = "Восьмиугольник"
-        default: shapeTitle = "Круг"
-        }
         self.stack.addArrangedSubview(makeGroupedCard(rows: [
             AuraGramRowView(
                 icon: "textformat.size",
@@ -940,6 +924,26 @@ final class AuraGramSectionPageView: UIView {
                 palette: palette,
                 onTap: { [weak self] in self?.env.onOpenSection(.fonts) }
             ),
+            AuraGramRowView(icon: "rosette", title: "Оформление профиля", palette: palette, onTap: { [weak self] in self?.env.onOpenSection(.profileDecor) })
+        ], palette: palette))
+    }
+
+    private func profileControls(_ palette: AuraGramThemePalette) {
+        self.choose("profile", "Отображение профиля", ["Обычный","Слева","Справа"],palette:palette)
+        self.stack.addArrangedSubview(makeGroupedCard(rows:[
+            AuraGramRowView(icon:"photo.on.rectangle",title:"Баннер из галереи или файлов",subtitle:"Фото, видео или GIF",palette:palette,onTap:{ [weak self] in self?.env.onBanner() }),
+            self.modToggleRow(key:"avatarPulse",icon:"hand.tap",title:"Отклик аватара",subtitle:"Пружина при касании",info:"Мягко уменьшает аватар во время касания.",palette:palette)
+        ],palette:palette))
+        let shapeTitle: String
+        switch AuraGramAppearance.avatarShape {
+        case "roundedSquare": shapeTitle = "Скруглённый квадрат"
+        case "flower": shapeTitle = "Волна"
+        case "star": shapeTitle = "Звезда"
+        case "hexagon": shapeTitle = "Шестиугольник"
+        case "octagon": shapeTitle = "Восьмиугольник"
+        default: shapeTitle = "Круг"
+        }
+        self.stack.addArrangedSubview(makeGroupedCard(rows: [
             AuraGramRowView(
                 icon: "person.crop.square",
                 title: "Форма аватара",
@@ -954,6 +958,7 @@ final class AuraGramSectionPageView: UIView {
                         actions: [
                             (title: "Круг", isPrimary: AuraGramAppearance.avatarShape == "circle", isDestructive: false, handler: { AuraGramAppearance.avatarShape = "circle" }),
                             (title: "Скруглённый квадрат", isPrimary: AuraGramAppearance.avatarShape == "roundedSquare", isDestructive: false, handler: { AuraGramAppearance.avatarShape = "roundedSquare" }),
+                            (title: "Волна", isPrimary: AuraGramAppearance.avatarShape == "flower", isDestructive: false, handler: { AuraGramAppearance.avatarShape = "flower" }),
                             (title: "Звезда", isPrimary: AuraGramAppearance.avatarShape == "star", isDestructive: false, handler: { AuraGramAppearance.avatarShape = "star" }),
                             (title: "Шестиугольник", isPrimary: AuraGramAppearance.avatarShape == "hexagon", isDestructive: false, handler: { AuraGramAppearance.avatarShape = "hexagon" }),
                             (title: "Восьмиугольник", isPrimary: AuraGramAppearance.avatarShape == "octagon", isDestructive: false, handler: { AuraGramAppearance.avatarShape = "octagon" }),
@@ -966,8 +971,7 @@ final class AuraGramSectionPageView: UIView {
                     guard let self else { return }
                     showInfoSheet(title: "Форма аватара", message: "Маска формы применяется к аватаркам в чатах, общем списке и профилях.", env: self.env)
                 }
-            ),
-            self.nickPicker(palette)
+            )
         ], palette: palette))
     }
 
@@ -1095,7 +1099,7 @@ final class AuraGramSectionPageView: UIView {
         return tile
     }
 
-    // MARK: - Мои бейджи и градиент ника
+    // MARK: - Оформление и градиент ника
     private func buildBadgesPage(palette: AuraGramThemePalette) {
 
         let pillsRow = UIStackView()
@@ -1163,7 +1167,7 @@ final class AuraGramSectionPageView: UIView {
         } else {
             nickColor = self.nickTint(profile, palette: palette)
         }
-            let name = self.env.username ?? self.env.userDisplayName
+            let name = AuraOptions.displayValues(self.env.cloudId, "aliases").first ?? self.env.username ?? self.env.userDisplayName
             let nick = AuraGramUI.label(name,size:22,weight:.heavy,color:nickColor,lines:1,align:.center)
             nick.adjustsFontSizeToFitWidth = true
             let preview = AuraGramUI.makeCard(palette:palette,radius:25)
@@ -1171,7 +1175,8 @@ final class AuraGramSectionPageView: UIView {
             nick.lineBreakMode = .byTruncatingTail
             let earned = UserDefaults.standard.stringArray(forKey:"auragram.earned.\(self.env.cloudId)") ?? []
             let badges = AuraProfileBadges()
-            let width = badges.configure(selected: profile.activeBadgeId, issued: earned, premium: AuraOptions.visualPremium(self.env.cloudId), available: 112)
+            let equipped = AuraOptions.equipped(self.env.cloudId, selected: profile.activeBadgeId, issued: earned + Array(profile.unlockedBadges))
+            let width = badges.configure(selected: nil, issued: equipped, premium: AuraOptions.visualPremium(self.env.cloudId), available: 112)
             let row = UIStackView(arrangedSubviews: [nick, badges])
             row.spacing = 4
             row.alignment = .center
@@ -1186,6 +1191,13 @@ final class AuraGramSectionPageView: UIView {
                 preview.heightAnchor.constraint(equalToConstant: 92)
             ])
             self.stack.addArrangedSubview(preview)
+            self.profileControls(palette)
+        self.buildPersonalEffects(profile, palette: palette)
+        if profile.particlesEffect == "snow" {
+            self.choose("snowSpeed","Скорость снега",["Обычно","Медленно","Быстро"],palette:palette)
+            self.choose("snowDensity","Густота снега",["Обычно","Редко","Густо"],palette:palette)
+        }
+
             let unlockedBadges = AuraGramCosmetics.badges.filter { profile.unlockedBadges.contains($0.id) || earned.contains($0.id) }
             if unlockedBadges.isEmpty {
                 self.stack.addArrangedSubview(makeGroupedCard(rows: [
@@ -1204,16 +1216,17 @@ final class AuraGramSectionPageView: UIView {
                     AuraGramRowView(
                         icon: b.iconName,
                         title: b.title,
-                        subtitle: profile.activeBadgeId == b.id ? "Активен в профиле" : "Нажми, чтобы надеть",
-                        rightText: profile.activeBadgeId == b.id ? "Надет" : nil,
+                        subtitle: equipped.contains(b.id) ? "Активен в профиле" : "Нажми, чтобы надеть",
+                        rightText: equipped.contains(b.id) ? "Надет" : nil,
                         infoText: b.details,
                         palette: palette,
                         onTap: { [weak self] in
                             guard let self else { return }
-                            AuraGramCosmetics.updateProfile(for: self.env.username) { p in
-                                p.activeBadgeId = (p.activeBadgeId == b.id) ? nil : b.id
-                            }
-                            self.emblem(b)
+                            var next = equipped.filter { $0 != b.id }
+                            if next.count == equipped.count { next.append(b.id) }
+                            UserDefaults.standard.set(next, forKey: "auragram.equipped.\(self.env.cloudId)")
+                            AuraGramCosmetics.updateProfile(for: self.env.username) { $0.activeBadgeId = next.first }
+                            self.rebuild()
                         }, onInfoTap:{ [weak self] in self?.emblem(b) }
                     )
                 }
@@ -1232,7 +1245,7 @@ final class AuraGramSectionPageView: UIView {
                 palette: palette,
                 onTap: { [weak self] in
                     guard let self else { return }
-                    let available = AuraGramCosmetics.frames.filter { $0.id == "none" || profile.unlockedFrames.contains($0.id) || earned.contains("frame." + $0.id) }
+                    let available = AuraGramCosmetics.frames.filter { $0.id == "none" || earned.contains("frame." + $0.id) }
                     var actions = available.map { frame in
                         (title: frame.title, isPrimary: profile.activeFrameId == frame.id, isDestructive: false, handler: {
                             AuraGramCosmetics.updateProfile(for: self.env.username) { p in
@@ -1241,7 +1254,7 @@ final class AuraGramSectionPageView: UIView {
                         })
                     }
                     actions.append((title: "Отмена", isPrimary: false, isDestructive: false, handler: {}))
-                    self.env.onPresent(AuraGramModalAlertController(title: "Рамка аватара", message: "Доступные рамки на аккаунте", actions: actions))
+                    self.env.onPresent(AuraGramModalAlertController(title: "Рамка аватара", message: "Новые рамки открываются подарочным кодом", actions: actions))
                 }
             ),
             self.nickPicker(palette)
@@ -1439,7 +1452,7 @@ final class AuraGramSectionPageView: UIView {
         let fields = [("phone","phone.fill","Номер телефона"), ("aliases","at","Имена пользователя"), ("collectibles","diamond.fill","Коллекционные имена")]
         let edits = fields.map { key, icon, title -> AuraGramRowView in
             let values = AuraOptions.displayValues(self.env.cloudId, key)
-            let summary = key == "phone" ? "Изменён" : "Добавлено · \(values.count)"
+            let summary = key == "phone" && AuraOptions.hideNumber ? "••••••" : (values.first ?? "") + (values.count > 1 ? " +\(values.count - 1)" : "")
             return AuraGramRowView(icon: icon, title: title, rightText: values.isEmpty ? nil : summary, palette: palette, onTap: { [weak self] in
                 self?.editDisplay(key, title: title, value: values.joined(separator: ", "))
             })
@@ -1454,24 +1467,11 @@ final class AuraGramSectionPageView: UIView {
         ]
         if self.env.canCreate {
             gifts.append(AuraGramRowView(icon: "plus.circle.fill", title: "Выдать NFT", subtitle: "Модель, фон, узор и номер", palette: palette, onTap: { [weak self] in
-                self?.env.onOpenCloudGifts(true)
+                guard let self, self.env.canCreate else { return }
+                self.env.onOpenCloudGifts(true)
             }))
         }
         self.stack.addArrangedSubview(makeGroupedCard(rows: gifts, palette: palette))
-
-        self.buildPersonalEffects(profile, palette: palette)
-        if profile.particlesEffect == "snow" {
-            self.choose("snowSpeed","Скорость снега",["Обычно","Медленно","Быстро"],palette:palette)
-            self.choose("snowDensity","Густота снега",["Обычно","Редко","Густо"],palette:palette)
-        }
-
-        self.addSectionHeader("Аватар и баннер", palette: palette)
-        self.stack.addArrangedSubview(makeGroupedCard(rows: [
-            AuraGramRowView(icon: "photo.on.rectangle", title: "Видеобаннер или GIF", subtitle: "Над своим профилем на этом устройстве", palette: palette, onTap: { [weak self] in
-                self?.env.onBanner()
-            }),
-            self.modToggleRow(key: "avatarPulse", icon: "hand.tap", title: "Отклик аватара", subtitle: "Пружина при касании", info: "Мягко уменьшает аватар во время касания.", palette: palette)
-        ], palette: palette))
 
         let account = self.env.cloudId
         let owned = AuraStarMode.purchases(account)
@@ -1881,28 +1881,6 @@ final class AuraGramSectionPageView: UIView {
                 }
             ),
             AuraGramRowView(
-                icon: "circle.dashed",
-                title: "Примерить рамку аватара",
-                subtitle: "Ангельское свечение, Неон, Золото, Nothing Crimson и др.",
-                palette: palette,
-                onTap: { [weak self] in
-                    guard let self else { return }
-                    self.presentAdminTargetPicker(title: "На ком примерить рамку?") { targetUser in
-                        var actions = AuraGramCosmetics.frames.filter { $0.id != "none" }.map { frame in
-                            (title: frame.title, isPrimary: false, isDestructive: false, handler: {
-                                AuraGramCosmetics.updateProfile(for: targetUser) { p in
-                                    if !p.unlockedFrames.contains(frame.id) { p.unlockedFrames.append(frame.id) }
-                                    p.activeFrameId = frame.id
-                                }
-                                showInfoSheet(title: "Рамка выбрана", message: "Рамка «\(frame.title)» сохранена в профиле @\(targetUser).", env: self.env)
-                            })
-                        }
-                        actions.append((title: "Отмена", isPrimary: false, isDestructive: false, handler: {}))
-                        self.env.onPresent(AuraGramModalAlertController(title: "Выбор рамки", message: "Получатель: @\(targetUser)", actions: actions))
-                    }
-                }
-            ),
-            AuraGramRowView(
                 icon: "textformat.alt",
                 title: "Примерить градиент для ника",
                 subtitle: "Северное сияние, Закат, Золото, Nothing Red и др.",
@@ -1932,8 +1910,10 @@ final class AuraGramSectionPageView: UIView {
                 onTap: { [weak self] in
                     guard let self else { return }
                     self.presentAdminTargetPicker(title: "На ком примерить NFT?") { targetUser in
+                        guard self.env.canCreate else { return }
                         var actions = AuraGramCosmetics.nftTemplates.map { tpl in
                             (title: "\(tpl.name) #\(tpl.number)", isPrimary: false, isDestructive: false, handler: {
+                                guard self.env.canCreate else { return }
                                 let granted = AuraGramVisualNFT(
                                     id: "\(tpl.id)-\(Int.random(in: 100...9999))",
                                     name: tpl.name,
@@ -2055,6 +2035,7 @@ final class AuraGramSectionPageView: UIView {
     }
 
     private func presentCustomNFTCreator(for targetUser: String, palette: AuraGramThemePalette) {
+        guard self.env.canCreate else { return }
         let nameField = UITextField()
         nameField.placeholder = "Название NFT (напр. Crystal Cat)"
         nameField.backgroundColor = palette.cardElevated
@@ -2098,6 +2079,7 @@ final class AuraGramSectionPageView: UIView {
                         accentHex: AuraGramAppearance.hexString(from: AuraGramAppearance.effectiveAccent),
                         rarity: "Custom Admin · 1/1"
                     )
+                    guard self.env.canCreate else { return }
                     AuraGramCosmetics.updateProfile(for: targetUser) { p in
                         p.visualNFTs.append(nft)
                         p.activeNFTId = nft.id

@@ -137,11 +137,15 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     private func updateAuraDecoration(style: AuraGramProfileStyle?, size: CGFloat) {
         let container = self.avatarListNode.avatarContainerNode
         let hasStory = (container.avatarNode.storyStats?.totalCount ?? 0) > 0
-        let frameId = hasStory ? "none" : (style?.frame ?? "none")
+        var frameId = hasStory ? "none" : (style?.frame ?? "none")
+        if self.isMyProfile, frameId != "none",
+           !(UserDefaults.standard.stringArray(forKey: "auragram.earned.\(self.context.account.peerId.id._internalGetInt64Value())") ?? []).contains("frame." + frameId) {
+            frameId = "none"
+        }
         let particles = AuraOptions.motion ? (style?.particles ?? "none") : "none"
         let speed = particles == "snow" ? AuraOptions.choice("snowSpeed") : 0
         let density = particles == "snow" ? AuraOptions.choice("snowDensity") : 0
-        let key = "\(frameId)/\(particles)/\(size)/\(speed)/\(density)"
+        let key = "\(frameId)/\(particles)/\(size)/\(speed)/\(density)/\(AuraGramAppearance.avatarShape)/\(container.containerNode.bounds)"
         if self.auraDecorationKey == key { return }
         self.auraDecorationKey = key
         self.auraRing?.removeFromSuperlayer()
@@ -152,13 +156,17 @@ final class PeerInfoHeaderNode: ASDisplayNode {
            let start = AuraGramAppearance.color(fromHex: frame.startHex), let end = AuraGramAppearance.color(fromHex: frame.endHex) {
             let ring = CAGradientLayer()
             ring.frame = container.containerNode.bounds.insetBy(dx: -4.0, dy: -4.0)
-            ring.startPoint = CGPoint(x: 0.1, y: 0.0)
-            ring.endPoint = CGPoint(x: 0.9, y: 1.0)
-            ring.colors = [start.cgColor, end.cgColor]
+            ring.type = .conic
+            ring.startPoint = CGPoint(x: 0.5, y: 0.5)
+            ring.endPoint = CGPoint(x: 0.5, y: 0)
+            ring.colors = [start.cgColor, end.cgColor, UIColor.white.cgColor, end.cgColor, start.cgColor]
+            ring.locations = [0, 0.38, 0.46, 0.56, 1]
             let mask = CAShapeLayer()
             mask.frame = ring.bounds
-            mask.path = UIBezierPath(ovalIn: mask.bounds.insetBy(dx: 1.5, dy: 1.5)).cgPath
-            mask.lineWidth = 2.5
+            let outline = AuraGramAvatarShape.bezierPath(in: mask.bounds.insetBy(dx: 1.8, dy: 1.8))
+            mask.path = outline.cgPath
+            mask.lineJoin = .round
+            mask.lineWidth = 3.2
             mask.fillColor = nil
             mask.strokeColor = UIColor.white.cgColor
             ring.mask = mask
@@ -1415,7 +1423,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             }
             if title.isEmpty {
                 if case let .user(user) = peer, let phone = user.phone {
-                    title = formatPhoneNumber(context: self.context, number: phone)
+                    let alias = peer.id == self.context.account.peerId ? AuraOptions.displayValues(peer.id.id._internalGetInt64Value(), "phone").first : nil
+                    title = alias ?? formatPhoneNumber(context: self.context, number: phone)
                 } else if let addressName = peer.addressName {
                     title = "@\(addressName)"
                 } else {
@@ -1428,12 +1437,10 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             smallTitleAttributes = MultiScaleTextState.Attributes(font: Font.medium(28.0), color: .white, shadowColor: titleShadowColor)
             
             if self.isSettings, case let .user(user) = peer {
-                var subtitle = formatPhoneNumber(context: self.context, number: user.phone ?? "")
-                
-                if let mainUsername = user.addressName, !mainUsername.isEmpty {
-                    subtitle = "\(subtitle) • @\(mainUsername)"
-                }
-                subtitleStringText = subtitle
+                let account = self.context.account.peerId.id._internalGetInt64Value()
+                let phone = AuraOptions.displayValues(account, "phone").first ?? formatPhoneNumber(context: self.context, number: user.phone ?? "")
+                let alias = AuraOptions.displayValues(account, "aliases").first ?? user.addressName.map { "@" + $0 }
+                subtitleStringText = [AuraOptions.hideNumber ? nil : phone, alias].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "  •  ")
                 subtitleAttributes = MultiScaleTextState.Attributes(font: Font.regular(17.0), color: .white)
                 smallSubtitleAttributes = MultiScaleTextState.Attributes(font: Font.regular(16.0), color: .white, shadowColor: titleShadowColor)
                 
@@ -1442,7 +1449,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 let subtitleColor: UIColor
                 subtitleColor = .white
                 
-                subtitleStringText = presentationData.strings.Presence_online
+                let alias = AuraOptions.displayValues(self.context.account.peerId.id._internalGetInt64Value(), "aliases").first
+                subtitleStringText = alias ?? peer.addressName.map { "@" + $0 } ?? presentationData.strings.Presence_online
                 subtitleAttributes = MultiScaleTextState.Attributes(font: Font.regular(17.0), color: subtitleColor)
                 smallSubtitleAttributes = MultiScaleTextState.Attributes(font: Font.regular(16.0), color: .white, shadowColor: titleShadowColor)
                 
@@ -1565,7 +1573,16 @@ final class PeerInfoHeaderNode: ASDisplayNode {
            !isSettings, !isMediaOnly, !state.isEditing, !self.isAvatarExpanded, threadData == nil {
             issued = AuraGramCloudGifts.member(account: self.context.account, peerId: peer.id)?.badges ?? []
         }
-        let auraBadgeWidth = self.auraBadges.configure(selected: displayAuraStyle?.badge, issued: issued,
+        var selectedBadge = displayAuraStyle?.badge
+        if let peer, peer.id == self.context.account.peerId, case let .user(user) = peer,
+           !isSettings, !isMediaOnly, !state.isEditing, !self.isAvatarExpanded, threadData == nil {
+            let account = peer.id.id._internalGetInt64Value()
+            let earned = UserDefaults.standard.stringArray(forKey: "auragram.earned.\(account)") ?? []
+            let local = AuraGramCosmetics.isAdmin(username: user.addressName ?? "") ? AuraGramCosmetics.badges.map { $0.id } : []
+            issued = AuraOptions.equipped(account, selected: selectedBadge, issued: issued + earned + local)
+            selectedBadge = nil
+        }
+        let auraBadgeWidth = self.auraBadges.configure(selected: selectedBadge, issued: issued,
             premium: !self.isMyProfile && displayAuraStyle?.premium == true && !isPremium, available: titleConstrainedSize.width - 80)
         titleConstrainedSize.width = max(1, titleConstrainedSize.width - auraBadgeWidth)
         // VoiceOver reads the badge drawn beside the name, as a chat list row does (ChatListItem).

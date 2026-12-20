@@ -366,6 +366,15 @@ public enum AuraGramCloudGifts {
         return task
     }
 
+    private static func recordRole(_ creator: Bool, account: Int64, session: String) {
+        guard token(account) == session else { return }
+        _ = creatorSessions.modify { current in
+            var next = current
+            next[account] = creator ? session : nil
+            return next
+        }
+    }
+
     public static func authenticate(initData: String, accountId: Int64, completion: @escaping (Result<Bool, Error>) -> Void) {
         let endpoint = self.serverURL
         self.request(path: "v1/auth/telegram", method: "POST", body: ["init_data": initData, "expected_user_id": accountId]) { result in
@@ -376,6 +385,7 @@ public enum AuraGramCloudGifts {
                       let token = object["token"] as? String, token.count >= 32,
                       (object["user_id"] as? NSNumber)?.int64Value == accountId else { throw self.error("Не удалось подтвердить аккаунт.") }
                 try self.storeToken(token, accountId: accountId)
+                self.recordRole(object["is_creator"] as? Bool ?? false, account: accountId, session: token)
                 NotificationCenter.default.post(name: self.changed, object: nil)
                 completion(.success(object["is_creator"] as? Bool ?? false))
             } catch { completion(.failure(error)) }
@@ -383,15 +393,19 @@ public enum AuraGramCloudGifts {
     }
 
     public static func checkRole(accountId: Int64, completion: @escaping (Result<Bool, Error>) -> Void) {
-        self.request(path: "v1/me", token: self.token(accountId)) { result in
+        guard let session = self.token(accountId) else { completion(.failure(self.error("Подтверди аккаунт."))); return }
+        self.request(path: "v1/me", token: session) { result in
+            guard self.token(accountId) == session else { completion(.failure(self.error("Аккаунт изменился."))); return }
             completion(result.flatMap { data in
                 guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], (object["id"] as? NSNumber)?.int64Value == accountId else { return .failure(self.error("Некорректный ответ сервера.")) }
+                self.recordRole(object["is_creator"] as? Bool ?? false, account: accountId, session: session)
                 return .success(object["is_creator"] as? Bool ?? false)
             })
         }
     }
 
     @discardableResult public static func issued(accountId: Int64, before: Int64?, completion: @escaping (Result<[AuraGramIssuedGift], Error>) -> Void) -> URLSessionDataTask? {
+        guard hasCreatorSession(accountId) else { completion(.failure(self.error("Только для создателей."))); return nil }
         struct Page: Decodable { let items: [AuraGramIssuedGift] }
         return self.request(path: "v1/creator/grants", token: self.token(accountId), before: before) { result in
             completion(result.flatMap { data in Result { try JSONDecoder().decode(Page.self, from: data).items } })
@@ -399,6 +413,7 @@ public enum AuraGramCloudGifts {
     }
 
     public static func issue(accountId: Int64, requestKey: String, recipientId: Int64, templateSlug: String, number: Int32, variants: [String]?, collection: String? = nil, completion: @escaping (Result<AuraGramCloudGrant, Error>) -> Void) {
+        guard hasCreatorSession(accountId) else { completion(.failure(self.error("Только для создателей."))); return  }
         var body: [String: Any] = ["recipient_id": recipientId, "template_slug": templateSlug, "display_number": number, "request_key": requestKey]
         if let collection { body["collection"] = collection }
         if let variants { body["variants"] = variants }
