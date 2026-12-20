@@ -3,6 +3,9 @@
 import Foundation
 import UIKit
 #if !AURAGRAM_PREVIEW
+import TabBarUI
+#endif
+#if !AURAGRAM_PREVIEW
 import TelegramPresentationData
 import TelegramCore
 #endif
@@ -21,6 +24,8 @@ struct AuraGramSettingsEnvironment {
     var onShareText: (String, UIView) -> Void
     var onOpenCloudGifts: (Bool) -> Void = { _ in }
     var onOpenProxy: () -> Void = {}
+    var automaticProxy = false
+    var onAutomaticProxy: (Bool) -> Void = { _ in }
     var onFindProxy: () -> Void = {}
     var onOpenMAX: () -> Void = {}
     var onCommunity: (Bool) -> Void = { _ in }
@@ -299,14 +304,11 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
         heading("Мой профиль")
         self.tiles([
             link("sparkles", "Визуал", .visual, tinted: true),
-            link("rosette", "Оформление", .badges)
+            link("rosette", "Оформление профиля", .badges)
         ], leading: 0.44)
         self.bentoStack.addArrangedSubview(makeGroupedCard(rows: [
             AuraGramRowView(icon: "person.crop.circle.fill", title: "Мой Aura ID", subtitle: "Статус, достижения, витрина и новости", palette: palette, onTap: { [weak self] in
                 self?.env.onCommunity(false)
-            }),
-            AuraGramRowView(icon: "icloud.fill", title: "Синхронизация", subtitle: "Подключить аккаунт и опубликовать оформление", palette: palette, onTap: { [weak self] in
-                self?.env.onOpenCloudGifts(false)
             })
         ], palette: palette))
         if self.env.canCreate {
@@ -320,14 +322,11 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
             ], leading: 0.46)
         }
         group("Связь", [
-            AuraGramRowView(icon: "network", title: "Telegram без VPN", subtitle: "Автоподбор и резервные прокси", palette: palette, onTap: { [weak self] in
-                self?.env.onFindProxy()
+            AuraGramRowView(icon: "network", title: "Telegram без VPN", subtitle: "При сбое — публичный прокси. Его владелец видит IP.", showChevron: false, switchInitial: self.env.automaticProxy, palette: palette, onToggle: { [weak self] enabled in
+                self?.env.onAutomaticProxy(enabled)
             }),
             AuraGramRowView(icon: "server.rack", title: "Мои прокси", subtitle: "Сменить, добавить или отключить", palette: palette, onTap: { [weak self] in
                 self?.env.onOpenProxy()
-            }),
-            AuraGramRowView(icon: "message.fill", title: "Чаты MAX", subtitle: "Открыть MAX Web или закрепить ссылку в чатах", palette: palette, onTap: { [weak self] in
-                self?.env.onOpenMAX()
             })
         ])
         group("AuraGram", [
@@ -530,6 +529,7 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
             button.layer.borderWidth = 0.35
             button.layer.borderColor = palette.secondaryText.withAlphaComponent(0.6).cgColor
             button.addAction(UIAction { [weak self] _ in
+                if style == .liquidGlass { AuraGramAppearance.floatingDockEnabled = true }
                 AuraGramAppearance.style = style
                 self?.env.onThemeChanged()
             },for:.touchUpInside)
@@ -577,18 +577,18 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
         var catalog: [AuraGramSearchEntry] = [
             AuraGramSearchEntry(icon: "person.crop.circle.fill", title: "Мой Aura ID", subtitle: "Статус, достижения, витрина и новости", keywords: "уровень профиль", action: { [weak self] in self?.env.onCommunity(false) }),
             AuraGramSearchEntry(icon: "arrow.down.circle.fill", title: "Обновления AuraStore", subtitle: "Проверить версию AuraGram", keywords: "версия обновить", action: { [weak self] in self?.env.onUpdates() }),
-            AuraGramSearchEntry(icon: "paintpalette.fill", title: "Интерфейс", subtitle: "Дизайн-система, акцент, форма аватара, рамка", keywords: "оформление дизайн материал liquid glass nothing акцент форма", action: { [weak self] in self?.env.onOpenSection(.appearance) }),
-            AuraGramSearchEntry(icon: "textformat.size", title: "Шрифты клиента", subtitle: AuraGramAppearance.fontChoice.title, keywords: "шрифт моноширинный nothing manrope rounded serif", action: { [weak self] in self?.env.onOpenSection(.fonts) }),
+            AuraGramSearchEntry(icon: "paintpalette.fill", title: "Интерфейс", subtitle: "Дизайн-система, акцент и свечение", keywords: "оформление дизайн материал liquid glass nothing акцент форма", action: { [weak self] in self?.env.onOpenSection(.appearance) }),
+            AuraGramSearchEntry(icon: "textformat.size", title: "Шрифты клиента", subtitle: AuraGramAppearance.fontChoice.title, keywords: "шрифт моноширинный nothing manrope rounded serif minecraft", action: { [weak self] in self?.env.onOpenSection(.fonts) }),
             AuraGramSearchEntry(icon: "dock.rectangle", title: "Таббар и вид", subtitle: "Плавающий таббар, подписи, компактность", keywords: "таббар панель нижняя подпись dock анимация", action: { [weak self] in self?.env.onOpenSection(.tabBar) }),
             AuraGramSearchEntry(icon: "lock.shield.fill", title: "Приватность (Режим призрака)", subtitle: "Скрыть онлайн, прочтение, печатает, антиудаление", keywords: "стример стримера трансляция экран приватность призрак онлайн чтение печатает истории антиудаление звонки", action: { [weak self] in self?.env.onOpenSection(.privacy) }),
             AuraGramSearchEntry(icon: "bubble.left.and.bubble.right.fill", title: "Чаты и папки", subtitle: "Карточки чатов, капсулы, порядок вкладок, секунды", keywords: "свечение непрочитанных чаты папки карточки секунды каналы истории", action: { [weak self] in self?.env.onOpenSection(.chats) }),
             AuraGramSearchEntry(icon: "photo.on.rectangle.angled", title: "Медиа и анимации", subtitle: "HD фото, автозапуск GIF, спойлеры, кэш", keywords: "медиа кэш фото видео gif стикеры", action: { [weak self] in self?.env.onOpenSection(.media) }),
             AuraGramSearchEntry(icon: "icloud.fill", title: "Синхронизация", subtitle: "Вход и публикация оформления", keywords: "облако подарки nft нфт профиль бот сервер", action: { [weak self] in self?.env.onOpenCloudGifts(false) }),
             AuraGramSearchEntry(icon: "network", title: "Telegram без VPN", subtitle: "Подобрать публичный прокси", keywords: "proxy прокси vpn впн подключение", action: { [weak self] in self?.env.onFindProxy() }),
-            AuraGramSearchEntry(icon: "message.fill", title: "Чаты MAX", subtitle: "MAX Web и ссылки на чаты", keywords: "макс мах max общение переписка", action: { [weak self] in self?.env.onOpenMAX() }),
+            AuraGramSearchEntry(icon: "message.fill", title: "Добавить чат MAX", subtitle: "Чаты → Новое сообщение → Чаты MAX", keywords: "макс мах max общение переписка", action: { [weak self] in self?.env.onOpenMAX() }),
             AuraGramSearchEntry(icon: "server.rack", title: "Мои прокси", subtitle: "MTProto и SOCKS5", keywords: "proxy прокси vpn впн подключение", action: { [weak self] in self?.env.onOpenProxy() }),
             AuraGramSearchEntry(icon: "sparkles", title: "Визуал", subtitle: "NFT, Premium, звёзды и эффекты профиля", keywords: "визуал telegram тг nft нфт прем премиум premium звезды звёзды stars подарки рамка аватара частицы подпись титул баннер gif обозначать ауру тратить настоящие звезды покупки примерки", action: { [weak self] in self?.env.onOpenSection(.visual) }),
-            AuraGramSearchEntry(icon: "rosette", title: "Оформление", subtitle: "Значки, градиент и цвет ника", keywords: "аккаунт бейджи значки градиент ника цвет промокод", action: { [weak self] in self?.env.onOpenSection(.badges) }),
+            AuraGramSearchEntry(icon: "rosette", title: "Оформление профиля", subtitle: "Значки, градиент и цвет ника", keywords: "аккаунт бейджи значки градиент ника цвет промокод", action: { [weak self] in self?.env.onOpenSection(.badges) }),
             AuraGramSearchEntry(icon: "slider.horizontal.3", title: "Дополнительно и о моде", subtitle: "Экспорт настроек, сброс, первый вход, создатели", keywords: "дополнительно сброс импорт темы json экспорт версия создатели лицензия вход", action: { [weak self] in self?.env.onOpenSection(.advanced) })
         ]
         if self.env.canCreate {
@@ -698,10 +698,8 @@ final class AuraGramSectionPageView: UIView {
             return ("Интерфейс", "Акцент, таббар, шрифт, движение")
         case .visual:
             return ("Визуал", "Premium, звёзды, подарки и имена")
-        case .profileDecor:
-            return ("Оформление профиля", "Значки, цвет имени и рамка аватара")
         case .badges:
-            return ("Оформление", "Значки, градиент и цвет ника")
+            return ("Оформление профиля", "Значки, градиент и цвет ника")
         case .privacy:
             return ("Приватность", "Доступ, демонстрация экрана и переписка")
         case .chats:
@@ -753,7 +751,7 @@ final class AuraGramSectionPageView: UIView {
         }, for: .touchUpInside)
         let titleLabel = AuraGramUI.label(meta.title, size: 28, weight: .bold, color: palette.primaryText, lines: 1)
         titleLabel.adjustsFontSizeToFitWidth = true
-        titleLabel.minimumScaleFactor = 0.8
+        titleLabel.minimumScaleFactor = 0.64
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         headerRow.addSubview(backBtn)
         headerRow.addSubview(titleLabel)
@@ -785,8 +783,6 @@ final class AuraGramSectionPageView: UIView {
             self.buildAppearancePage(palette: palette)
         case .visual:
             self.buildVisualPage(palette: palette)
-        case .profileDecor:
-            self.buildDecorPage(palette: palette)
         case .badges:
             self.buildBadgesPage(palette: palette)
         case .privacy:
@@ -823,8 +819,9 @@ final class AuraGramSectionPageView: UIView {
             }
             if AuraOptions.choice(key) != index { AuraOptions.set(key, index) }
             preview?.updateColors(animated: AuraOptions.motion)
-            preview?.play()
+            if key == "enter" { preview?.play() }
             if ["wall", "bubbles"].contains(key) { self?.env.onThemeChanged() }
+            if key == "bubbles" { DispatchQueue.main.async { [weak self] in self?.rebuild() } }
             return true
         }
         self.stack.addArrangedSubview(selector)
@@ -936,18 +933,6 @@ final class AuraGramSectionPageView: UIView {
                     guard let self else { return }
                     showInfoSheet(title: "Акцент AuraGram", message: "Можно выбрать цвет на слайдерах или ввести точный HEX. Изменение сразу перекрасит тему Telegram и элементы AuraGram.", env: self.env)
                 }
-            ),
-            AuraGramRowView(
-                icon: "dock.rectangle",
-                title: "Вид",
-                subtitle: "плавающий таббар, подписи и отступы",
-                infoText: "Управление нижним таббаром AuraGramDockView.",
-                palette: palette,
-                onTap: { [weak self] in self?.env.onOpenSection(.tabBar) },
-                onInfoTap: { [weak self] in
-                    guard let self else { return }
-                    showInfoSheet(title: "Вид и таббар", message: "Плавающий таббар можно включать, скрывать подписи у активной вкладки, делать компактнее или вернуть штатный таббар Telegram.", env: self.env)
-                }
             )
         ], palette: palette))
 
@@ -956,16 +941,6 @@ final class AuraGramSectionPageView: UIView {
         }
         self.stack.addArrangedSubview(makeGroupedCard(rows: [
             self.modToggleRow(key: "emojiGlow", icon: "sparkles", title: "Мягкое свечение эмодзи", subtitle: "В сообщениях и реакциях", info: "Цвет подсветки реакции подбирается по эмодзи. Изменения видны при повторном открытии чата.", palette: palette)
-        ], palette: palette))
-        self.stack.addArrangedSubview(makeGroupedCard(rows: [
-            AuraGramRowView(
-                icon: "textformat.size",
-                title: "Шрифт во всём приложении",
-                subtitle: AuraGramAppearance.fontChoice.title,
-                palette: palette,
-                onTap: { [weak self] in self?.env.onOpenSection(.fonts) }
-            ),
-            AuraGramRowView(icon: "rosette", title: "Оформление профиля", palette: palette, onTap: { [weak self] in self?.env.onOpenSection(.profileDecor) })
         ], palette: palette))
     }
 
@@ -1134,6 +1109,7 @@ final class AuraGramSectionPageView: UIView {
         ])
 
         tile.addAction(UIAction { [weak self] _ in
+            if style == .liquidGlass { AuraGramAppearance.floatingDockEnabled = true }
             AuraGramAppearance.style = style
             self?.env.onThemeChanged()
         }, for: .touchUpInside)
@@ -1148,7 +1124,7 @@ final class AuraGramSectionPageView: UIView {
         pillsRow.spacing = 8
         pillsRow.translatesAutoresizingMaskIntoConstraints = false
 
-        let tabTitles = ["Мои значки", "Каталог бейджей"]
+        let tabTitles = ["Оформление профиля", "Каталог"]
         for (idx, title) in tabTitles.enumerated() {
             let active = self.selectedBadgeTab == idx
             var config = UIButton.Configuration.plain()
@@ -1166,15 +1142,16 @@ final class AuraGramSectionPageView: UIView {
                 self?.selectedBadgeTab = idx
                 self?.rebuild()
             }, for: .touchUpInside)
+            btn.titleLabel?.adjustsFontSizeToFitWidth = true
+            btn.titleLabel?.minimumScaleFactor = 0.78
             pillsRow.addArrangedSubview(btn)
         }
-        let spacer = UIView()
-        pillsRow.addArrangedSubview(spacer)
+        pillsRow.distribution = .fillProportionally
         self.stack.addArrangedSubview(pillsRow)
 
         if self.selectedBadgeTab == 0 {
+            self.buildDecorPage(palette: palette)
             self.stack.addArrangedSubview(makeGroupedCard(rows: [
-                AuraGramRowView(icon: "paintpalette.fill", title: "Оформление профиля", subtitle: "Значки, имя и рамка", palette: palette, onTap: { [weak self] in self?.env.onOpenSection(.profileDecor) }),
                 AuraGramRowView(icon: "gift.fill", title: "Подарочный код", subtitle: "Активировать промокод", palette: palette, onTap: { [weak self] in self?.presentPromoRedeemModal(palette: palette) }),
                 AuraGramRowView(icon: "person.badge.shield.checkmark.fill", title: "Аккаунт", subtitle: self.env.linked ? "Аккаунт подтверждён" : "Подтвердить аккаунт", palette: palette, onTap: { [weak self] in self?.env.onOpenCloudGifts(false) })
             ], palette: palette))
@@ -1502,17 +1479,11 @@ final class AuraGramSectionPageView: UIView {
         self.addSectionHeader("Данные профиля", palette: palette)
         self.stack.addArrangedSubview(makeGroupedCard(rows: edits, palette: palette))
         self.addSectionHeader("NFT и подарки", palette: palette)
-        var gifts: [UIView] = [
+        let gifts: [UIView] = [
             AuraGramRowView(icon: "gift.fill", title: "Мои подарки", subtitle: "Показать или скрыть подарки в профиле", palette: palette, onTap: { [weak self] in
                 self?.env.onOpenCloudGifts(false)
             })
         ]
-        if self.env.canCreate {
-            gifts.append(AuraGramRowView(icon: "plus.circle.fill", title: "Выдать NFT", subtitle: "Модель, фон, узор и номер", palette: palette, onTap: { [weak self] in
-                guard let self, self.env.canCreate else { return }
-                self.env.onOpenCloudGifts(true)
-            }))
-        }
         self.stack.addArrangedSubview(makeGroupedCard(rows: gifts, palette: palette))
 
         let account = self.env.cloudId
@@ -1588,7 +1559,7 @@ final class AuraGramSectionPageView: UIView {
                         self.env.onRedeem(code) { [weak self] error in
                             guard let self else { return }
                             if error == nil { self.selectedBadgeTab = 0; self.rebuild() }
-                            showInfoSheet(title:error == nil ? "Награда получена" : "Промокод",message:error ?? "Открой «Мои значки» → «Оформление профиля».",env:self.env)
+                            showInfoSheet(title:error == nil ? "Награда получена" : "Промокод",message:error ?? "Открой «Оформление профиля».",env:self.env)
                         }
                         return
                     }
@@ -1629,11 +1600,25 @@ final class AuraGramSectionPageView: UIView {
     private func buildChatsPage(palette: AuraGramThemePalette) {
         self.choose("enter","Новые сообщения",["Telegram","Плавно","Пружина","Вверх"],palette:palette)
         self.choose("bubbles","Исходящие сообщения",["Акцент","Градиент","Ночь","Океан"],palette:palette)
+        if AuraOptions.choice("bubbles") == 1 {
+            let rows = ["Начало градиента", "Конец градиента"].enumerated().map { index, title in
+                let color = String(format: "#%06X", AuraOptions.bubbleColors[index])
+                return AuraGramRowView(icon: "paintpalette.fill", title: title, rightText: color, palette: palette, onTap: { [weak self] in
+                    guard let self else { return }
+                    showColorPicker(title: title, initialHex: color, env: self.env) { [weak self] hex in
+                        guard let rgb = UInt32(hex.replacingOccurrences(of: "#", with: ""), radix: 16) else { return }
+                        AuraOptions.setGradient(index, rgb)
+                        self?.env.onThemeChanged()
+                        self?.rebuild()
+                    }
+                })
+            }
+            self.stack.addArrangedSubview(makeGroupedCard(rows: rows, palette: palette))
+        }
         self.choose("wall","Обои чата",["Тёмные","Север","Закат","Дымка"],palette:palette)
         self.addSectionHeader("Внутри диалога",palette:palette)
         self.stack.addArrangedSubview(makeGroupedCard(rows:[
             self.modToggleRow(key:"revisions",icon:"pencil.and.list.clipboard",title:"История правок",subtitle:"На устройстве · только обычный текст",info:"Сохраняются замеченные версии открытых сообщений. Без секретных чатов, защищённых и исчезающих сообщений.",palette:palette),
-            self.modToggleRow(key:"unreadGlow",icon:"sun.max.fill",title:"Свечение непрочитанных",subtitle:"Акцент за счётчиком",info:"Подсветка непрочитанных диалогов.",palette:palette),
             AuraGramRowView(icon:"video.fill", title:"Видеообои", subtitle:"Личные чаты · видео и затемнение", palette:palette, onTap:{ [weak self] in self?.env.onVideoWall() }),
             self.modToggleRow(key:"parallax",icon:"move.3d",title:"Живой фон",subtitle:"Плавное движение при наклоне",info:"Эффект отключается с уменьшением движения в iOS.",palette:palette)
         ],palette:palette))
@@ -1729,6 +1714,7 @@ final class AuraGramSectionPageView: UIView {
 
     // MARK: - Вид и таббар
     private func buildTabBarPage(palette: AuraGramThemePalette) {
+        self.stack.addArrangedSubview(AuraDockPreview(frame: .zero))
         self.choose("dockIcon","Настройки в таббаре",["Шестерня","Ползунки","Звезда"],palette:palette)
         self.choose("dockTint","Цвет подложки",["Акцент","Индиго","Графит"],palette:palette)
         self.choose("dockOrder","Порядок вкладок",["Обычный","Обратный","Чаты вперёд"],palette:palette)

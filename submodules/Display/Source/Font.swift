@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import CoreText
 
 public struct Font {
     public enum Design {
@@ -181,7 +182,17 @@ public struct Font {
         }
     }
 
+    private static let minecraft: Bool = {
+        guard let url = Bundle.main.url(forResource: "cld_minecraft", withExtension: "ttf") else { return false }
+        return CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil) || UIFont(name: "Minecraft", size: 14) != nil
+    }()
+
     public static func with(size: CGFloat, design: Design = .regular, weight: Weight = .regular, width: Width = .standard, traits: Traits = []) -> UIFont {
+        if design != .camera && design != .monospace,
+           UserDefaults.standard.string(forKey: "auragram.font.design") == "minecraft",
+           self.minecraft, let font = UIFont(name: "Minecraft", size: size) {
+            return font
+        }
         let design = self.effectiveGlobalDesign(design)
         let key = "\(size)_\(design.key)_\(weight.key)_\(width.key)_\(traits.rawValue)"
         

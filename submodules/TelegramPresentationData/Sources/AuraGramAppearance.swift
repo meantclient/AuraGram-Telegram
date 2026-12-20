@@ -47,6 +47,7 @@ public enum AuraGramFontChoice: String, CaseIterable {
     case rounded
     case monospaced
     case serif
+    case minecraft
 
     public var title: String {
         switch self {
@@ -55,6 +56,7 @@ public enum AuraGramFontChoice: String, CaseIterable {
         case .rounded: return "Manrope / Rounded"
         case .monospaced: return "Nothing / Mono"
         case .serif: return "Lora / Serif"
+        case .minecraft: return "Minecraft"
         }
     }
 }

@@ -383,7 +383,7 @@ final class AuraGramCloudGiftsController: UIViewController {
         self.publish.isHidden = !connected
         self.unpublish.isHidden = !connected
         self.creatorRole = connected && admin
-        let permitted = self.isCreator
+        let permitted = self.isCreator && self.requestedIssue
         if permitted && !self.creator.arrangedSubviews.contains(where: { $0 is AuraGramGiftDesigner }) {
             self.creator.insertArrangedSubview(self.designer, at: 0)
             self.designer.setSource = { [weak self] slug in
@@ -431,7 +431,7 @@ final class AuraGramCloudGiftsController: UIViewController {
         self.view.endEditing(true)
         self.listRequest?.cancel()
         self.listGeneration += 1
-        let tab = self.connected && self.isCreator ? self.tabs.selectedSegmentIndex : 0
+        let tab = self.requestedIssue && self.connected && self.isCreator ? self.tabs.selectedSegmentIndex : 0
         self.title = tab == 1 ? "Выдать подарок" : (tab == 2 ? "Выданные подарки" : "Синхронизация")
         self.accountPanel.isHidden = tab != 0
         self.creator.isHidden = tab != 1

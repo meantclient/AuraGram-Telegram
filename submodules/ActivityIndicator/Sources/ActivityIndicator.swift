@@ -84,6 +84,7 @@ public final class ActivityIndicator: ASDisplayNode {
     private let speed: ActivityIndicatorSpeed
     
     private let indicatorNode: ASImageNode
+    private var auraLayer: AuraLoaderLayer?
     private var indicatorView: UIActivityIndicatorView?
     
     public init(type: ActivityIndicatorType, speed: ActivityIndicatorSpeed = .regular) {
@@ -114,6 +115,15 @@ public final class ActivityIndicator: ASDisplayNode {
     override public func didLoad() {
         super.didLoad()
         
+        if self.isLayerBacked, let loader = AuraLoaderLayer.make() {
+            self.indicatorNode.isHidden = true
+            self.indicatorNode.layer.removeAnimation(forKey: "progressRotation")
+            self.auraLayer = loader
+            self.layer.addSublayer(loader)
+            self.layoutContents(size: self.bounds.size)
+            loader.setRunning(self.isAnimating)
+            return
+        }
         if !self.isLayerBacked && AuraActivityIndicatorView.hasAtlas {
             let loader = AuraActivityIndicatorView(style: .medium)
             self.indicatorNode.isHidden = true
@@ -146,6 +156,10 @@ public final class ActivityIndicator: ASDisplayNode {
     private var isAnimating = false {
         didSet {
             if self.isAnimating != oldValue {
+                if let loader = self.auraLayer {
+                    loader.setRunning(self.isAnimating)
+                    return
+                }
                 if self.isAnimating {
                     self.indicatorView?.startAnimating()
                     if self.indicatorView is AuraActivityIndicatorView { return }
@@ -219,6 +233,14 @@ public final class ActivityIndicator: ASDisplayNode {
             shouldScale = !forceDefault
         }
         self.indicatorNode.frame = CGRect(origin: CGPoint(x: ((size.width - indicatorSize.width) / 2.0), y: ((size.height - indicatorSize.height) / 2.0)), size: indicatorSize)
+        if let loader = self.auraLayer {
+            let side = min(indicatorSize.width, indicatorSize.height)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            loader.frame = CGRect(x: (size.width-side)/2, y: (size.height-side)/2, width: side, height: side)
+            CATransaction.commit()
+            return
+        }
         if let loader = self.indicatorView as? AuraActivityIndicatorView {
             loader.frame = self.indicatorNode.frame
             return

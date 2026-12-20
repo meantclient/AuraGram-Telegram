@@ -231,7 +231,10 @@ final class AuraConversation: NSObject {
         veil.setImage(UIImage(systemName:"eye.slash.fill"),for:.normal)
         veil.accessibilityLabel = "Размыть чат"
         veil.addTarget(self,action:#selector(conceal),for:.touchUpInside)
-        flame.addTarget(self,action:#selector(tools),for:.touchUpInside)
+        flame.widthAnchor.constraint(greaterThanOrEqualToConstant: 54).isActive = true
+        flame.addTarget(self,action:#selector(openFlame),for:.touchUpInside)
+        flame.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(holdFlame(_:))))
+        flame.accessibilityHint = "Нажми для просмотра серии. Удерживай для инструментов чата."
         for button in [flame,veil] {
             button.tintColor = .white
             button.backgroundColor = UIColor(red:0.065,green:0.11,blue:0.18,alpha:0.88)
@@ -434,7 +437,19 @@ final class AuraConversation: NSObject {
         let activePair = shared?.state == .active ? shared : nil
         let count = activePair?.streak ?? n
         let needsReply = activePair?.checkedInToday.map { !$0 } ?? (timeline.days[day]?.both != true)
-        let value = count >= 3 ? (needsReply ? " 🔥 \(count) ⏳ " : " 🔥 \(count) ") : " ◈ "
+        let lit = count >= 3
+        let color = lit ? (needsReply ? UIColor.systemOrange : UIColor(red: 1, green: 0.32, blue: 0.09, alpha: 1)) : UIColor.systemGray
+        let value = " \(count) "
+        if flame.tintColor != color || flame.image(for: .normal) == nil {
+            flame.setImage(UIImage(systemName: "flame.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .bold)), for: .normal)
+            flame.tintColor = color
+            flame.setTitleColor(lit ? .white : .lightGray, for: .normal)
+            flame.imageView?.layer.shadowColor = color.cgColor
+            flame.imageView?.layer.shadowRadius = 4
+            flame.imageView?.layer.shadowOffset = .zero
+            flame.imageView?.layer.shadowOpacity = lit ? 0.55 : 0
+            flame.imageView?.clipsToBounds = false
+        }
         if flame.title(for:.normal) != value {
             flame.setTitle(value,for:.normal)
             if count >= 3 && AuraOptions.motion {
@@ -444,7 +459,7 @@ final class AuraConversation: NSObject {
                 flame.layer.add(pop,forKey:"aura.streak")
             }
         }
-        flame.accessibilityLabel = "Инструменты чата. Серия \(count) дн."
+        flame.accessibilityLabel = "Огонёк и питомец. Серия \(count) дн."
     }
     func countdown(_ chat:ChatControllerImpl, seconds:Int, send:@escaping () -> Void) {
         guard delayTimer == nil else { return }
@@ -530,7 +545,11 @@ final class AuraConversation: NSObject {
         }
         if locked { verify(reveal) } else { reveal() }
     }
-    @objc private func tools() {
+    @objc private func openFlame() { tools(openPet: true) }
+    @objc private func holdFlame(_ gesture: UILongPressGestureRecognizer) {
+        if gesture.state == .began { tools(openPet: false) }
+    }
+    private func tools(openPet: Bool) {
         guard let owner, let peer, cover == nil, loaded else { return }
         scan()
         let id = peer.toInt64()
@@ -557,8 +576,8 @@ final class AuraConversation: NSObject {
         page.days = timeline.days
         page.count = timeline.streak(today:today)
         page.onClose = { [weak self] in self?.stopHistory(); self?.flush() }
-        page.rows = [
-            ("sparkles","Питомец серии и гардероб",{ [weak self,weak page] in
+        let showPet: (Bool) -> Void = { [weak self,weak page,weak owner] animated in
+                guard let owner else { return }
                 guard let self, self.peer == peer, self.cover == nil, let navigation = page?.navigationController else { return }
                 let days = self.timeline.streak(today: AuraTimeline.day(Date()))
                 let sharedUser = user.flatMap { $0.id == peer && $0.botInfo == nil && !$0.isDeleted ? $0 : nil }
@@ -577,8 +596,10 @@ final class AuraConversation: NSObject {
                     self.acceptShared(state, peer: peer, day: Int(floor(Date().timeIntervalSince1970 / 86400)))
                     self.syncShared()
                 }
-                navigation.pushViewController(pet, animated: AuraOptions.motion && !UIAccessibility.isReduceMotionEnabled)
-            }),
+                navigation.pushViewController(pet, animated: animated && AuraOptions.motion)
+        }
+        page.rows = [
+            ("flame.fill","Огонёк и питомец", { showPet(true) }),
             ("arrow.up.to.line","К первому сообщению",{ [weak owner, weak self, weak page] in
                 guard let owner, let self else { return }
                 page?.title = "Поиск…"
@@ -625,6 +646,7 @@ final class AuraConversation: NSObject {
             }))
         }
         let nav = AuraPanelNavigation(panel: page)
+        if openPet { showPet(false) }
         owner.present(nav, animated: AuraOptions.motion) { [weak self, weak page] in
             guard let self, let page, self.peer == peer, self.cover == nil, !self.loading,
                   self.nextPage != nil, self.timeline.count < 30000 else { return }
@@ -686,6 +708,7 @@ enum AuraStreakReminder {
 }
 
 private final class AuraStreakPetController: UITableViewController {
+    @objc private func closeFlame() { dismiss(animated: AuraOptions.motion) }
     private enum Outfit: String, CaseIterable {
         case ember, cap, cosmic
 
@@ -738,7 +761,8 @@ private final class AuraStreakPetController: UITableViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Питомец серии"
+        title = "Огонёк и питомец"
+        navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(closeFlame))
         tableView.backgroundColor = AuraRowStyle(AuraGramAppearance.style).backgroundBottom
         tableView.tintColor = AuraGramAppearance.effectiveAccent
         sharedMode = sharedRequest != nil && UserDefaults.standard.bool(forKey: settingsKey + ".shared")

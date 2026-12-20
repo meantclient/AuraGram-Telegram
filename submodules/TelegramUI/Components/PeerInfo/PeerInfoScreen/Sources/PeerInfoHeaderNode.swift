@@ -1578,9 +1578,9 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         let textSideInset: CGFloat = 36.0
         let expandedAvatarHeight: CGFloat = expandedAvatarListSize.height
         
-        let auraSide = !isSettings && !isMediaOnly && !state.isEditing && !self.isAvatarExpanded && !hasStrip && !presentedInFormSheet && threadData == nil && width >= 340 && peer?.id.namespace == Namespaces.Peer.CloudUser && peer?.isFake == false && peer?.isScam == false ? AuraOptions.choice("profile") : 0
+        let auraSide = !isMediaOnly && !state.isEditing && !self.isAvatarExpanded && !hasStrip && !presentedInFormSheet && threadData == nil && width >= 320 && (peer?.id.namespace == Namespaces.Peer.CloudUser || peer?.id.namespace == Namespaces.Peer.CloudChannel || peer?.id.namespace == Namespaces.Peer.CloudGroup) && peer?.isFake == false && peer?.isScam == false ? AuraOptions.choice("profile") : 0
         var titleConstrainedSize = CGSize(width: width - stripLeft - stripRight - textSideInset * 2.0 - (isPremium || isVerified || isFake ? 20.0 : 0.0), height: .greatestFiniteMagnitude)
-        if auraSide != 0 { titleConstrainedSize.width = min(titleConstrainedSize.width,width-avatarSize-90) }
+        if auraSide != 0 { titleConstrainedSize.width = min(titleConstrainedSize.width, max(80, width-avatarSize-90)) }
         if self.navigationRowRightButtonCount > 1 {
             titleConstrainedSize.width -= 60.0
         }

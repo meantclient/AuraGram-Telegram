@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import UIKit
+import CoreText
 import ImageIO
 
 public enum AuraOptions {
@@ -54,8 +55,9 @@ public enum AuraOptions {
     public static var motion: Bool { AuraGramAppearance.animationsEnabled && !UIAccessibility.isReduceMotionEnabled }
     // Arrival is delivered by the list once, independently of history/statistics sampling.
     @discardableResult
-    public static func animateMessage(_ layer: CALayer, incoming: Bool) -> Bool {
-        let mode = choice("enter")
+    public static func animateMessage(_ layer: CALayer, incoming: Bool, preview: Bool = false) -> Bool {
+        let selected = choice("enter")
+        let mode = preview && selected == 0 ? 3 : selected
         guard (1...3).contains(mode), motion else { return false }
         let rise = mode == 3
         let spring = mode == 2
@@ -87,10 +89,19 @@ public enum AuraOptions {
         return true
     }
 
+    public static func setGradient(_ index: Int, _ color: UInt32) {
+        guard (0...1).contains(index) else { return }
+        UserDefaults.standard.set(Int(color & 0xFFFFFF), forKey: "auragram.gradient.\(index)")
+        NotificationCenter.default.post(name: AuraGramAppearance.changed, object: nil)
+    }
+
     public static var bubbleColors: [UInt32] {
         let accent = AuraGramAppearance.effectiveAccentUInt32
         switch choice("bubbles") {
-        case 1: return [accent, 0x6454CC]
+        case 1:
+            return [accent, 0x6454CC].enumerated().map { index, fallback in
+                (UserDefaults.standard.object(forKey: "auragram.gradient.\(index)") as? NSNumber)?.uint32Value ?? fallback
+            }
         case 2: return [0x263855, 0x1F2A46]
         case 3: return [0x087675, 0x075488]
         default: return AuraGramAppearance.style == .nothing ? [0x1C1C1F, 0x161618] : [accent, accent]
@@ -448,6 +459,12 @@ public struct AuraRowStyle {
         }
     }
 
+    private static let minecraftAvailable: Bool = {
+        if UIFont(name: "Minecraft", size: 14) != nil { return true }
+        guard let url = Bundle.main.url(forResource: "cld_minecraft", withExtension: "ttf") else { return false }
+        return CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil) || UIFont(name: "Minecraft", size: 14) != nil
+    }()
+
     public static func font(_ size: CGFloat, weight: UIFont.Weight = .regular, monospaced: Bool = false) -> UIFont {
         let base = UIFont.systemFont(ofSize: size, weight: weight)
         let design: UIFontDescriptor.SystemDesign
@@ -459,6 +476,9 @@ public struct AuraRowStyle {
                 design = .monospaced
             case .rounded:
                 design = .rounded
+            case .minecraft:
+                if minecraftAvailable, let font = UIFont(name: "Minecraft", size: size) { return font }
+                design = .monospaced
             case .serif:
                 design = .serif
             case .system:

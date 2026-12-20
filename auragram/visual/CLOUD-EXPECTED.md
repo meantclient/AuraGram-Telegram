@@ -124,3 +124,6 @@ In the loader fixture, inspect a white AURAGRAM label inside a 106 x 24 blue pil
 
 ## #49 chat tools and creator cards
 Check hub-bottom for two equal cards followed by a wider third card, full handles, readable names and no overlap with the channel. The simulator fixture cannot open live chat messages. Run timeline tests separately and verify selection, dismissal and protected messages on a phone.
+
+## Profile, dock and message settings
+Check the single profile styling page for preview, both tabs and readable heading. Check the real two-part dock preview above icon choices. Chat preview should remain still on wallpaper selection and replay on tap. Check for duplicate settings. Live MAX links, status area screenshot, status picker and streak tap need authenticated device tests.

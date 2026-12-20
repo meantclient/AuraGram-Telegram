@@ -15,7 +15,6 @@ enum AuraGramDestinationID: String, CaseIterable {
     case fonts
     case visual
     case badges
-    case profileDecor
     case admin
     case advanced
 }
@@ -656,6 +655,7 @@ final class AuraArrivalPreview: UIControl {
             repeatIcon.widthAnchor.constraint(equalToConstant: 26),
             repeatIcon.heightAnchor.constraint(equalToConstant: 26)
         ])
+        for child in subviews { child.isUserInteractionEnabled = false }
         addAction(UIAction { [weak self] _ in self?.play() }, for: .touchUpInside)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -691,21 +691,17 @@ final class AuraArrivalPreview: UIControl {
         CATransaction.commit()
     }
 
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        if window != nil { play() }
-    }
     func play() {
         replay += 1
         let revision = replay
         for view in [incoming, bubble] { view.layer.removeAnimation(forKey: "aura.message") }
         bubble.isHidden = false
-        guard AuraOptions.animateMessage(incoming.layer, incoming: true) else { return }
+        guard AuraOptions.animateMessage(incoming.layer, incoming: true, preview: true) else { return }
         bubble.isHidden = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) { [weak self] in
             guard let self, self.replay == revision else { return }
             self.bubble.isHidden = false
-            AuraOptions.animateMessage(self.bubble.layer, incoming: false)
+            AuraOptions.animateMessage(self.bubble.layer, incoming: false, preview: true)
         }
     }
 }

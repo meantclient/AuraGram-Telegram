@@ -109,12 +109,20 @@ private func makeEnvironment(
             controller?.present(share, animated: true, completion: nil)
         },
         onOpenCloudGifts: { [weak controller] issue in
+            if issue {
+                guard let username, AuraGramCosmetics.isAdmin(username: username),
+                      AuraGramCloudGifts.hasCreatorSession(context.account.peerId.id._internalGetInt64Value()) else { return }
+            }
             let page = AuraGramCloudGiftsController(context: context, username: username, openIssue: issue)
             let animated = !UIAccessibility.isReduceMotionEnabled && AuraGramAppearance.animationsEnabled
             controller?.present(AuraPanelNavigation(panel: page), animated: animated, completion: nil)
         },
         onOpenProxy: { [weak controller] in
             (controller?.navigationController as? NavigationController)?.pushViewController(proxySettingsController(context: context))
+        },
+        automaticProxy: (controller as? AuraGramModRootController)?.automaticProxy ?? false,
+        onAutomaticProxy: { enabled in
+            setAuraAutomaticProxy(context.sharedContext.accountManager, enabled: enabled)
         },
         onFindProxy: { [weak controller] in
             let picker = AuraGramProxyPicker(network: context.account.network, accountManager: context.sharedContext.accountManager)
@@ -172,6 +180,7 @@ private func makeEnvironment(
 
 private final class AuraGramModRootController: ViewController {
     private let context: AccountContext
+    fileprivate var automaticProxy = false
     private var hubView: AuraGramHubView?
     private var userDisplayName: String = "AuraGram"
     private var username: String?
@@ -183,6 +192,11 @@ private final class AuraGramModRootController: ViewController {
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         self.languageName = presentationData.strings.primaryComponent.localizedName
         super.init(navigationBarPresentationData: nil)
+        self.disposables.add((auraProxySettings(context.sharedContext.accountManager) |> deliverOnMainQueue).start(next: { [weak self] settings in
+            guard let self, self.automaticProxy != settings.auraAuto else { return }
+            self.automaticProxy = settings.auraAuto
+            self.refreshEnvironment()
+        }))
         let uid = context.account.peerId.id._internalGetInt64Value()
         if AuraGramCloudGifts.isConnected(accountId:uid) {
             AuraGramCloudGifts.dashboard(uid) { [weak self] result in

@@ -235,10 +235,10 @@ private final class PreviewHubController: UIViewController {
                     self.navigationController?.pushViewController(badges, animated: false)
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                         self.capture(name: "section-badges.png", to: docs)
-                        let decor = PreviewSectionController(section: .profileDecor)
+                        let decor = PreviewSectionController(section: .tabBar)
                         self.navigationController?.pushViewController(decor, animated: false)
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                            self.capture(name: "section-decor.png", to: docs)
+                            self.capture(name: "section-tabbar.png", to: docs)
                             let visual = PreviewSectionController(section: .visual)
                             self.navigationController?.pushViewController(visual, animated: false)
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {

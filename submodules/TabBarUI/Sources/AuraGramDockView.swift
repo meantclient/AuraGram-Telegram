@@ -184,7 +184,9 @@ final class AuraGramDockView: UIView {
                 }
                 if isGlass {
                     if #available(iOS 26.0, *) {
-                        platter.effect = UIGlassEffect(style: key.glassTone == 1 ? .clear : .regular)
+                        let glass = UIGlassEffect(style: key.glassTone == 1 ? .clear : .regular)
+                        glass.isInteractive = true
+                        platter.effect = glass
                     } else {
                         platter.effect = UIBlurEffect(style: key.glassTone == 1 ? .systemUltraThinMaterialDark : .systemThinMaterialDark)
                     }
@@ -289,5 +291,44 @@ final class AuraGramDockView: UIView {
         }
         self.hasLayout = true
         return size
+    }
+}
+
+/// Settings hosts the same control and geometry as the real tab bar.
+public final class AuraDockPreview: UIView {
+    private let dock = AuraGramDockView(frame: .zero)
+    private let regular = UITabBar()
+    private let items = [("Контакты","person.2.fill"),("Звонки","phone.fill"),("Чаты","bubble.left.and.bubble.right.fill"),("Настройки","gearshape.fill")].enumerated().map { index, item in
+        UITabBarItem(title: item.0, image: UIImage(systemName: item.1), tag: index)
+    }
+    private var selected = 2
+    public override init(frame: CGRect) {
+        super.init(frame: frame)
+        clipsToBounds = true
+        heightAnchor.constraint(equalToConstant: 94).isActive = true
+        addSubview(regular)
+        addSubview(dock)
+        regular.items = items
+        regular.selectedItem = items[selected]
+        dock.selectedAction = { [weak self] index, _ in
+            self?.selected = index
+            self?.render(true)
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: AuraGramAppearance.changed, object: nil)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    @objc private func refresh() { setNeedsLayout() }
+    public override func layoutSubviews() {
+        super.layoutSubviews()
+        render(false)
+    }
+    private func render(_ animated: Bool) {
+        guard bounds.width > 0 else { return }
+        regular.isHidden = AuraGramAppearance.floatingDockEnabled
+        dock.isHidden = !regular.isHidden
+        regular.frame = CGRect(x: 0, y: 22, width: bounds.width, height: 50)
+        let size = dock.update(items: items, selected: selected, maximumWidth: bounds.width, animated: animated)
+        dock.bounds = CGRect(origin: .zero, size: size)
+        dock.center = CGPoint(x: bounds.midX, y: bounds.height - size.height / 2 - (AuraGramAppearance.compactDock ? 6 : 12))
     }
 }

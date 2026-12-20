@@ -159,18 +159,7 @@ final class AuraGramProxyPicker: UITableViewController {
     private func toggleAuto() {
         let enabled = !self.automatic
         let manager = self.accountManager
-        let apply: () -> Void = {
-            let _ = updateProxySettingsInteractively(accountManager:manager,auraSelection:true,{ current in
-                var next = current
-                next.auraAuto = enabled
-                if !enabled, let managed = next.auraManaged {
-                    next.servers.removeAll { $0 == managed }
-                    if next.activeServer == managed { next.activeServer = nil; next.enabled = false }
-                    next.auraManaged = nil
-                }
-                return next
-            }).startStandalone()
-        }
+        let apply: () -> Void = { setAuraAutomaticProxy(manager, enabled: enabled) }
         if !enabled { apply(); return }
         let alert = AuraDialog(title:"Подбирать прокси автоматически?",message:"Если Telegram долго не подключается, пока приложение открыто, AuraGram проверит публичные серверы из каталога GitHub и сменит маршрут всех аккаунтов. Серверы увидят IP. Возможны каналы спонсоров. При ручной смене прокси автоподбор отключится.")
         alert.addAction(AuraDialogAction(title:"Отмена",style:.cancel))
@@ -287,7 +276,20 @@ final class AuraGramProxyPicker: UITableViewController {
 }
 
 #if !AURAGRAM_PREVIEW
-private func auraProxySettings(_ manager: AccountManager<TelegramAccountManagerTypes>) -> Signal<ProxySettings, NoError> {
+func setAuraAutomaticProxy(_ manager: AccountManager<TelegramAccountManagerTypes>, enabled: Bool) {
+            let _ = updateProxySettingsInteractively(accountManager:manager,auraSelection:true,{ current in
+                var next = current
+                next.auraAuto = enabled
+                if !enabled, let managed = next.auraManaged {
+                    next.servers.removeAll { $0 == managed }
+                    if next.activeServer == managed { next.activeServer = nil; next.enabled = false }
+                    next.auraManaged = nil
+                }
+                return next
+            }).startStandalone()
+}
+
+func auraProxySettings(_ manager: AccountManager<TelegramAccountManagerTypes>) -> Signal<ProxySettings, NoError> {
     return manager.sharedData(keys:[SharedDataKeys.proxySettings]) |> map { data in
         data.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings
     } |> distinctUntilChanged

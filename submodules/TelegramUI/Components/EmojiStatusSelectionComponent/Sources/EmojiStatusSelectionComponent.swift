@@ -854,8 +854,19 @@ public final class EmojiStatusSelectionController: ViewController {
         
         func animateOutToStatus(item: EmojiPagerContentComponent.Item, sourceLayer: CALayer, customEffectFile: String?, destinationView: UIView, fromBackground: Bool) {
             self.isUserInteractionEnabled = false
+            let fromFrame = sourceLayer.convert(sourceLayer.bounds, to: self.layer)
+            let toFrame = destinationView.convert(destinationView.bounds, to: self.view)
+            guard destinationView.window != nil, sourceLayer.superlayer != nil,
+                  [fromFrame, toFrame].allSatisfy({ frame in
+                      frame.width > 0 && frame.height > 0 && frame.width.isFinite && frame.height.isFinite &&
+                      frame.midX.isFinite && frame.midY.isFinite
+                  }) else {
+                destinationView.isHidden = false
+                self.controller?.dismissNow()
+                return
+            }
             destinationView.isHidden = true
-            
+
             let hapticFeedback: HapticFeedback
             if let current = self.hapticFeedback {
                 hapticFeedback = current
@@ -979,15 +990,15 @@ public final class EmojiStatusSelectionController: ViewController {
             
             if let sourceCopyLayer = sourceLayer.snapshotContentTree() {
                 self.layer.addSublayer(sourceCopyLayer)
-                sourceCopyLayer.frame = sourceLayer.convert(sourceLayer.bounds, to: self.layer)
+                sourceCopyLayer.frame = fromFrame
                 sourceLayer.isHidden = true
                 
                 let previousSourceCopyFrame = sourceCopyLayer.frame
                 
-                let localDestinationFrame = destinationView.convert(destinationView.bounds, to: self.view)
+                let localDestinationFrame = toFrame
                 let destinationSize = max(localDestinationFrame.width, localDestinationFrame.height)
                 let effectFrame = localDestinationFrame.insetBy(dx: -destinationSize * 2.0, dy: -destinationSize * 2.0)
-                let destinationNormalScale = localDestinationFrame.width / previousSourceCopyFrame.width
+                let destinationNormalScale = localDestinationFrame.width / max(0.5, previousSourceCopyFrame.width)
                 
                 let transition: ContainedViewLayoutTransition = .animated(duration: 0.2, curve: .linear)
                 sourceCopyLayer.position = localDestinationFrame.center
@@ -1408,8 +1419,9 @@ public final class EmojiStatusSelectionController: ViewController {
                 self.view.endEditing(true)
                 self.refreshLayout(transition: .immediate)
             } else {
+                guard !self.freezeUpdates else { return }
                 self.freezeUpdates = true
-                
+
                 if case .statusSelection = controller.mode, let item = item, let currentSelection = self.currentSelection, item.itemFile?.fileId.id == currentSelection {
                     let _ = (self.context.engine.accountData.setEmojiStatus(file: nil, expirationDate: nil)
                     |> deliverOnMainQueue).start()
@@ -1611,37 +1623,15 @@ public final class EmojiStatusSelectionController: ViewController {
 }
 
 private func generateParabollicMotionKeyframes(from sourcePoint: CGPoint, to targetPosition: CGPoint, midPointY: CGFloat) -> [CGPoint] {
-    let midPoint = CGPoint(x: (sourcePoint.x + targetPosition.x) / 2.0, y: midPointY)
-    
-    let x1 = sourcePoint.x
-    let y1 = sourcePoint.y
-    let x2 = midPoint.x
-    let y2 = midPoint.y
-    let x3 = targetPosition.x
-    let y3 = targetPosition.y
-    
-    var keyframes: [CGPoint] = []
-    if abs(y1 - y3) < 5.0 && abs(x1 - x3) < 5.0 {
-        for i in 0 ..< 10 {
-            let k = CGFloat(i) / CGFloat(10 - 1)
-            let x = sourcePoint.x * (1.0 - k) + targetPosition.x * k
-            let y = sourcePoint.y * (1.0 - k) + targetPosition.y * k
-            keyframes.append(CGPoint(x: x, y: y))
-        }
-    } else {
-        let a = (x3 * (y2 - y1) + x2 * (y1 - y3) + x1 * (y3 - y2)) / ((x1 - x2) * (x1 - x3) * (x2 - x3))
-        let b = (x1 * x1 * (y2 - y3) + x3 * x3 * (y1 - y2) + x2 * x2 * (y3 - y1)) / ((x1 - x2) * (x1 - x3) * (x2 - x3))
-        let c = (x2 * x2 * (x3 * y1 - x1 * y3) + x2 * (x1 * x1 * y3 - x3 * x3 * y1) + x1 * x3 * (x3 - x1) * y2) / ((x1 - x2) * (x1 - x3) * (x2 - x3))
-        
-        for i in 0 ..< 10 {
-            let k = CGFloat(i) / CGFloat(10 - 1)
-            let x = sourcePoint.x * (1.0 - k) + targetPosition.x * k
-            let y = a * x * x + b * x + c
-            keyframes.append(CGPoint(x: x, y: y))
-        }
+    // Parameterize by time. A vertical flight has no unique y(x) and used to divide by zero.
+    let nearby = abs(sourcePoint.x - targetPosition.x) < 5 && abs(sourcePoint.y - targetPosition.y) < 5
+    let lift = nearby ? 0 : midPointY - (sourcePoint.y + targetPosition.y) * 0.5
+    return (0 ..< 10).map { index -> CGPoint in
+        let t = CGFloat(index) / 9
+        let x = sourcePoint.x + (targetPosition.x - sourcePoint.x) * t
+        let y = sourcePoint.y + (targetPosition.y - sourcePoint.y) * t
+        return CGPoint(x: x, y: y + 4 * lift * t * (1 - t))
     }
-    
-    return keyframes
 }
 
 extension EmojiPagerContentComponent.Item {

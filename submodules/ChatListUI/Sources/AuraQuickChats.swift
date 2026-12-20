@@ -13,7 +13,17 @@ public final class AuraQuickChats: UIScrollView {
     private var account: Int64?
     private var top: CGFloat = 0
     private var offset: CGFloat = 0
-    private var stripHeight: CGFloat { entries.isEmpty ? 54 : 74 }
+    private var favoriteHeight: CGFloat { entries.isEmpty ? 0 : 74 }
+    private var stripHeight: CGFloat { favoriteHeight + CGFloat(links.count) * 64 }
+    private var maxRows: [UIButton] = []
+    private var rowWidth: CGFloat = 0
+
+    public override func layoutSubviews() {
+        super.layoutSubviews()
+        for row in maxRows where row.frame.minX != bounds.minX + 10 {
+            row.frame.origin.x = bounds.minX + 10
+        }
+    }
     private var nextX: CGFloat = 8
     private var columns: [UIButton] = []
     private var selectedPeer: Disposable?
@@ -39,7 +49,7 @@ public final class AuraQuickChats: UIScrollView {
     public var searchFold: CGFloat = 44
     public func move(_ offset:CGFloat) {
         self.offset = offset
-        guard !columns.isEmpty else { return }
+        guard !columns.isEmpty || !maxRows.isEmpty else { return }
         // The navigation header collapses first. Clip the strip as it passes
         // underneath the search bar, even when the header is translucent.
         let collapsed = min(searchFold, max(0, offset))
@@ -48,13 +58,19 @@ public final class AuraQuickChats: UIScrollView {
         self.frame = CGRect(x: 0, y: top - min(0, offset) - collapsed,
                             width: bounds.width, height: stripHeight - clipped)
         for column in columns { column.frame.origin.y = -clipped }
+        for (index, row) in maxRows.enumerated() {
+            row.frame.origin.y = favoriteHeight + CGFloat(index) * 64 - clipped
+        }
         self.contentOffset.y = 0
     }
     public func update(controller: UIViewController, context: AccountContext, width: CGFloat, top: CGFloat, includeMAX: Bool) -> CGFloat {
         let id = context.account.peerId.toInt64()
         let favorites = AuraContacts.favorites(id)
         let chats = includeMAX ? AuraGramMAX.chats(account:id) : []
-        if account != id || favorites != entries || links != chats {
+        if account != id || favorites != entries || links != chats || rowWidth != width {
+            rowWidth = width
+            maxRows.forEach { $0.removeFromSuperview() }
+            maxRows.removeAll()
             account = id
             entries = favorites
             links = chats
@@ -65,7 +81,7 @@ public final class AuraQuickChats: UIScrollView {
             nextX = 8
             for (key,name) in favorites.sorted(by: { $0.value == $1.value ? $0.key < $1.key : $0.value < $1.value }) {
                 guard let raw = Int64(key) else { continue }
-                add(name:name,icon:nil) { [weak self,weak controller] in
+                add(name:name) { [weak self,weak controller] in
                     self?.selectedPeer?.dispose()
                     self?.selectedPeer = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id:EnginePeer.Id(raw))) |> deliverOnMainQueue).start(next: { [weak controller] peer in
                         guard let peer, let nav = controller?.navigationController as? NavigationController else { return }
@@ -74,42 +90,42 @@ public final class AuraQuickChats: UIScrollView {
                 }
             }
             for chat in chats {
-                add(name:chat.title,icon:AuraGramMAX.badge) { [weak controller] in
+                let row = UIButton(type: .custom)
+                row.frame = CGRect(x: 10, y: 0, width: max(0, width - 20), height: 62)
+                row.backgroundColor = UIColor.secondarySystemBackground.withAlphaComponent(0.82)
+                row.layer.cornerCurve = .continuous
+                row.layer.cornerRadius = 16
+                row.accessibilityLabel = "MAX, " + chat.title
+                let logo = UIImageView(image: AuraGramMAX.badge)
+                logo.frame = CGRect(x: 14, y: 12, width: 38, height: 38)
+                row.addSubview(logo)
+                let title = UILabel(frame: CGRect(x: 64, y: 0, width: max(0, row.bounds.width - 80), height: 62))
+                title.font = Font.semibold(17)
+                title.text = chat.title
+                title.textColor = .label
+                row.addSubview(title)
+                row.addAction(UIAction { [weak controller] _ in
                     if let controller { AuraGramMAX.open(chat,from:controller) }
-                }
-            }
-            if !chats.isEmpty {
-                add(name:"Добавить",icon:UIImage(systemName:"plus.circle.fill")) { [weak controller] in
-                    if let controller { AuraGramMAX.manage(account:id,from:controller) }
-                }
+                }, for: .touchUpInside)
+                addSubview(row)
+                maxRows.append(row)
             }
             self.contentSize = CGSize(width: nextX + 8, height: 0)
         }
-        guard !columns.isEmpty else { isHidden = true; return 0 }
+        guard !columns.isEmpty || !maxRows.isEmpty else { isHidden = true; return 0 }
         self.top = top
         self.frame = CGRect(x:0,y:top,width:width,height:stripHeight)
         move(offset)
         return stripHeight
     }
-    private func add(name:String,icon:UIImage?,action:@escaping () -> Void) {
+    private func add(name:String,action:@escaping () -> Void) {
         let button = UIButton(type:.custom)
-        let columnWidth: CGFloat = icon == nil ? 70 : min(166, max(110, ceil((name as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 14, weight: .semibold)]).width) + 56))
-        button.frame = CGRect(x: nextX, y: 0, width: columnWidth, height: stripHeight)
-        nextX += columnWidth + (icon == nil ? 0 : 6)
-        button.accessibilityLabel = icon == nil ? name : "MAX, " + name
+        button.frame = CGRect(x: nextX, y: 0, width: 70, height: favoriteHeight)
+        nextX += 70
+        button.accessibilityLabel = name
         button.addAction(UIAction { _ in action() },for:.touchUpInside)
         let frame = CGRect(x:12,y:5,width:46,height:46)
-        if let icon {
-            let image = UIImageView(image:icon)
-            let pill = UIView(frame: CGRect(x: 0, y: (stripHeight - 44) / 2, width: columnWidth, height: 44))
-            pill.backgroundColor = AuraGramAppearance.effectiveAccent.withAlphaComponent(0.13)
-            pill.isUserInteractionEnabled = false
-            pill.layer.cornerRadius = 22
-            button.addSubview(pill)
-            image.frame = CGRect(x: 10, y: (stripHeight - 26) / 2, width: 26, height: 26)
-            image.contentMode = .scaleAspectFit
-            button.addSubview(image)
-        } else {
+        do {
             let letter = UILabel(frame:frame)
             letter.backgroundColor = AuraGramAppearance.effectiveAccent
             letter.textColor = .white
@@ -125,11 +141,6 @@ public final class AuraQuickChats: UIScrollView {
         label.textColor = .label
         label.textAlignment = .center
         label.text = name
-        if icon != nil {
-            label.frame = CGRect(x: 43, y: 0, width: columnWidth - 51, height: stripHeight)
-            label.textAlignment = .left
-            label.font = .systemFont(ofSize: 14, weight: .semibold)
-        }
         button.addSubview(label)
         addSubview(button)
         columns.append(button)

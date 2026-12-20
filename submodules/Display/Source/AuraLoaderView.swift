@@ -2,13 +2,13 @@ import UIKit
 
 // AuraGram loader, adapted from the supplied AuraTok-AI sprite atlas.
 final class AuraLoaderView: UIView {
-    private static let atlas: CGImage? = {
+    fileprivate static let atlas: CGImage? = {
         guard let url = Bundle.main.url(forResource: "aura_loader", withExtension: "png"),
               let image = UIImage(contentsOfFile: url.path)?.cgImage,
               image.width == 1728, image.height == 1536 else { return nil }
         return image
     }()
-    private static let cells = (0..<288).map { index in
+    fileprivate static let cells = (0..<288).map { index in
         NSValue(cgRect: CGRect(x: CGFloat(index % 18)/18, y: CGFloat(index / 18)/16,
                               width: 1.0/18, height: 1.0/16))
     }
@@ -109,5 +109,31 @@ open class AuraActivityIndicatorView: UIActivityIndicatorView {
         if super.color != .clear { super.color = .clear }
         artwork.frame = bounds
         bringSubviewToFront(artwork)
+    }
+}
+
+/// Layer-backed AsyncDisplayKit nodes cannot host UIActivityIndicatorView.
+public final class AuraLoaderLayer: CALayer {
+    public func setRunning(_ running: Bool) {
+        isHidden = !running
+        let key = "aura.loop"
+        guard running, !UIAccessibility.isReduceMotionEnabled else {
+            removeAnimation(forKey: key)
+            return
+        }
+        guard animation(forKey: key) == nil else { return }
+        let loop = CAKeyframeAnimation(keyPath: "contentsRect")
+        loop.values = AuraLoaderView.cells
+        loop.calculationMode = .discrete
+        loop.duration = 4.8
+        loop.repeatCount = .infinity
+        add(loop, forKey: key)
+    }
+    public static func make() -> AuraLoaderLayer? {
+        guard let image = AuraLoaderView.atlas else { return nil }
+        let result = AuraLoaderLayer()
+        result.contents = image
+        result.contentsRect = AuraLoaderView.cells[240].cgRectValue
+        return result
     }
 }

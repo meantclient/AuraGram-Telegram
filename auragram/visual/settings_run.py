@@ -27,6 +27,7 @@ run(
     ROOT / 'submodules/TelegramCore/Sources/AuraTimeline.swift',
     ROOT / 'submodules/TelegramCore/Sources/AuraStarMode.swift',
     ROOT / 'submodules/TelegramPresentationData/Sources/AuraOptions.swift',
+    ROOT / 'submodules/TabBarUI/Sources/AuraGramDockView.swift',
     ROOT / 'submodules/TelegramPresentationData/Sources/AuraGramAppearance.swift',
     ROOT / 'submodules/TelegramPresentationData/Sources/AuraGramCosmetics.swift',
     ROOT / 'submodules/TelegramPresentationData/Sources/AuraGramMarket.swift',
@@ -100,7 +101,7 @@ try:
                 shutil.copyfile(src, OUT / src.name)
             raise RuntimeError('Settings preview did not finish capturing screens')
         time.sleep(0.25)
-    for name in ['connections.png', 'max-chats.png', 'cloud-connect.png', 'cloud-creator.png', 'cloud-design.png', 'cloud-bottom-light.png', 'hub-top.png', 'hub-bottom.png', 'section-appearance.png', 'section-badges.png', 'section-decor.png', 'aura-loader.png', 'section-visual.png', 'section-confirm.png', 'section-cancel.png', 'section-balance.png', 'section-chats.png', 'section-cards.png', 'section-privacy.png', 'onboarding-0.png', 'onboarding-1.png', 'onboarding-2.png', 'onboarding-3.png']:
+    for name in ['connections.png', 'max-chats.png', 'cloud-connect.png', 'cloud-creator.png', 'cloud-design.png', 'cloud-bottom-light.png', 'hub-top.png', 'hub-bottom.png', 'section-appearance.png', 'section-badges.png', 'section-tabbar.png', 'aura-loader.png', 'section-visual.png', 'section-confirm.png', 'section-cancel.png', 'section-balance.png', 'section-chats.png', 'section-cards.png', 'section-privacy.png', 'onboarding-0.png', 'onboarding-1.png', 'onboarding-2.png', 'onboarding-3.png']:
         src = documents / name
         assert src.exists(), f'Missing screenshot {name}'
         shutil.copyfile(src, OUT / name)
