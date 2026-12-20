@@ -121,3 +121,6 @@ Before the hub, expect a centered 44 pt A loop on a dark background for one full
 
 ## #47 chat branding
 In the loader fixture, inspect a white AURAGRAM label inside a 106 x 24 blue pill below the safe area and the white A silhouette at bottom right. The fixture checks the artwork, not the live conversation navigation stack. On device check pinned messages, rotation, and edit/schedule icons separately.
+
+## #49 chat tools and creator cards
+Check hub-bottom for two equal cards followed by a wider third card, full handles, readable names and no overlap with the channel. The simulator fixture cannot open live chat messages. Run timeline tests separately and verify selection, dismissal and protected messages on a phone.

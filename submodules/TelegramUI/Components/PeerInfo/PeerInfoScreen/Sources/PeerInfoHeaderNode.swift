@@ -1527,7 +1527,13 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                     }
                 }
                 
-                usernameString = ("", MultiScaleTextState.Attributes(font: Font.regular(16.0), color: .white))
+                var handle = ""
+                if !self.isAvatarExpanded, !state.isEditing, !isMediaOnly, !peer.isFake, !peer.isScam,
+                   case let .user(user) = peer, user.botInfo == nil, let address = user.addressName, !address.isEmpty,
+                   width >= 340, !hasStrip, !presentedInFormSheet, AuraOptions.choice("profile") != 0 {
+                    handle = "@" + address
+                }
+                usernameString = (handle, MultiScaleTextState.Attributes(font: Font.medium(15.0), color: .white))
 
                 let (maybePanelStatusData, _, _) = panelStatusData
                 if let panelStatusData = maybePanelStatusData {

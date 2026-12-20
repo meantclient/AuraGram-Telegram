@@ -366,6 +366,22 @@ final class AuraConversation: NSObject {
             }
         })
     }
+    func openText(in controller: ChatControllerImpl, message: EngineRawMessage, original: String) {
+        guard cover == nil, UIApplication.shared.applicationState == .active,
+              !controller.presentationInterfaceState.copyProtectionEnabled else { return }
+        var allowed = false
+        controller.chatDisplayNode.historyNode.forEachVisibleMessageItemNode { node in
+            guard let current = node.item?.message, current.id == message.id, current.text == original,
+                  !current.isCopyProtected(),
+                  !current.attributes.contains(where: { $0 is AutoremoveTimeoutMessageAttribute || $0 is AutoclearTimeoutMessageAttribute }) else { return }
+            allowed = true
+        }
+        guard allowed else { return }
+        let history = peer == message.id.peerId && AuraGramAppearance.modBool("revisions") ? timeline.history(message.id.id) : []
+        let panel = AuraMessageReader(text: original, history: history)
+        controller.present(AuraPanelNavigation(panel: panel), animated: AuraOptions.motion)
+    }
+
     private func scan() {
         guard let owner, let peer, cover == nil, active, UIApplication.shared.applicationState == .active else { return }
         let save = AuraGramAppearance.modBool("revisions")
@@ -603,23 +619,9 @@ final class AuraConversation: NSObject {
         ]
         for (key,text) in visible.sorted(by:{ $0.0 > $1.0 }) {
             let entries = timeline.history(key)
-            let history = entries.count > 1 ? entries.reversed().map { DateFormatter.localizedString(from:$0.time,dateStyle:.short,timeStyle:.short) + "\n" + $0.text }.joined(separator:"\n\n") : text
             page.messages.append((entries.count > 1 ? "clock.arrow.circlepath" : "text.cursor",text,{ [weak page] in
-                let viewer = UIViewController()
-                viewer.title = entries.count > 1 ? "История правок" : "Выделить текст"
-                let body = UITextView()
-                body.textContainerInset = UIEdgeInsets(top:20,left:16,bottom:20,right:16)
-                body.isEditable = false
-                body.isSelectable = true
-                body.font = .preferredFont(forTextStyle:.body)
-                body.text = history
-                let colors = AuraRowStyle(AuraGramAppearance.style)
-                body.backgroundColor = colors.backgroundBottom
-                body.textColor = colors.primaryText
-                body.tintColor = AuraGramAppearance.effectiveAccent
-                body.font = AuraRowStyle.font(17)
-                viewer.view = body
-                page?.navigationController?.pushViewController(viewer,animated:true)
+                let viewer = AuraMessageReader(text: text, history: entries, showHistory: true)
+                page?.navigationController?.pushViewController(viewer, animated: AuraOptions.motion)
             }))
         }
         let nav = AuraPanelNavigation(panel: page)
@@ -1138,6 +1140,93 @@ private final class AuraStreakPetController: UITableViewController {
     }
 }
 
+private final class AuraMessageReader: UIViewController, UITextViewDelegate {
+    private let original: String
+    private let history: [AuraTimeline.Version]
+    private var showHistory: Bool
+    private let body = UITextView()
+    private let copyButton = UIButton(type: .system)
+    private let toggle = UIButton(type: .system)
+
+    init(text: String, history: [AuraTimeline.Version], showHistory: Bool = false) {
+        self.original = text
+        self.history = history
+        self.showHistory = showHistory && history.count > 1
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let colors = AuraRowStyle(AuraGramAppearance.style)
+        view.backgroundColor = colors.backgroundBottom
+        if navigationController?.viewControllers.first === self {
+            navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(closeReader))
+        }
+        body.isEditable = false
+        body.isSelectable = true
+        body.delegate = self
+        body.backgroundColor = colors.primaryText.withAlphaComponent(0.065)
+        body.textColor = colors.primaryText
+        body.layer.cornerRadius = 20
+        body.font = AuraRowStyle.font(17)
+        body.textContainerInset = UIEdgeInsets(top: 18, left: 12, bottom: 18, right: 12)
+        let accent = AuraGramAppearance.effectiveAccent
+        body.tintColor = accent
+        copyButton.backgroundColor = accent
+        copyButton.setTitleColor(AuraRowStyle.contrastingTextColor(for: accent), for: .normal)
+        copyButton.layer.cornerRadius = 24
+        copyButton.titleLabel?.font = AuraRowStyle.font(16, weight: .semibold)
+        copyButton.addTarget(self, action: #selector(copyFragment), for: .touchUpInside)
+        toggle.tintColor = accent
+        toggle.isHidden = history.count < 2
+        toggle.addTarget(self, action: #selector(changeMode), for: .touchUpInside)
+        let stack = UIStackView(arrangedSubviews: [toggle, body, copyButton])
+        stack.axis = .vertical
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(stack)
+        let safe = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -16),
+            stack.topAnchor.constraint(equalTo: safe.topAnchor, constant: 12),
+            stack.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -12),
+            copyButton.heightAnchor.constraint(equalToConstant: 48)
+        ])
+        renderText()
+    }
+
+    @objc private func closeReader() { dismiss(animated: AuraOptions.motion) }
+    @objc private func changeMode() { showHistory.toggle(); renderText() }
+
+    private func renderText() {
+        title = showHistory ? "История правок" : "Выделить текст"
+        toggle.setTitle(showHistory ? "Вернуться к сообщению" : "История правок · \(history.count)", for: .normal)
+        body.text = showHistory ? history.reversed().map {
+            DateFormatter.localizedString(from: $0.time, dateStyle: .short, timeStyle: .short) + "\n" + $0.text
+        }.joined(separator: "\n\n") : original
+        body.selectedRange = NSRange(location: 0, length: 0)
+        body.setContentOffset(.zero, animated: false)
+        textViewDidChangeSelection(body)
+    }
+
+    func textViewDidChangeSelection(_ textView: UITextView) {
+        copyButton.setTitle(textView.selectedRange.length > 0 ? "Скопировать выделенное" : "Скопировать всё", for: .normal)
+    }
+
+    @objc private func copyFragment() {
+        if let range = body.selectedTextRange, !range.isEmpty {
+            guard let fragment = body.text(in: range), !fragment.isEmpty else { return }
+            UIPasteboard.general.string = fragment
+        } else {
+            UIPasteboard.general.string = body.text
+        }
+        copyButton.setTitle("Скопировано ✓", for: .normal)
+    }
+}
+
 private final class AuraChatTools: UITableViewController {
     typealias Row = (String,String,()->Void)
     var onClose: (() -> Void)?
@@ -1167,7 +1256,15 @@ private final class AuraChatTools: UITableViewController {
     var canContinue = true { didSet { updateCounter() } }
     private weak var counter: UIButton?
     private func updateCounter() {
-        let title = isCounting ? "Приостановить подсчёт" : canContinue ? "Загрузить историю до 30 000" : "Подсчёт завершён"
+        let title: String
+        if isCounting {
+            title = "Приостановить подсчёт"
+        } else if canContinue {
+            title = "Загрузить историю до 30 000"
+        } else {
+            let total = days.values.reduce(0) { $0 + $1.sent + $1.received }
+            title = total >= 30000 ? "Учтено 30 000 сообщений" : "Подсчёт завершён"
+        }
         counter?.setTitle(title, for: .normal)
         counter?.isEnabled = canContinue || isCounting
     }
@@ -1236,7 +1333,7 @@ private final class AuraChatTools: UITableViewController {
         let picker = UIStackView()
         picker.spacing = 6
         picker.distribution = .fillEqually
-        for (span, title) in [(1, "7 дней"), (4, "28 дней")] {
+        for (span, title) in [(1, "7 дней"), (4, "28 дней"), (0, "Все дни")] {
             let option = UIButton(type: .custom)
             let selected = chartSpan == span
             let accent = AuraGramAppearance.effectiveAccent
@@ -1260,12 +1357,13 @@ private final class AuraChatTools: UITableViewController {
         chart.distribution = .fillEqually
         chart.heightAnchor.constraint(equalToConstant:62).isActive = true
         stack.addArrangedSubview(chart)
-        let buckets = AuraTimeline.buckets(days, ending: day, span: chartSpan)
+        let intervalDays = chartSpan == 0 ? AuraTimeline.fullSpan(days, ending: day) : chartSpan
+        let buckets = AuraTimeline.buckets(days, ending: day, span: intervalDays)
         let totals = buckets.map { $0.sent + $0.received }
         let peak = max(1, totals.max() ?? 1)
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "ru_RU")
-        formatter.dateFormat = "d MMM"
+        formatter.dateFormat = intervalDays > 52 ? "d MMM yy" : "d MMM"
         for i in 0..<7 {
             let holder = UIView()
             chart.addArrangedSubview(holder)
@@ -1289,9 +1387,9 @@ private final class AuraChatTools: UITableViewController {
                 total.bottomAnchor.constraint(equalTo: bar.topAnchor, constant: -2),
                 total.widthAnchor.constraint(equalTo: holder.widthAnchor), total.centerXAnchor.constraint(equalTo: holder.centerXAnchor)
             ])
-            let end = Calendar.current.date(byAdding: .day, value: (i - 6) * chartSpan, to: Date()) ?? Date()
-            let start = Calendar.current.date(byAdding: .day, value: 1 - chartSpan, to: end) ?? end
-            let interval = chartSpan == 1 ? formatter.string(from: end) : "\(formatter.string(from: start)) – \(formatter.string(from: end))"
+            let end = Calendar.current.date(byAdding: .day, value: (i - 6) * intervalDays, to: Date()) ?? Date()
+            let start = Calendar.current.date(byAdding: .day, value: 1 - intervalDays, to: end) ?? end
+            let interval = intervalDays == 1 ? formatter.string(from: end) : "\(formatter.string(from: start)) – \(formatter.string(from: end))"
             let info = "\(interval)\nОтправлено \(buckets[i].sent) · Получено \(buckets[i].received)"
             let inspect = UIButton(type: .custom)
             inspect.accessibilityLabel = info
@@ -1311,7 +1409,7 @@ private final class AuraChatTools: UITableViewController {
                 holder.layer.add(show, forKey: "aura.interval")
             }
         }
-        let caption = chartSpan == 1 ? "Столбец за день" : "Столбец за 4 дня"
+        let caption = chartSpan == 0 ? "По загруженной истории" : chartSpan == 1 ? "Столбец за день" : "Столбец за 4 дня"
         label("\(caption) · нажми для подробностей", 12, .secondaryLabel)
         label("За период  ↑ \(buckets.reduce(0) { $0 + $1.sent })   ↓ \(buckets.reduce(0) { $0 + $1.received })", 14, .secondaryLabel)
         label("Дней общения \(days.count)   ↑ \(days.values.reduce(0){ $0+$1.sent })   ↓ \(days.values.reduce(0){ $0+$1.received })",16,.label)

@@ -28,18 +28,21 @@ public struct AuraTimeline: Codable {
     public static func day(_ date: Date, zone: TimeZone = .current) -> Int {
         return Int(floor((date.timeIntervalSince1970 + Double(zone.secondsFromGMT(for:date))) / 86400.0))
     }
+    public static func fullSpan(_ days: [Int: Day], ending today: Int) -> Int {
+        let earliest = days.keys.min() ?? today
+        return max(1, (today - earliest + 7) / 7)
+    }
+
     public static func buckets(_ days: [Int: Day], ending today: Int, span: Int) -> [Day] {
-        let span = max(1, min(31, span))
-        return (0..<7).map { index in
-            let end = today - (6 - index) * span
-            var bucket = Day()
-            for day in (end - span + 1)...end {
-                guard let activity = days[day] else { continue }
-                bucket.sent += activity.sent
-                bucket.received += activity.received
-            }
-            return bucket
+        let width = max(1, span)
+        var buckets = Array(repeating: Day(), count: 7)
+        for (day, activity) in days where day <= today {
+            let distance = (today - day) / width
+            guard distance < buckets.count else { continue }
+            buckets[6 - distance].sent += activity.sent
+            buckets[6 - distance].received += activity.received
         }
+        return buckets
     }
 
     public func streak(today: Int) -> Int {

@@ -491,7 +491,7 @@ private func ephemeralReplacementContextMenuItems(chatPresentationInterfaceState
     }
 }
 
-func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState: ChatPresentationInterfaceState, context: AccountContext, messages: [EngineRawMessage], controllerInteraction: ChatControllerInteraction?, selectAll: Bool, interfaceInteraction: ChatPanelInterfaceInteraction?, readStats: MessageReadStats? = nil, messageNode: ChatMessageItemView? = nil) -> Signal<ContextController.Items, NoError> {
+func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState: ChatPresentationInterfaceState, context: AccountContext, messages: [EngineRawMessage], controllerInteraction: ChatControllerInteraction?, selectAll: Bool, interfaceInteraction: ChatPanelInterfaceInteraction?, readStats: MessageReadStats? = nil, messageNode: ChatMessageItemView? = nil, auraText: ((EngineRawMessage, String) -> Void)? = nil) -> Signal<ContextController.Items, NoError> {
     guard let interfaceInteraction = interfaceInteraction, let controllerInteraction = controllerInteraction else {
         return .single(ContextController.Items(content: .list([])))
     }
@@ -1470,6 +1470,17 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                             }
                             f(.default)
                         })))
+                        if let auraText, messages.count == 1, !messageText.isEmpty, messageText == message.text,
+                           message.id.namespace == Namespaces.Message.Cloud, message.id.id > 0,
+                           !message.attributes.contains(where: { $0 is AutoremoveTimeoutMessageAttribute || $0 is AutoclearTimeoutMessageAttribute }) {
+                            let original = messageText
+                            actions.append(.action(ContextMenuActionItem(text: "Выделить текст", icon: { theme in
+                                return UIImage(systemName: "text.cursor")?.withTintColor(theme.actionSheet.primaryTextColor, renderingMode: .alwaysOriginal)
+                            }, action: { _, finish in
+                                finish(.default)
+                                Queue.mainQueue().after(0.3) { auraText(message, original) }
+                            })))
+                        }
                     }
                 }
                 

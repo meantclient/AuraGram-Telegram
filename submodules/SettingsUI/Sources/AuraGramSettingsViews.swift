@@ -333,23 +333,64 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
         group("AuraGram", [
             AuraGramRowView(icon: "paperplane.fill", title: "Канал проекта", rightText: "@auragrammod", palette: palette, onTap: { [weak self] in
                 self?.env.onOpenURL("https://t.me/auragrammod")
-            }),
-            AuraGramRowView(icon: "person.2.fill", title: "Создатели", palette: palette, onTap: { [weak self] in
-                guard let self else { return }
-                let handles = ["yuanqisup", "itz_yuanqi", "aurasnowy"]
-                let people = handles.map { handle in
-                    AuraGramRowView(icon: "person.crop.circle.fill", title: "@" + handle, palette: palette, onTap: { [weak self] in
-                        self?.env.onOpenURL("https://t.me/" + handle)
-                    })
-                }
-                let card = makeGroupedCard(rows: people, palette: palette)
-                self.env.onPresent(AuraGramModalAlertController(title: "Создатели AuraGram", message: nil, bodyView: card,
-                    actions: [("Готово", true, false, nil)]))
             })
         ])
-
-
+        heading("Создатели")
+        self.tiles([
+            self.creatorCard("янки", handle: "itz_yuanqi", tint: .systemIndigo, palette: palette),
+            self.creatorCard("снежный -w-", handle: "aurasnowy", tint: .systemTeal, palette: palette)
+        ])
+        self.bentoStack.addArrangedSubview(self.creatorCard("yuanqisup", handle: "yuanqisup", tint: .systemBlue, palette: palette, wide: true))
         self.applySearchFilter()
+    }
+
+    private func creatorCard(_ name: String, handle: String, tint: UIColor, palette: AuraGramThemePalette, wide: Bool = false) -> UIView {
+        let control = UIControl()
+        control.backgroundColor = palette.card
+        control.layer.cornerRadius = 22
+        control.layer.cornerCurve = .continuous
+        control.accessibilityLabel = name + ", создатель, @" + handle
+        control.isAccessibilityElement = true
+        control.accessibilityTraits = .link
+        control.addAction(UIAction { [weak self] _ in
+            self?.env.onOpenURL("https://t.me/" + handle)
+        }, for: .touchUpInside)
+
+        let ice = UIColor(red: 178 / 255.0, green: 229 / 255.0, blue: 247 / 255.0, alpha: 1)
+        let portrait = AuraGramUI.label(String(name.prefix(1)).uppercased(), size: 23, weight: .heavy, color: .white, align: .center)
+        portrait.backgroundColor = tint.withAlphaComponent(0.7)
+        portrait.layer.cornerRadius = 23
+        portrait.clipsToBounds = true
+        let title = AuraGramUI.label(name, size: 16, weight: .bold, color: ice, lines: 0, align: .center)
+        let username = AuraGramUI.label("@" + handle, size: 13, weight: .medium, color: ice, align: .center)
+        username.adjustsFontSizeToFitWidth = true
+        username.minimumScaleFactor = 0.75
+        let crown = UIImageView(image: UIImage(systemName: "crown.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .bold)))
+        crown.tintColor = .systemYellow
+        let role = AuraGramUI.label("Создатель", size: 12, weight: .semibold, color: palette.secondaryText)
+        let badge = UIStackView(arrangedSubviews: [crown, role])
+        badge.spacing = 4
+        badge.alignment = .center
+        let text = UIStackView(arrangedSubviews: [title, username, badge])
+        text.axis = .vertical
+        text.spacing = 4
+        text.alignment = wide ? .leading : .center
+        let content = UIStackView(arrangedSubviews: [portrait, text])
+        content.isUserInteractionEnabled = false
+        content.axis = wide ? .horizontal : .vertical
+        content.spacing = 10
+        content.alignment = .center
+        content.translatesAutoresizingMaskIntoConstraints = false
+        control.addSubview(content)
+        NSLayoutConstraint.activate([
+            portrait.widthAnchor.constraint(equalToConstant: 46),
+            portrait.heightAnchor.constraint(equalToConstant: 46),
+            content.topAnchor.constraint(equalTo: control.topAnchor, constant: 14),
+            content.bottomAnchor.constraint(equalTo: control.bottomAnchor, constant: -14),
+            content.leadingAnchor.constraint(equalTo: control.leadingAnchor, constant: 12),
+            content.trailingAnchor.constraint(equalTo: control.trailingAnchor, constant: -12)
+        ])
+        return control
     }
 
     // Each row has its own proportions. Label constraints grow the whole row on smaller phones.

@@ -53,6 +53,12 @@ struct TimelineTests {
             restored.record(id:Int32(i),date:tomorrow.addingTimeInterval(Double(i)),incoming:false)
         }
         precondition(restored.count <= 30000)
+        precondition(AuraTimeline.fullSpan([:], ending: today) == 1)
+        let span = AuraTimeline.fullSpan(restored.days, ending: today + 700)
+        precondition(span > 31)
+        let full = AuraTimeline.buckets(restored.days, ending: today + 700, span: span)
+        precondition(full.count == 7 && full.reduce(0) { $0 + $1.received + $1.sent } == restored.count)
+        precondition(AuraTimeline.buckets(restored.days, ending: today + 700, span: 4).allSatisfy { $0.sent + $0.received == 0 })
         print("PASS: duplicate delivery, reciprocal streak, midnight grace, skipped day, edit cap, persistence, erasure, DST, retention")
     }
 }
