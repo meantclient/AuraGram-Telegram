@@ -50,7 +50,8 @@
     {
         if (iosMajorVersion() >= 7 && [TGViewController isWidescreen] && [CMMotionActivityManager isActivityAvailable])
         {
-            UIActivityIndicatorView *activityIndicator = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+            Class spinnerClass = NSClassFromString(@"AuraActivityIndicatorView") ?: UIActivityIndicatorView.class;
+            UIActivityIndicatorView *activityIndicator = [[spinnerClass alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
             activityIndicator.alpha = 0.02f;
             [self addSubview:activityIndicator];
             [activityIndicator startAnimating];

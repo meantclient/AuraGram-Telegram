@@ -415,9 +415,9 @@ final class PhoneInputItemNode: ListViewItemNode, ItemListItemNode {
                             activityIndicatorView = current
                         } else {
                             if #available(iOS 13.0, *) {
-                                activityIndicatorView = UIActivityIndicatorView(style: .medium)
+                                activityIndicatorView = AuraActivityIndicatorView(style: .medium)
                             } else {
-                                activityIndicatorView = UIActivityIndicatorView(style: .gray)
+                                activityIndicatorView = AuraActivityIndicatorView(style: .gray)
                             }
                             strongSelf.activityIndicatorView = activityIndicatorView
                             strongSelf.view.addSubview(activityIndicatorView)

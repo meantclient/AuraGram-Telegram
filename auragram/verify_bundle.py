@@ -73,6 +73,13 @@ def verify(path, expected_platform=None):
             raise ValueError('The compiled app is not using the AuraGram app icon')
         if not any(n.endswith('/AuraGramLogo.jpg') for n in names):
             raise ValueError('The settings logo was not bundled')
+        loader = info_path.rsplit('/', 1)[0] + '/aura_loader.png'
+        if loader not in names:
+            raise ValueError('Missing Aura loader atlas')
+        with archive.open(loader) as asset:
+            header = asset.read(24)
+        if len(header) != 24 or not header.startswith(b'\x89PNG\r\n\x1a\n') or struct.unpack('>II', header[16:]) != (1728, 1536):
+            raise ValueError('Unexpected Aura loader dimensions')
         binaries = {}
         if expected_platform:
             plist_platform, binary_platform = {'device': ('iPhoneOS', 2), 'simulator': ('iPhoneSimulator', 7)}[expected_platform]

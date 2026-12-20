@@ -388,7 +388,7 @@ final class PasskeysScreenComponent: Component {
                 if let current = self.activityIndicator {
                     activityIndicator = current
                 } else {
-                    activityIndicator = UIActivityIndicatorView(style: .large)
+                    activityIndicator = AuraActivityIndicatorView(style: .large)
                     self.activityIndicator = activityIndicator
                     self.addSubview(activityIndicator)
                 }

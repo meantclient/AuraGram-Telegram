@@ -123,7 +123,23 @@ private final class PreviewHubController: UIViewController {
         guard !self.didRun else { return }
         self.didRun = true
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+        let loader = AuraActivityIndicatorView(style: .medium)
+        loader.bounds = CGRect(x: 0, y: 0, width: 44, height: 44)
+        loader.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        let backdrop = UIView(frame: view.bounds)
+        backdrop.backgroundColor = UIColor(white: 0.07, alpha: 1)
+        self.view.addSubview(backdrop)
+        backdrop.addSubview(loader)
+        precondition(AuraActivityIndicatorView.hasAtlas)
+        loader.startAnimating()
+        precondition(loader.isAnimating)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.1) {
+            self.capture(name: "aura-loader.png", to: docs)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) {
+            loader.stopAnimating()
+            precondition(!loader.isAnimating)
+            backdrop.removeFromSuperview()
             self.capture(name: "hub-top.png", to: docs)
             let gifts = AuraGramCloudGiftsController()
             self.present(AuraPanelNavigation(panel: gifts), animated: true) {

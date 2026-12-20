@@ -1166,9 +1166,9 @@ public final class ListActionItemComponent: Component {
                 } else {
                     activityIndicatorTransition = activityIndicatorTransition.withAnimation(.none)
                     if #available(iOS 13.0, *) {
-                        activityIndicatorView = UIActivityIndicatorView(style: .medium)
+                        activityIndicatorView = AuraActivityIndicatorView(style: .medium)
                     } else {
-                        activityIndicatorView = UIActivityIndicatorView(style: .gray)
+                        activityIndicatorView = AuraActivityIndicatorView(style: .gray)
                     }
                     self.activityIndicatorView = activityIndicatorView
                     self.button.addSubview(activityIndicatorView)

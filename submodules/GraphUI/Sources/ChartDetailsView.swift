@@ -1,3 +1,4 @@
+import Display
 //
 //  ChartDetailsView.swift
 //  GraphTest
@@ -22,7 +23,7 @@ private var valueLabelWidth: CGFloat = 70
 class ChartDetailsView: UIControl {
     let titleLabel = UILabel()
     let arrowView = UIImageView()
-    let activityIndicator = UIActivityIndicatorView()
+    let activityIndicator = AuraActivityIndicatorView()
     let arrowButton = UIButton()
     
     var prefixViews: [UILabel] = []

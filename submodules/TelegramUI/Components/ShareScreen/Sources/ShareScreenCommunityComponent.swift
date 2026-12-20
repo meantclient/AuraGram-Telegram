@@ -45,7 +45,7 @@ final class ShareScreenCommunityComponent: Component {
             return self.visibleItems[peerId]?.view
         }
 
-        private let activity = UIActivityIndicatorView(style: .medium)
+        private let activity = AuraActivityIndicatorView(style: .medium)
         private let emptyLabel = ComponentView<Empty>()
 
         override init(frame: CGRect) {

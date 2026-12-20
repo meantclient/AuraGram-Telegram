@@ -40,6 +40,7 @@ class PlatformTests(unittest.TestCase):
                 with zipfile.ZipFile(path, 'w') as archive:
                     archive.writestr('Payload/AuraGram.app/Info.plist', plistlib.dumps(info))
                     archive.writestr('Payload/AuraGram.app/AuraGramLogo.jpg', b'logo')
+                    archive.writestr('Payload/AuraGram.app/aura_loader.png', b'\x89PNG\r\n\x1a\n' + bytes(8) + struct.pack('>II', 1728, 1536))
                     archive.writestr('Payload/AuraGram.app/AuraGram', binary(2))
                     archive.writestr('Payload/AuraGram.app/Frameworks/Core.framework/Core', binary(framework_platform))
                 if framework_platform == 7:

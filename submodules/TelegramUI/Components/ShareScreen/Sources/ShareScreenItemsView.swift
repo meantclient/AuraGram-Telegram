@@ -14,7 +14,7 @@ final class ShareScreenItemsView: UIView, UIScrollViewDelegate {
     let recommendations = UIScrollView()
     private let sectionTitle = ComponentView<Empty>()
     private let emptyLabel = ComponentView<Empty>()
-    private let activity = UIActivityIndicatorView(style: .medium)
+    private let activity = AuraActivityIndicatorView(style: .medium)
     // Avatar-grid placeholder shown while an embedded (Share Extension) screen waits for its
     // first peer list; fades out when the real items arrive.
     private var skeleton: UIView?

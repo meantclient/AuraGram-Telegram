@@ -157,7 +157,7 @@ private final class AgentComposerModelPickerNode: ASDisplayNode, ContextMenuCust
     private let listContainerView = UIView()
     private let scrollView = ScrollView()
     private let emptyLabel = UILabel()
-    private let activityIndicator = UIActivityIndicatorView(style: .medium)
+    private let activityIndicator = AuraActivityIndicatorView(style: .medium)
 
     /// The query the list shows the models of, trimmed; empty for every model.
     private var query = ""

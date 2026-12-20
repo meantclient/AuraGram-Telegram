@@ -57,7 +57,7 @@ final class ShareScreenTopicsComponent: Component {
             return Array(self.visibleItems.values)
         }
 
-        private let activity = UIActivityIndicatorView(style: .medium)
+        private let activity = AuraActivityIndicatorView(style: .medium)
         private let emptyLabel = ComponentView<Empty>()
         private var visibleItems: [Int64: TopicButton] = [:]
 

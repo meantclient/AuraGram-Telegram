@@ -1060,7 +1060,7 @@ final class StorageUsageScreenComponent: Component {
                             style = .gray
                         }
                     }
-                    loadingView = UIActivityIndicatorView(style: style)
+                    loadingView = AuraActivityIndicatorView(style: style)
                     self.loadingView = loadingView
                     loadingView.sizeToFit()
                     self.insertSubview(loadingView, belowSubview: self.scrollView)

@@ -114,6 +114,16 @@ public final class ActivityIndicator: ASDisplayNode {
     override public func didLoad() {
         super.didLoad()
         
+        if !self.isLayerBacked && AuraActivityIndicatorView.hasAtlas {
+            let loader = AuraActivityIndicatorView(style: .medium)
+            self.indicatorNode.isHidden = true
+            self.indicatorNode.layer.removeAnimation(forKey: "progressRotation")
+            self.indicatorView = loader
+            self.view.addSubview(loader)
+            self.layoutContents(size: self.bounds.size)
+            if self.isAnimating { loader.startAnimating() }
+            return
+        }
         let indicatorView: UIActivityIndicatorView
         switch self.type {
         case let .navigationAccent(color):
@@ -138,6 +148,7 @@ public final class ActivityIndicator: ASDisplayNode {
             if self.isAnimating != oldValue {
                 if self.isAnimating {
                     self.indicatorView?.startAnimating()
+                    if self.indicatorView is AuraActivityIndicatorView { return }
                     let basicAnimation = CABasicAnimation(keyPath: "transform.rotation.z")
                     basicAnimation.timingFunction = CAMediaTimingFunction(name: CAMediaTimingFunctionName.easeInEaseOut)
                     switch self.speed {
@@ -208,6 +219,10 @@ public final class ActivityIndicator: ASDisplayNode {
             shouldScale = !forceDefault
         }
         self.indicatorNode.frame = CGRect(origin: CGPoint(x: ((size.width - indicatorSize.width) / 2.0), y: ((size.height - indicatorSize.height) / 2.0)), size: indicatorSize)
+        if let loader = self.indicatorView as? AuraActivityIndicatorView {
+            loader.frame = self.indicatorNode.frame
+            return
+        }
         if shouldScale, let indicatorView = self.indicatorView {
             let intrinsicSize = indicatorView.bounds.size
             self.subnodeTransform = CATransform3DMakeScale(min(1.0, indicatorSize.width / intrinsicSize.width), min(1.0, indicatorSize.height / intrinsicSize.height), 1.0)

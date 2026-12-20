@@ -1,3 +1,4 @@
+import Display
 import Foundation
 import UIKit
 import ComponentFlow
@@ -18,7 +19,7 @@ public final class ActivityIndicatorComponent: Component {
         return true
     }
     
-    public final class View: UIActivityIndicatorView {
+    public final class View: AuraActivityIndicatorView {
         public init() {
             super.init(style: UIActivityIndicatorView.Style.large)
         }

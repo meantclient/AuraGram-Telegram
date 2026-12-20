@@ -10,6 +10,7 @@ swift_library(
         "-warnings-as-errors",
     ],
     deps = [
+        "//submodules/Display:Display",
         "//submodules/ComponentFlow:ComponentFlow",
     ],
     visibility = [

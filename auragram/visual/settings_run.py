@@ -38,11 +38,13 @@ run(
     ROOT / 'submodules/SettingsUI/Sources/AuraGramNFTView.swift',
     ROOT / 'submodules/SettingsUI/Sources/AuraGramSettingsViews.swift',
     ROOT / 'submodules/AuthorizationUI/Sources/AuraGramOnboardingView.swift',
+    ROOT / 'submodules/Display/Source/AuraLoaderView.swift',
     ROOT / 'auragram/visual/SettingsPreview.swift',
     '-o', APP / 'AuraGramSettingsPreview'
 )
 
 logo = ROOT / 'Telegram/Telegram-iOS/Resources/AuraGramLogo.jpg'
+shutil.copyfile(logo.with_name('aura_loader.png'), APP / 'aura_loader.png')
 if logo.exists():
     shutil.copyfile(logo, APP / 'AuraGramLogo.jpg')
 
@@ -97,7 +99,7 @@ try:
                 shutil.copyfile(src, OUT / src.name)
             raise RuntimeError('Settings preview did not finish capturing screens')
         time.sleep(0.25)
-    for name in ['connections.png', 'max-chats.png', 'cloud-connect.png', 'cloud-creator.png', 'cloud-design.png', 'cloud-bottom-light.png', 'hub-top.png', 'hub-bottom.png', 'section-appearance.png', 'section-badges.png', 'section-visual.png', 'section-confirm.png', 'section-cancel.png', 'section-balance.png', 'section-chats.png', 'section-cards.png', 'section-privacy.png', 'onboarding-0.png', 'onboarding-1.png', 'onboarding-2.png', 'onboarding-3.png']:
+    for name in ['connections.png', 'max-chats.png', 'cloud-connect.png', 'cloud-creator.png', 'cloud-design.png', 'cloud-bottom-light.png', 'hub-top.png', 'hub-bottom.png', 'section-appearance.png', 'section-badges.png', 'section-decor.png', 'aura-loader.png', 'section-visual.png', 'section-confirm.png', 'section-cancel.png', 'section-balance.png', 'section-chats.png', 'section-cards.png', 'section-privacy.png', 'onboarding-0.png', 'onboarding-1.png', 'onboarding-2.png', 'onboarding-3.png']:
         src = documents / name
         assert src.exists(), f'Missing screenshot {name}'
         shutil.copyfile(src, OUT / name)

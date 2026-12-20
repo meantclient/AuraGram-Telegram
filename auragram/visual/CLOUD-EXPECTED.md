@@ -115,3 +115,6 @@ Check the separate Interface and profile appearance entries, Visual without dupl
 
 ## #46 planned capture
 Expect section-decor.png with the try-on above placement and gallery controls. Confirm the test account can select every unlocked badge, then deselect all. In cloud-creator the authenticated fixture should show the designer. Verify that the account page starts without it.
+
+## #47 loader
+Before the hub, expect a centered 44 pt A loop on a dark background for one full cycle in the fixture only. Verify changing frames, no native spinner underneath, and a clean transition to the hub. Production loaders respect the existing operation duration. Also capture section-decor.png.
