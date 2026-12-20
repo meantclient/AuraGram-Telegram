@@ -331,6 +331,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     /// The layout the chat's container gave it, before a docked side list narrows it (`sideListDockedChatLayout`).
     var sideListFullLayout: ContainerViewLayout?
     /// The narrowed layout last handed to `super`, which `ViewController` keeps and hands back from its own relayouts.
+    private lazy var auraBrandLabel = AuraChatBrand.capsule()
     private var sideListAppliedChatLayout: ContainerViewLayout?
     var sideListOpenFraction: CGFloat = 0.0
     var sideListEdgePanHandler: ChatSideListEdgePanHandler?
@@ -8455,7 +8456,22 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         }
         self.sideListFullLayout = layout
         // A docked side list takes the right of the screen: the chat lays out in what is left.
-        let chatLayout = self.sideListDockedChatLayout(layout)
+        var chatLayout = self.sideListDockedChatLayout(layout)
+        let statusHeight = chatLayout.statusBarHeight ?? 0
+        if let bar = self.navigationBar, case .standard(.default) = self.presentationInterfaceState.mode,
+           !self.isPreviewingMode, case .compact = chatLayout.metrics.widthClass,
+           statusHeight > 0, chatLayout.size.height > chatLayout.size.width, chatLayout.size.width >= 320 {
+            let tag = self.auraBrandLabel
+            // Keep the system clock and sensor area clear. Reserve the strip before
+            // calculating the chat insets, including the pinned message and search.
+            let y = statusHeight > 22 ? ceil(max(statusHeight, chatLayout.safeInsets.top)) + 1 : 2
+            chatLayout.statusBarHeight = y + 26
+            tag.frame = CGRect(x: floor((chatLayout.size.width - 106) * 0.5), y: y, width: 106, height: 24)
+            if tag.superview !== bar.view { bar.view.addSubview(tag) }
+            bar.view.bringSubviewToFront(tag)
+        } else {
+            self.auraBrandLabel.removeFromSuperview()
+        }
         self.sideListAppliedChatLayout = chatLayout
         self.chatContainerLayoutUpdated(chatLayout, transition: transition)
     }

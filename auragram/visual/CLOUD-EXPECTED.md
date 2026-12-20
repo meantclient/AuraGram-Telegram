@@ -118,3 +118,6 @@ Expect section-decor.png with the try-on above placement and gallery controls. C
 
 ## #47 loader
 Before the hub, expect a centered 44 pt A loop on a dark background for one full cycle in the fixture only. Verify changing frames, no native spinner underneath, and a clean transition to the hub. Production loaders respect the existing operation duration. Also capture section-decor.png.
+
+## #47 chat branding
+In the loader fixture, inspect a white AURAGRAM label inside a 106 x 24 blue pill below the safe area and the white A silhouette at bottom right. The fixture checks the artwork, not the live conversation navigation stack. On device check pinned messages, rotation, and edit/schedule icons separately.

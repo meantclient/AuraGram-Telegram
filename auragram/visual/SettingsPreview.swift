@@ -130,6 +130,17 @@ private final class PreviewHubController: UIViewController {
         backdrop.backgroundColor = UIColor(white: 0.07, alpha: 1)
         self.view.addSubview(backdrop)
         backdrop.addSubview(loader)
+        let brand = AuraChatBrand.capsule()
+        brand.frame = CGRect(x: floor((view.bounds.width - 106) / 2), y: view.safeAreaInsets.top + 1, width: 106, height: 24)
+        backdrop.addSubview(brand)
+        let icon = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).image { output in
+            output.cgContext.setFillColor(AuraChatBrand.accent.cgColor)
+            output.cgContext.fillEllipse(in: CGRect(x: 0, y: 0, width: 40, height: 40))
+            AuraChatBrand.drawMark(in: output.cgContext, size: CGSize(width: 40, height: 40), color: .white)
+        }
+        let send = UIImageView(image: icon)
+        send.frame.origin = CGPoint(x: view.bounds.width - 56, y: view.bounds.height - view.safeAreaInsets.bottom - 52)
+        backdrop.addSubview(send)
         precondition(AuraActivityIndicatorView.hasAtlas)
         loader.startAnimating()
         precondition(loader.isAnimating)

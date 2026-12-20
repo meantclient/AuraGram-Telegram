@@ -39,6 +39,7 @@ run(
     ROOT / 'submodules/SettingsUI/Sources/AuraGramSettingsViews.swift',
     ROOT / 'submodules/AuthorizationUI/Sources/AuraGramOnboardingView.swift',
     ROOT / 'submodules/Display/Source/AuraLoaderView.swift',
+    ROOT / 'submodules/Display/Source/AuraChatBrand.swift',
     ROOT / 'auragram/visual/SettingsPreview.swift',
     '-o', APP / 'AuraGramSettingsPreview'
 )
