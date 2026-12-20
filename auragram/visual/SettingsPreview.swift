@@ -208,11 +208,16 @@ private final class PreviewHubController: UIViewController {
                     self.navigationController?.pushViewController(badges, animated: false)
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                         self.capture(name: "section-badges.png", to: docs)
-                        let visual = PreviewSectionController(section: .visual)
-                        self.navigationController?.pushViewController(visual, animated: false)
+                        let decor = PreviewSectionController(section: .profileDecor)
+                        self.navigationController?.pushViewController(decor, animated: false)
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                            self.capture(name: "section-visual.png", to: docs)
-                            self.checkVisualControls(visual, docs: docs)
+                            self.capture(name: "section-decor.png", to: docs)
+                            let visual = PreviewSectionController(section: .visual)
+                            self.navigationController?.pushViewController(visual, animated: false)
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                                self.capture(name: "section-visual.png", to: docs)
+                                self.checkVisualControls(visual, docs: docs)
+                            }
                         }
                     }
                 }
@@ -261,6 +266,14 @@ private final class PreviewHubController: UIViewController {
         precondition(badges.subviews.count == 1 && badges.subviews.first?.accessibilityIdentifier == "aura.badges.more")
         precondition(badges.configure(selected: nil, issued: [], premium: false, available: 120) == 0)
         precondition(badges.isHidden)
+        let testAccount: Int64 = -45001
+        let equipmentKey = "auragram.equipped.\(testAccount)"
+        let all = AuraGramCosmetics.badges.map { $0.id }
+        UserDefaults.standard.set(all + all + ["frame.fake"], forKey: equipmentKey)
+        precondition(AuraOptions.equipped(testAccount, selected: nil, issued: all) == all)
+        UserDefaults.standard.set([String](), forKey: equipmentKey)
+        precondition(AuraOptions.equipped(testAccount, selected: "developer", issued: all).isEmpty)
+        UserDefaults.standard.removeObject(forKey: equipmentKey)
         tap("aura.visual.mark", on: visual)
         precondition(AuraGramAppearance.modBool("hideAuraPrefix") && !AuraOptions.markVisuals)
         precondition(hasText(visual.view, "Telegram Premium"))

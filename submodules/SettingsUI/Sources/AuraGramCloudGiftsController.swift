@@ -216,13 +216,9 @@ final class AuraGramCloudGiftsController: UIViewController {
         self.button(self.connect, "", #selector(self.connectTapped))
         self.accountPanel.addArrangedSubview(self.connect)
         self.accountPanel.addArrangedSubview(self.label("При входе сервер получает подписанные данные профиля Telegram. Для синхронизации отправляются ID открытых профилей. Сообщения и контакты не передаются."))
-        self.creator.addArrangedSubview(self.designer)
         self.collectionButton.isHidden = true
         self.collectionButton.showsMenuAsPrimaryAction = true
         self.creator.addArrangedSubview(self.collectionButton)
-        self.designer.setSource = { [weak self] slug in
-            self?.template.text = slug.isEmpty ? nil : "https://t.me/nft/" + slug
-        }
         self.creator.addArrangedSubview(self.label("Номер подарка", header: true))
         self.field(self.number, "Как в оригинале", .numberPad, in: self.creator)
         self.number.addTarget(self, action: #selector(self.updateNumber), for: .editingChanged)
@@ -279,6 +275,7 @@ final class AuraGramCloudGiftsController: UIViewController {
     }
 
     @objc private func fillSelf() {
+        guard self.isCreator else { return }
         #if !AURAGRAM_PREVIEW
         self.recipient.text = String(self.accountId)
         #else
@@ -287,6 +284,7 @@ final class AuraGramCloudGiftsController: UIViewController {
     }
 
     @objc private func updateNumber() {
+        guard self.isCreator else { return }
         self.designer.setNumber(self.number.text ?? "")
     }
 
@@ -299,12 +297,14 @@ final class AuraGramCloudGiftsController: UIViewController {
     }
 
     @objc private func sourceEdited() {
+        guard self.isCreator else { return }
         #if !AURAGRAM_PREVIEW
         if self.designer.slug != self.sourceSlug || self.designer.slug.isEmpty { self.designer.reset() }
         #endif
     }
 
     @objc private func showSource() {
+        guard self.isCreator else { return }
         #if !AURAGRAM_PREVIEW
         self.view.endEditing(true)
         let slug = self.sourceSlug
@@ -318,6 +318,7 @@ final class AuraGramCloudGiftsController: UIViewController {
     }
 
     @objc private func pasteGift() {
+        guard self.isCreator else { return }
         if let value = UIPasteboard.general.string {
             self.template.text = value.trimmingCharacters(in: .whitespacesAndNewlines)
             self.number.text = nil
@@ -383,6 +384,20 @@ final class AuraGramCloudGiftsController: UIViewController {
         self.unpublish.isHidden = !connected
         self.creatorRole = connected && admin
         let permitted = self.isCreator
+        if permitted && !self.creator.arrangedSubviews.contains(where: { $0 is AuraGramGiftDesigner }) {
+            self.creator.insertArrangedSubview(self.designer, at: 0)
+            self.designer.setSource = { [weak self] slug in
+                guard let self, self.isCreator else { return }
+                self.template.text = slug.isEmpty ? nil : "https://t.me/nft/" + slug
+            }
+        } else if !permitted {
+            for panel in self.creator.arrangedSubviews where panel is AuraGramGiftDesigner {
+                panel.removeFromSuperview()
+            }
+            self.template.text = nil
+            self.number.text = nil
+            self.recipient.text = nil
+        }
         self.creator.isUserInteractionEnabled = permitted
         self.issue.isEnabled = permitted
         #if !AURAGRAM_PREVIEW
@@ -513,7 +528,7 @@ final class AuraGramCloudGiftsController: UIViewController {
     private func busy(_ text: String?) {
         self.status.text = text ?? (self.connected ? (self.isCreator ? "Подключено · Создатель" : "Подключено") : (self.requestedIssue ? "Для выдачи подтверди аккаунт создателя" : "Аккаунт не подключён"))
         self.stack.isUserInteractionEnabled = text == nil
-        self.issue.isEnabled = text == nil
+        self.issue.isEnabled = text == nil && self.isCreator
         self.issue.alpha = text == nil ? 1 : 0.6
         self.connect.alpha = text == nil ? 1 : 0.6
     }
@@ -684,6 +699,7 @@ final class AuraGramCloudGiftsController: UIViewController {
         |> deliverOnMainQueue).start(next: { [weak self] gift in
             guard let self else { return }
             let display = number ?? gift.number
+            guard self.isCreator else { return }
             guard gift.slug == self.designer.slug else { self.alert("Подарок изменился. Проверь предпросмотр."); return }
             let variants = self.designer.variants
             let detail = self.designer.details

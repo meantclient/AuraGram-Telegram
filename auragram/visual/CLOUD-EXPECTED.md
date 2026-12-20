@@ -112,3 +112,6 @@ Check chat settings for proper spacing and the new video wallpaper row beside th
 
 ## #45 planned capture
 Check the separate Interface and profile appearance entries, Visual without duplicate avatar controls, badge preview and compressed names. Check dock transitions and the creator fixture. Actual photo selection, account permissions, chat reuse and real profile geometry require on-device verification.
+
+## #46 planned capture
+Expect section-decor.png with the try-on above placement and gallery controls. Confirm the test account can select every unlocked badge, then deselect all. In cloud-creator the authenticated fixture should show the designer. Verify that the account page starts without it.

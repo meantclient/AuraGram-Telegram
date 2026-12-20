@@ -1236,7 +1236,7 @@ final class AuraGramSectionPageView: UIView {
 
 
         self.addSectionHeader("Цвет и рамка", palette: palette)
-        let activeFrame = AuraGramCosmetics.frames.first(where: { $0.id == profile.activeFrameId })?.title ?? "Без рамки"
+        let activeFrame = AuraGramCosmetics.frames.first(where: { $0.id == profile.activeFrameId && earned.contains("frame." + $0.id) })?.title ?? "Без рамки"
         self.stack.addArrangedSubview(makeGroupedCard(rows: [
             AuraGramRowView(
                 icon: "circle.dashed",
@@ -1250,6 +1250,7 @@ final class AuraGramSectionPageView: UIView {
                         (title: frame.title, isPrimary: profile.activeFrameId == frame.id, isDestructive: false, handler: {
                             AuraGramCosmetics.updateProfile(for: self.env.username) { p in
                                 p.activeFrameId = frame.id == "none" ? nil : frame.id
+                                UserDefaults.standard.set(p.activeFrameId, forKey: "auragram.frame.\(self.env.cloudId)")
                             }
                         })
                     }

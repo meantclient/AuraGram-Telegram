@@ -119,6 +119,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     let avatarClippingNode: SparseNode
     private var auraStyleKey: String?
     private let auraBanner = UIImageView()
+    private let auraBannerFade = CAGradientLayer()
     private var auraBannerLoaded = false
     private var auraBannerRevision = 0
     private let auraStatus = UILabel()
@@ -481,6 +482,9 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         self.auraBanner.clipsToBounds = true
         self.auraBanner.contentMode = .scaleAspectFill
         self.auraBanner.isUserInteractionEnabled = false
+        self.auraBannerFade.colors = [UIColor.clear.cgColor, UIColor.black.withAlphaComponent(0.25).cgColor, UIColor.black.cgColor]
+        self.auraBannerFade.locations = [0, 0.44, 1]
+        self.auraBanner.layer.addSublayer(self.auraBannerFade)
         self.view.addSubview(self.auraBanner)
         self.titleNodeContainer.addSubnode(self.titleNode)
         self.subtitleNodeContainer.addSubnode(self.subtitleNode)
@@ -1359,6 +1363,13 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         }
         if displayAuraStyle?.gradient == "sky" { titleTint = UIColor(red: 0.63, green: 0.83, blue: 1.0, alpha: 1.0) }
         if displayAuraStyle?.gradient == "white" { titleTint = .white }
+        let glow = self.titleNode.layer
+        glow.shadowOpacity = displayAuraStyle?.gradient != nil && displayAuraStyle?.gradient != "none" && !UIAccessibility.isReduceTransparencyEnabled ? 0.42 : 0
+        if glow.shadowOpacity > 0 {
+            glow.shadowColor = titleTint.cgColor
+            glow.shadowRadius = 6
+            glow.shadowOffset = .zero
+        }
         self.titleNode.updateTintColor(color: titleTint, transition: navigationTransition)
         self.subtitleNode.updateTintColor(color: navigationContentsSecondaryColor, transition: navigationTransition)
         self.panelSubtitleNode.updateTintColor(color: navigationContentsSecondaryColor, transition: navigationTransition)
@@ -2659,7 +2670,12 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         self.auraBanner.isHidden = !self.isMyProfile || self.isAvatarExpanded || state.isEditing
         if !self.auraBanner.isHidden {
             self.auraBanner.frame = CGRect(x:0,y:0,width:width,height:max(0,apparentBackgroundHeight))
-            self.auraBanner.alpha = 0.44 * auraFraction
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            self.auraBannerFade.frame = self.auraBanner.bounds
+            CATransaction.commit()
+            self.auraBanner.alpha = 0.72 * auraFraction
+            self.auraBannerFade.isHidden = self.auraBanner.image == nil
             if !self.auraBannerLoaded {
                 self.auraBannerLoaded = true
                 let revision = self.auraBannerRevision
@@ -2670,6 +2686,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                     DispatchQueue.main.async {
                         guard let self, self.auraBannerRevision == revision else { return }
                         self.auraBanner.image = image
+                        self.auraBannerFade.isHidden = image == nil
                     }
                 }
             }

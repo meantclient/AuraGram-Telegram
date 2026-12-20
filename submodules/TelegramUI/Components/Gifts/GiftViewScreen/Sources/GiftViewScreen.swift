@@ -5959,7 +5959,8 @@ private final class GiftViewSheetContent: CombinedComponent {
                 var toggledSavedToProfile = !savedToProfile
                 var descriptionText: String
                 if isAura {
-                    descriptionText = AuraOptions.markVisuals ? "Визуальный подарок AuraGram. Передача и продажа недоступны." : "Визуальный подарок. Передача и продажа недоступны."
+                    let label = uniqueGift.map { "\($0.title) #\($0.number)" } ?? "Подарок"
+                    descriptionText = (AuraOptions.markVisuals ? "AuraGram · " : "") + label + "\nВизуальная копия без передачи и продажи."
                 } else if isChatTheme {
                     descriptionText = strings.Gift_View_OpenChatTheme
                 } else if let uniqueGift, selling {

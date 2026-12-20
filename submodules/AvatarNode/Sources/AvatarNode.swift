@@ -619,6 +619,36 @@ public final class AvatarNode: ASDisplayNode {
         public let imageNode: ImageNode
         private var imageNodeMask: UIImageView?
         private var auraGramFrameLayer: CAShapeLayer?
+        private var auraPhotoMask: CAShapeLayer?
+        private var auraPhotoShape = ""
+        private var auraObserver: NSObjectProtocol?
+
+        private func refreshAuraMask(_ size: CGSize) {
+            guard self.params != nil, size.width > 0, size.height > 0 else { return }
+            let shape = AuraGramAppearance.avatarShape
+            let custom = self.clipStyle == .round && shape != "circle"
+            if !custom {
+                if let mask = self.auraPhotoMask {
+                    if self.imageNode.layer.mask === mask { self.imageNode.layer.mask = nil }
+                    self.auraPhotoMask = nil
+                    self.auraPhotoShape = ""
+                }
+                if self.clipStyle == .round { self.imageNode.cornerRadius = min(size.width, size.height) / 2 }
+                return
+            }
+            if self.auraPhotoShape == shape, let mask = self.auraPhotoMask, mask.bounds.size == size,
+               self.imageNode.layer.mask === mask { return }
+            let mask = self.auraPhotoMask ?? CAShapeLayer()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            self.imageNode.cornerRadius = 0
+            mask.frame = CGRect(origin: .zero, size: size)
+            mask.path = AuraGramAvatarShape.bezierPath(in: mask.bounds, shape: shape).cgPath
+            self.imageNode.layer.mask = mask
+            CATransaction.commit()
+            self.auraPhotoMask = mask
+            self.auraPhotoShape = shape
+        }
         public var editOverlayNode: AvatarEditOverlayNode?
         
         private let imageReadyDisposable = MetaDisposable()
@@ -704,6 +734,7 @@ public final class AvatarNode: ASDisplayNode {
         }
         
         deinit {
+            if let observer = self.auraObserver { NotificationCenter.default.removeObserver(observer) }
             self.loadDisposable.dispose()
         }
         
@@ -736,8 +767,12 @@ public final class AvatarNode: ASDisplayNode {
                 }
                 return
             }
+            self.refreshAuraMask(size)
             let isOwnAccount = self.parameters?.accountPeerId != nil && self.parameters?.accountPeerId == self.parameters?.peerId
-            guard isOwnAccount, size.width > 16.0, let frameInfo = AuraGramCosmetics.activeFrame(), let ringColor = AuraGramAppearance.color(fromHex: frameInfo.startHex) else {
+            guard isOwnAccount, size.width > 16.0, let account = self.parameters?.accountPeerId?.id._internalGetInt64Value(),
+                  let selected = UserDefaults.standard.string(forKey: "auragram.frame.\(account)"),
+                  (UserDefaults.standard.stringArray(forKey: "auragram.earned.\(account)") ?? []).contains("frame." + selected),
+                  let frameInfo = AuraGramCosmetics.frames.first(where: { $0.id == selected }), let ringColor = AuraGramAppearance.color(fromHex: frameInfo.startHex) else {
                 self.auraGramFrameLayer?.isHidden = true
                 return
             }
@@ -999,11 +1034,22 @@ public final class AvatarNode: ASDisplayNode {
                 displayDimensions: displayDimensions,
                 clipStyle: clipStyle
             )
+            if self.auraObserver == nil {
+                self.auraObserver = NotificationCenter.default.addObserver(forName: AuraGramAppearance.changed, object: nil, queue: .main) { [weak self] _ in
+                    guard let self, let params = self.params else { return }
+                    self.refreshAuraMask(self.bounds.isEmpty ? params.displayDimensions : self.bounds.size)
+                }
+            }
             if self.params == params {
                 return
             }
             let previousSize = self.params?.displayDimensions
             self.params = params
+            self.loadDisposable.set(nil)
+            if let mask = self.auraPhotoMask, self.imageNode.layer.mask === mask {
+                self.imageNode.layer.mask = nil
+                self.auraPhotoMask = nil
+            }
             
             switch clipStyle {
             case .none:
@@ -1040,6 +1086,7 @@ public final class AvatarNode: ASDisplayNode {
                 self.imageNode.view.mask = nil
             }
             
+            self.refreshAuraMask(displayDimensions)
             if let imageCache = genericContext.imageCache as? DirectMediaImageCache, let peer, let smallProfileImage = peer.smallProfileImage, let peerReference = PeerReference(peer) {
                 if let result = imageCache.getAvatarImage(peer: peerReference, resource: MediaResourceReference.avatar(peer: peerReference, resource: smallProfileImage.resource), immediateThumbnail: peer.profileImageRepresentations.first?.immediateThumbnailData, size: Int(displayDimensions.width * UIScreenScale), synchronous: synchronousLoad) {
                     if let image = result.image {
