@@ -51,7 +51,7 @@ final class AuraConversation: NSObject {
 
     @objc private func refreshWallpaper() {
         stopWallpaper()
-        guard active, let owner, cover == nil, AuraOptions.motion,
+        guard AuraGramAppearance.customChats, active, let owner, cover == nil, AuraOptions.motion,
               UIApplication.shared.applicationState == .active,
               !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
         let url = AuraOptions.videoWallURL(account)

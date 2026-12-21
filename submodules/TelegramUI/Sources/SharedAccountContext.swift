@@ -5617,6 +5617,15 @@ private enum ProfileScreenRoute {
 /// Profile v2 is off unless Debug Settings ▸ "Profile v2" turns it on, or a bot's profile is its widget page; the
 /// server's killswitch still switches it off.
 private func profileScreenRoute(context: AccountContext, peer: EnginePeer) -> ProfileScreenRoute {
+    // All non-widget profile entry points must use the same Aura header and profile items.
+    switch peer {
+    case let .user(user) where user.botInfo == nil:
+        return .today
+    case .channel, .legacyGroup:
+        if AuraOptions.choice("profile") != 0 { return .today }
+    default:
+        break
+    }
     let appConfigurationValue: (String) -> Any? = { key in
         return context.getAppConfigValue(key)
     }

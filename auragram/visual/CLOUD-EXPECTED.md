@@ -127,3 +127,5 @@ Check hub-bottom for two equal cards followed by a wider third card, full handle
 
 ## Profile, dock and message settings
 Check the single profile styling page for preview, both tabs and readable heading. Check the real two-part dock preview above icon choices. Chat preview should remain still on wallpaper selection and replay on tap. Check for duplicate settings. Live MAX links, status area screenshot, status picker and streak tap need authenticated device tests.
+
+Default chat mode uses Telegram rows and folders. Settings tests explicitly enable custom styling for the replay and chat card fixtures.

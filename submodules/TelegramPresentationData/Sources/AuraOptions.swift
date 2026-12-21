@@ -42,6 +42,7 @@ public enum AuraOptions {
     public static var markVisuals: Bool { !AuraGramAppearance.modBool("hideAuraPrefix") }
     public static func choice(_ name: String) -> Int {
         let key = "auragram.choice." + name
+        if name == "dockOrder", UserDefaults.standard.object(forKey: key) == nil { return AuraGramAppearance.chatsFirstTab ? 2 : 0 }
         if name == "enter", UserDefaults.standard.object(forKey: key) == nil { return 2 }
         return UserDefaults.standard.integer(forKey: key)
     }
@@ -56,6 +57,7 @@ public enum AuraOptions {
     // Arrival is delivered by the list once, independently of history/statistics sampling.
     @discardableResult
     public static func animateMessage(_ layer: CALayer, incoming: Bool, preview: Bool = false) -> Bool {
+        guard preview || AuraGramAppearance.customChats else { return false }
         let selected = choice("enter")
         let mode = preview && selected == 0 ? 3 : selected
         guard (1...3).contains(mode), motion else { return false }

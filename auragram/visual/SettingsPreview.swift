@@ -344,12 +344,16 @@ private final class PreviewHubController: UIViewController {
         let saved = AuraGramAppearance.exportJSON()
         precondition(!AuraGramAppearance.importTheme("{}"))
         precondition(AuraGramAppearance.exportJSON() == saved)
+        AuraGramAppearance.customChats = false
+        precondition(!AuraGramAppearance.chatCardsEnabled && !AuraGramAppearance.chatPillFoldersEnabled)
+        AuraGramAppearance.customChats = true
         let chats = PreviewSectionController(section: .chats)
         self.navigationController?.pushViewController(chats, animated: false)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             tap("aura.choice.enter.1", chats)
             precondition(AuraOptions.choice("enter") == 1)
             tap("aura.choice.wall.1", chats)
+            tap("aura.arrival", chats)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
                 tap("aura.choice.bubbles.3", chats)
                 tap("aura.choice.enter.3", chats)

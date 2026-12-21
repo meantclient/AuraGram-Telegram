@@ -36,6 +36,10 @@ private func applyAuraGramTheme(context: AccountContext) {
     let _ = (updatePresentationThemeSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
         var updated = current
         let reference: PresentationThemeReference = style == .nothing ? .builtin(.night) : .builtin(.nightAccent)
+        guard AuraGramAppearance.customChats else {
+            // Leave Telegram's theme and any wallpaper chosen there intact.
+            return current
+        }
         let colors = AuraOptions.wallColors
         let bubbles = AuraOptions.bubbleColors
         let wallpaper: TelegramWallpaper = colors.count == 1 ? .color(colors[0]) : .gradient(.init(id: nil, colors: colors, settings: WallpaperSettings(motion: AuraGramAppearance.modBool("parallax"))))

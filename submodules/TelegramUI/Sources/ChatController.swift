@@ -8460,7 +8460,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         let statusHeight = chatLayout.statusBarHeight ?? 0
         if let bar = self.navigationBar, case .standard(.default) = self.presentationInterfaceState.mode,
            !self.isPreviewingMode, case .compact = chatLayout.metrics.widthClass,
-           statusHeight > 0, chatLayout.size.height > chatLayout.size.width, chatLayout.size.width >= 320 {
+           AuraGramAppearance.customChats, statusHeight > 0, chatLayout.size.height > chatLayout.size.width, chatLayout.size.width >= 320 {
             let tag = self.auraBrandLabel
             // Match the status line in screenshots without adding a second navigation strip.
             let y = max(0, floor((statusHeight - 24) / 2))

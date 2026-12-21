@@ -235,8 +235,18 @@ public enum AuraGramAppearance {
         }
     }
 
+    // Separate opt-in keeps existing custom choices intact on upgrade.
+    public static var customChats: Bool {
+        get { modBool("customChatStyle") }
+        set {
+            UserDefaults.standard.set(newValue, forKey: Keys.modPrefix + "customChatStyle")
+            postChange()
+        }
+    }
+
     public static var chatCardsEnabled: Bool {
         get {
+            guard customChats else { return false }
             if UserDefaults.standard.object(forKey: Keys.chatCardsEnabled) == nil { return true }
             return UserDefaults.standard.bool(forKey: Keys.chatCardsEnabled)
         }
@@ -249,6 +259,7 @@ public enum AuraGramAppearance {
 
     public static var chatPillFoldersEnabled: Bool {
         get {
+            guard customChats else { return false }
             if UserDefaults.standard.object(forKey: Keys.chatPillFoldersEnabled) == nil { return true }
             return UserDefaults.standard.bool(forKey: Keys.chatPillFoldersEnabled)
         }

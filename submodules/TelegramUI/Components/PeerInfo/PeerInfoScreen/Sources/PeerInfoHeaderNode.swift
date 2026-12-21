@@ -1529,9 +1529,13 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 
                 var handle = ""
                 if !self.isAvatarExpanded, !state.isEditing, !isMediaOnly, !peer.isFake, !peer.isScam,
-                   case let .user(user) = peer, user.botInfo == nil, let address = user.addressName, !address.isEmpty,
-                   width >= 340, !hasStrip, !presentedInFormSheet, AuraOptions.choice("profile") != 0 {
-                    handle = "@" + address
+                   width >= 320, !hasStrip, !presentedInFormSheet, AuraOptions.choice("profile") != 0 {
+                    if peer.id == self.context.account.peerId,
+                       let alias = AuraOptions.displayValues(peer.id.id._internalGetInt64Value(), "aliases").first {
+                        handle = alias
+                    } else if let address = peer.addressName, !address.isEmpty {
+                        handle = "@" + address
+                    }
                 }
                 usernameString = (handle, MultiScaleTextState.Attributes(font: Font.medium(15.0), color: .white))
 
@@ -1581,7 +1585,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         let auraSide = !isMediaOnly && !state.isEditing && !self.isAvatarExpanded && !hasStrip && !presentedInFormSheet && threadData == nil && width >= 320 && (peer?.id.namespace == Namespaces.Peer.CloudUser || peer?.id.namespace == Namespaces.Peer.CloudChannel || peer?.id.namespace == Namespaces.Peer.CloudGroup) && peer?.isFake == false && peer?.isScam == false ? AuraOptions.choice("profile") : 0
         var titleConstrainedSize = CGSize(width: width - stripLeft - stripRight - textSideInset * 2.0 - (isPremium || isVerified || isFake ? 20.0 : 0.0), height: .greatestFiniteMagnitude)
         if auraSide != 0 { titleConstrainedSize.width = min(titleConstrainedSize.width, max(80, width-avatarSize-90)) }
-        if self.navigationRowRightButtonCount > 1 {
+        if self.navigationRowRightButtonCount > 1 && auraSide == 0 {
             titleConstrainedSize.width -= 60.0
         }
         
@@ -1600,7 +1604,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             selectedBadge = nil
         }
         let auraBadgeWidth = self.auraBadges.configure(selected: selectedBadge, issued: issued,
-            premium: !self.isMyProfile && displayAuraStyle?.premium == true && !isPremium, available: titleConstrainedSize.width - 80)
+            premium: !self.isMyProfile && displayAuraStyle?.premium == true && !isPremium, available: max(0, titleConstrainedSize.width - 80))
         titleConstrainedSize.width = max(1, titleConstrainedSize.width - auraBadgeWidth)
         // VoiceOver reads the badge drawn beside the name, as a chat list row does (ChatListItem).
         var titleAccessibilityText = titleStringText
@@ -2673,7 +2677,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         navigationTransition.updateAlpha(node: self.buttonsContainerNode, alpha: backgroundBannerAlpha)
         
         let bannerInset: CGFloat = 3.0
-        self.auraBanner.isHidden = !self.isMyProfile || self.isAvatarExpanded || state.isEditing
+        self.auraBanner.isHidden = peer?.id != self.context.account.peerId || isMediaOnly || threadData != nil || self.isAvatarExpanded || state.isEditing
         if !self.auraBanner.isHidden {
             self.auraBanner.frame = CGRect(x:0,y:0,width:width,height:max(0,apparentBackgroundHeight))
             CATransaction.begin()

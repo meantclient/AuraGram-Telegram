@@ -219,8 +219,12 @@ final class AuraGramDockView: UIView {
         var targetFrames = Array(repeating: CGRect.zero, count: items.count)
         var activeFrame = CGRect.zero
         var indices = Array(0..<mainCount)
-        if order == 1 { indices.reverse() }
-        if order == 2, !AuraGramAppearance.chatsFirstTab, let chats = indices.popLast() { indices.insert(chats,at:0) }
+        // Reorder only the presentation. Keep the controller indices for actions and badges.
+        if indices.count > 1 {
+            let chats = AuraGramAppearance.chatsFirstTab ? indices.removeFirst() : indices.removeLast()
+            let destination = order == 2 ? 0 : (order == 1 ? mainCount / 2 : indices.count)
+            indices.insert(chats, at: destination)
+        }
         if !items.isEmpty { indices.append(mainCount) }
         for index in indices {
             let button = self.buttons[index]
@@ -298,10 +302,17 @@ final class AuraGramDockView: UIView {
 public final class AuraDockPreview: UIView {
     private let dock = AuraGramDockView(frame: .zero)
     private let regular = UITabBar()
-    private let items = [("Контакты","person.2.fill"),("Звонки","phone.fill"),("Чаты","bubble.left.and.bubble.right.fill"),("Настройки","gearshape.fill")].enumerated().map { index, item in
-        UITabBarItem(title: item.0, image: UIImage(systemName: item.1), tag: index)
-    }
-    private var selected = 2
+    private let items: [UITabBarItem] = {
+        var entries = [("Контакты","person.2.fill"),("Звонки","phone.fill"),("Чаты","bubble.left.and.bubble.right.fill"),("Настройки","gearshape.fill")]
+        if AuraGramAppearance.chatsFirstTab {
+            let chats = entries.remove(at: 2)
+            entries.insert(chats, at: 0)
+        }
+        return entries.enumerated().map { index, item in
+            UITabBarItem(title: item.0, image: UIImage(systemName: item.1), tag: index)
+        }
+    }()
+    private var selected = AuraGramAppearance.chatsFirstTab ? 0 : 2
     public override init(frame: CGRect) {
         super.init(frame: frame)
         clipsToBounds = true

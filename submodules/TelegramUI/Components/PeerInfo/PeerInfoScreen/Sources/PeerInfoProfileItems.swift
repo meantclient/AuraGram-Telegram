@@ -56,10 +56,9 @@ enum InfoSection: Int, CaseIterable {
     case botAffiliateProgram
 }
 
-func auraGramProfileStyle(context: AccountContext, peer: EnginePeer, isMyProfile: Bool) -> AuraGramProfileStyle? {
+func auraGramProfileStyle(context: AccountContext, peer: EnginePeer, isMyProfile _: Bool) -> AuraGramProfileStyle? {
     guard case let .user(user) = peer, user.botInfo == nil, !peer.isFake, !peer.isScam else { return nil }
     let own = peer.id == context.account.peerId
-    guard !own || isMyProfile else { return nil }
     let name = user.addressName ?? "account_\(peer.id.toInt64())"
     if own, let local = AuraGramCosmetics.style(for: name, requireSaved: true) { return local }
     if let shared = AuraGramCloudGifts.style(account: context.account, peerId: peer.id) { return shared }

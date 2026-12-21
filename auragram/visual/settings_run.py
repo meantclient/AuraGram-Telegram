@@ -88,7 +88,7 @@ try:
     documents = data_container / 'Documents'
     with (OUT / 'record.log').open('w') as log:
         recorder = subprocess.Popen(['xcrun', 'simctl', 'io', udid, 'recordVideo', '--codec=h264', '--force', str(OUT / 'settings.mp4')], stdout=log, stderr=log)
-        deadline = time.monotonic() + 30
+        deadline = time.monotonic() + 120
         while 'Recording started' not in (OUT / 'record.log').read_text():
             if recorder.poll() is not None or time.monotonic() > deadline:
                 raise RuntimeError('Settings recorder failed to start')
