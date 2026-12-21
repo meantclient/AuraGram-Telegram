@@ -273,12 +273,21 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
         }
     }
     
+    public var streakControl: UIButton? {
+        didSet {
+            oldValue?.removeFromSuperview()
+            if let control = streakControl { addSubview(control) }
+            requestUpdate?(.immediate)
+        }
+    }
+
     public func updateLayout(availableSize: CGSize, transition: ContainedViewLayoutTransition) -> CGSize {
         let transition = ComponentTransition(transition)
         
         if let contentData = self.contentData {
             let displayBackground: Bool = true
             
+            let extra: CGFloat = streakControl != nil && availableSize.width >= 116 ? min(64, max(42, availableSize.width * 0.26)) : 0
             let titleSize = self.title.update(
                 transition: transition,
                 component: AnyComponent(ChatTitleComponent(
@@ -309,7 +318,7 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
                     }
                 )),
                 environment: {},
-                containerSize: availableSize
+                containerSize: CGSize(width: max(1, availableSize.width - extra), height: availableSize.height)
             )
             if let titleView = self.title.view {
                 if titleView.superview == nil {
@@ -327,8 +336,14 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
                 (titleView as? ChatTitleComponent.View)?.isGlassPillDetached = self.isGlassPillDetached
                 transition.setFrame(view: titleView, frame: CGRect(origin: CGPoint(), size: titleSize))
             }
-            return titleSize
+            if let control = streakControl {
+                control.isHidden = extra == 0
+                bringSubviewToFront(control)
+                transition.setFrame(view: control, frame: CGRect(x: titleSize.width, y: 0, width: extra, height: titleSize.height))
+            }
+            return CGSize(width: titleSize.width + extra, height: titleSize.height)
         } else {
+            streakControl?.isHidden = true
             return availableSize
         }
     }

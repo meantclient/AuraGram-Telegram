@@ -129,3 +129,6 @@ Check hub-bottom for two equal cards followed by a wider third card, full handle
 Check the single profile styling page for preview, both tabs and readable heading. Check the real two-part dock preview above icon choices. Chat preview should remain still on wallpaper selection and replay on tap. Check for duplicate settings. Live MAX links, status area screenshot, status picker and streak tap need authenticated device tests.
 
 Default chat mode uses Telegram rows and folders. Settings tests explicitly enable custom styling for the replay and chat card fixtures.
+
+## 1.0 release candidate
+Check the quick links for Update and Advanced, profile selector alignment, the anonymous sync page and the creator-only designer. Look for clipping in narrow tiles. In the authenticated device flow the flame must stay in the navigation title, never on a message. The banner brightness control only affects the image. Verify shared progress and pending consent with two accounts.

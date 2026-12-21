@@ -301,6 +301,10 @@ final class AuraGramHubView: UIView, UITextFieldDelegate {
             link("textformat.size", "Шрифт", .fonts, small: true),
             link("dock.rectangle", "Таббар", .tabBar, small: true)
         ])
+        self.tiles([
+            self.tile("arrow.down.circle.fill", "Обновления", palette) { [weak self] in self?.env.onUpdates() },
+            link("slider.horizontal.3", "Дополнительно", .advanced)
+        ], leading: 0.46)
         heading("Мой профиль")
         self.tiles([
             link("sparkles", "Визуал", .visual, tinted: true),
@@ -1542,12 +1546,16 @@ final class AuraGramSectionPageView: UIView {
                 (title: "Активировать", isPrimary: true, isDestructive: false, handler: { [weak self] in
                     guard let self else { return }
                     let code = (field.text ?? "").trimmingCharacters(in:.whitespacesAndNewlines).uppercased()
-                    if code.hasPrefix("AURA-") {
+                    if code.hasPrefix("AURA-") && !(code.hasPrefix("AURA-VIP-") && self.env.canCreate) {
                         self.env.onRedeem(code) { [weak self] error in
                             guard let self else { return }
                             if error == nil { self.selectedBadgeTab = 0; self.rebuild() }
                             showInfoSheet(title:error == nil ? "Награда получена" : "Промокод",message:error ?? "Открой «Оформление профиля».",env:self.env)
                         }
+                        return
+                    }
+                    guard self.env.canCreate else {
+                        showInfoSheet(title: "Промокод", message: "Введи полный подарочный код, начиная с AURA-.", env: self.env)
                         return
                     }
                     switch AuraGramCosmetics.redeemPromoCode(code) {
@@ -1819,8 +1827,8 @@ final class AuraGramSectionPageView: UIView {
         self.stack.addArrangedSubview(makeGroupedCard(rows: [
             AuraGramRowView(
                 icon: "qrcode",
-                title: "Создать промокод для других",
-                subtitle: "Скопируй код и отправь получателю",
+                title: "Примерить код на этом устройстве",
+                subtitle: "Для выдачи другим открой «Панель создателя» → «Подарочный код»",
                 palette: palette,
                 onTap: { [weak self] in
                     guard let self else { return }
@@ -2165,7 +2173,7 @@ final class AuraGramSectionPageView: UIView {
         self.stack.addArrangedSubview(makeGroupedCard(rows: [
             AuraGramRowView(
                 icon: "info.circle.fill",
-                title: "AuraGram 0.9 Beta",
+                title: "AuraGram 1.0 RC",
                 subtitle: self.env.isPersonalTest ? "Режим: Personal iPhone Test (без App Group)" : "Стандартная сборка клиента",
                 showChevron: false,
                 palette: palette

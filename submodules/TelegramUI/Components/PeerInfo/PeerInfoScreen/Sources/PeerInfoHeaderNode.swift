@@ -1346,7 +1346,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         self.updateNavigationGlass?(navigationContentsCanBeExpanded ? .plain : .tinted(headerButtonBackgroundColor), navigationTransition)
         
         let displayAuraStyle: AuraGramProfileStyle?
-        if let peer, !isSettings, !isMediaOnly, !state.isEditing, !self.isAvatarExpanded, threadData == nil {
+        if let peer, !isMediaOnly, !state.isEditing, !self.isAvatarExpanded, threadData == nil {
             let key = "\(peer.id.toInt64())/\(peer.addressName ?? "")/\(peer.isFake)/\(peer.isScam)"
             if self.auraStyleKey != key {
                 self.auraStyleKey = key
@@ -1591,12 +1591,12 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         
         var issued: [String] = []
         if let peer, case let .user(user) = peer, user.botInfo == nil, !peer.isFake, !peer.isScam,
-           !isSettings, !isMediaOnly, !state.isEditing, !self.isAvatarExpanded, threadData == nil {
+           !isMediaOnly, !state.isEditing, !self.isAvatarExpanded, threadData == nil {
             issued = AuraGramCloudGifts.member(account: self.context.account, peerId: peer.id)?.badges ?? []
         }
         var selectedBadge = displayAuraStyle?.badge
         if let peer, peer.id == self.context.account.peerId, case let .user(user) = peer,
-           !isSettings, !isMediaOnly, !state.isEditing, !self.isAvatarExpanded, threadData == nil {
+           !isMediaOnly, !state.isEditing, !self.isAvatarExpanded, threadData == nil {
             let account = peer.id.id._internalGetInt64Value()
             let earned = UserDefaults.standard.stringArray(forKey: "auragram.earned.\(account)") ?? []
             let local = AuraGramCosmetics.isAdmin(username: user.addressName ?? "") ? AuraGramCosmetics.badges.map { $0.id } : []
@@ -1604,7 +1604,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             selectedBadge = nil
         }
         let auraBadgeWidth = self.auraBadges.configure(selected: selectedBadge, issued: issued,
-            premium: !self.isMyProfile && displayAuraStyle?.premium == true && !isPremium, available: max(0, titleConstrainedSize.width - 80))
+            premium: !self.isMyProfile && displayAuraStyle?.premium == true && !isPremium, available: max(0, titleConstrainedSize.width - min(175, max(105, CGFloat(titleStringText.count) * 11))))
         titleConstrainedSize.width = max(1, titleConstrainedSize.width - auraBadgeWidth)
         // VoiceOver reads the badge drawn beside the name, as a chat list row does (ChatListItem).
         var titleAccessibilityText = titleStringText
@@ -1621,8 +1621,12 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             break
         }
         
+        let measured = (titleStringText as NSString).size(withAttributes: [.font: Font.medium(28.0)]).width
+        let fitSize = max(17, min(28, floor(28 * titleConstrainedSize.width / max(1, measured))))
+        let fitAttributes = fitSize < 28 && (auraSide != 0 || self.isMyProfile || self.isSettings)
+            ? MultiScaleTextState.Attributes(font: Font.medium(fitSize), color: .white) : titleAttributes
         let titleNodeLayout = self.titleNode.updateLayout(attributedText: NSAttributedString(string: titleStringText), accessibilityText: titleAccessibilityText, states: [
-            TitleNodeStateRegular: MultiScaleTextState(attributes: titleAttributes, constrainedSize: titleConstrainedSize),
+            TitleNodeStateRegular: MultiScaleTextState(attributes: fitAttributes, constrainedSize: titleConstrainedSize),
             TitleNodeStateExpanded: MultiScaleTextState(attributes: smallTitleAttributes, constrainedSize: titleConstrainedSize)
         ], mainState: TitleNodeStateRegular)
         
@@ -2684,7 +2688,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             CATransaction.setDisableActions(true)
             self.auraBannerFade.frame = self.auraBanner.bounds
             CATransaction.commit()
-            self.auraBanner.alpha = 0.72 * auraFraction
+            let shade = (UserDefaults.standard.object(forKey: "auragram.banner.dim.\(self.context.account.peerId.toInt64())") as? NSNumber)?.doubleValue ?? 42
+            self.auraBanner.alpha = (1 - CGFloat(min(85, max(0, shade))) / 100) * auraFraction
             self.auraBannerFade.isHidden = self.auraBanner.image == nil
             if !self.auraBannerLoaded {
                 self.auraBannerLoaded = true

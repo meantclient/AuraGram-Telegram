@@ -322,6 +322,7 @@ public final class AuraAutoProxy {
             case .online, .updating:
                 self.cancel()
                 self.failed.removeAll()
+                self.lastBatch.removeAll()
                 self.pause = 15
             case .waitingForNetwork:
                 self.cancel()
@@ -330,7 +331,7 @@ public final class AuraAutoProxy {
                 self.cancel()
                 self.pending = settings
                 let token = self.generation
-                DispatchQueue.main.asyncAfter(deadline:.now() + (issues ? 3.0 : 11.0)) { [weak self] in
+                DispatchQueue.main.asyncAfter(deadline:.now() + (issues ? 1.5 : 6.0)) { [weak self] in
                     guard let self, self.generation == token else { return }
                     if let host = settings.effectiveActiveServer?.host { self.failed.insert(host) }
                     let lines = UserDefaults.standard.stringArray(forKey:Self.key) ?? []
@@ -401,7 +402,10 @@ public final class AuraAutoProxy {
             self.probe = nil
             self.monitoring.set(nil)
             guard let candidate = fastest?.0 else {
-                if cached { self.fetch(token) } else { self.retry(token) }
+                // Try a different batch before waiting for backoff. Each host is tried once per pass.
+                if self.lastBatch.count < 40 && lines.count > self.lastBatch.count {
+                    DispatchQueue.main.async { [weak self] in self?.check(lines, token: token, cached: cached) }
+                } else if cached { self.fetch(token) } else { self.retry(token) }
                 return
             }
             let _ = updateProxySettingsInteractively(accountManager:self.manager, auraSelection:true, { current in
@@ -426,7 +430,7 @@ public final class AuraAutoProxy {
                     if delay < (fastest?.1 ?? .infinity) { fastest = (server, delay) }
                 }
             }
-            if complete == servers.count { finish() }
+            if complete == servers.count || (fastest?.1 ?? .infinity) < 0.20 { finish() }
         }))
         DispatchQueue.main.asyncAfter(deadline:.now()+8,execute:finish)
     }

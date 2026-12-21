@@ -33,6 +33,7 @@ final class AuraGramCloudGiftsController: UIViewController {
     private let tryAgain = UIButton(type: .system)
     private let historyMore = UIButton(type: .system)
     private var requestedIssue = false
+    private var roleRevision = 0
     private var creatorRole = false
     private var isCreator: Bool {
         #if AURAGRAM_PREVIEW
@@ -335,10 +336,13 @@ final class AuraGramCloudGiftsController: UIViewController {
             self.setRole(false, admin: false)
             return
         }
+        self.roleRevision += 1
+        let revision = self.roleRevision
+        self.setRole(false, admin: false)
         self.tryAgain.isHidden = true
         self.busy("Проверяем подключение…")
         AuraGramCloudGifts.checkRole(accountId: self.accountId) { [weak self] result in
-            guard let self else { return }
+            guard let self, self.roleRevision == revision else { return }
             switch result {
             case let .success(admin):
                 self.setRole(true, admin: admin)
@@ -391,6 +395,10 @@ final class AuraGramCloudGiftsController: UIViewController {
                 self.template.text = slug.isEmpty ? nil : "https://t.me/nft/" + slug
             }
         } else if !permitted {
+            self.collectionName = nil
+            self.collectionButton.menu = nil
+            self.collectionButton.isHidden = true
+            self.issuedList.arrangedSubviews.forEach { $0.removeFromSuperview() }
             for panel in self.creator.arrangedSubviews where panel is AuraGramGiftDesigner {
                 panel.removeFromSuperview()
             }
@@ -403,7 +411,12 @@ final class AuraGramCloudGiftsController: UIViewController {
         #if !AURAGRAM_PREVIEW
         if permitted {
             AuraGramCloudGifts.dashboard(self.accountId) { [weak self] result in
-                guard let self, case let .success(data) = result, data.creator, !data.collections.isEmpty else { return }
+                guard let self, self.requestedIssue, case let .success(data) = result else { return }
+                guard data.creator, self.isCreator else {
+                    self.setRole(self.connected, admin: false)
+                    return
+                }
+                guard !data.collections.isEmpty else { return }
                 self.collectionButton.isHidden = false
                 self.collectionButton.setTitle("Коллекция · " + (self.collectionName ?? "По образцу"), for: .normal)
                 self.collectionButton.menu = UIMenu(children: (["По образцу"] + data.collections).enumerated().map { index, name in
@@ -528,7 +541,7 @@ final class AuraGramCloudGiftsController: UIViewController {
     private func busy(_ text: String?) {
         self.status.text = text ?? (self.connected ? (self.isCreator ? "Подключено · Создатель" : "Подключено") : (self.requestedIssue ? "Для выдачи подтверди аккаунт создателя" : "Аккаунт не подключён"))
         self.stack.isUserInteractionEnabled = text == nil
-        self.issue.isEnabled = text == nil && self.isCreator
+        self.issue.isEnabled = text == nil && self.isCreator && self.requestedIssue
         self.issue.alpha = text == nil ? 1 : 0.6
         self.connect.alpha = text == nil ? 1 : 0.6
     }

@@ -224,32 +224,13 @@ final class AuraConversation: NSObject {
                 if self.active { self.begin() }
             }
         }
-        let dock = UIStackView()
-        dock.spacing = 4
-        dock.translatesAutoresizingMaskIntoConstraints = false
-        let veil = UIButton(type:.system)
-        veil.setImage(UIImage(systemName:"eye.slash.fill"),for:.normal)
-        veil.accessibilityLabel = "Размыть чат"
-        veil.addTarget(self,action:#selector(conceal),for:.touchUpInside)
-        flame.widthAnchor.constraint(greaterThanOrEqualToConstant: 54).isActive = true
         flame.addTarget(self,action:#selector(openFlame),for:.touchUpInside)
         flame.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(holdFlame(_:))))
         flame.accessibilityHint = "Нажми для просмотра серии. Удерживай для инструментов чата."
-        for button in [flame,veil] {
-            button.tintColor = .white
-            button.backgroundColor = UIColor(red:0.065,green:0.11,blue:0.18,alpha:0.88)
-            button.layer.cornerRadius = 16
-            if AuraGramAppearance.style == .liquidGlass && !UIAccessibility.isReduceTransparencyEnabled {
-                button.backgroundColor = .clear
-                AuraOptions.glass(button,radius:16)
-            }
-            button.titleLabel?.font = .monospacedDigitSystemFont(ofSize:13,weight:.bold)
-            button.widthAnchor.constraint(greaterThanOrEqualToConstant:34).isActive = true
-            button.heightAnchor.constraint(equalToConstant:32).isActive = true
-            dock.addArrangedSubview(button)
-        }
-        owner.view.addSubview(dock)
-        NSLayoutConstraint.activate([dock.trailingAnchor.constraint(equalTo:owner.view.safeAreaLayoutGuide.trailingAnchor,constant:-10),dock.topAnchor.constraint(equalTo:owner.view.safeAreaLayoutGuide.topAnchor,constant:52)])
+        flame.titleLabel?.font = .monospacedDigitSystemFont(ofSize: 13, weight: .bold)
+        flame.titleLabel?.adjustsFontSizeToFitWidth = true
+        flame.titleLabel?.minimumScaleFactor = 0.64
+        owner.chatTitleView?.streakControl = flame
         if let cover { owner.view.bringSubviewToFront(cover) }
         update()
     }
@@ -439,11 +420,11 @@ final class AuraConversation: NSObject {
         let needsReply = activePair?.checkedInToday.map { !$0 } ?? (timeline.days[day]?.both != true)
         let lit = count >= 3
         let color = lit ? (needsReply ? UIColor.systemOrange : UIColor(red: 1, green: 0.32, blue: 0.09, alpha: 1)) : UIColor.systemGray
-        let value = " \(count) "
+        let value = " \(count)"
         if flame.tintColor != color || flame.image(for: .normal) == nil {
             flame.setImage(UIImage(systemName: "flame.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .bold)), for: .normal)
             flame.tintColor = color
-            flame.setTitleColor(lit ? .white : .lightGray, for: .normal)
+            flame.setTitleColor(color, for: .normal)
             flame.imageView?.layer.shadowColor = color.cgColor
             flame.imageView?.layer.shadowRadius = 4
             flame.imageView?.layer.shadowOffset = .zero
@@ -600,6 +581,9 @@ final class AuraConversation: NSObject {
         }
         page.rows = [
             ("flame.fill","Огонёк и питомец", { showPet(true) }),
+            ("eye.slash.fill","Размыть чат",{ [weak page, weak self] in
+                page?.dismiss(animated: AuraOptions.motion) { [weak self] in self?.conceal() }
+            }),
             ("arrow.up.to.line","К первому сообщению",{ [weak owner, weak self, weak page] in
                 guard let owner, let self else { return }
                 page?.title = "Поиск…"
@@ -742,6 +726,24 @@ private final class AuraStreakPetController: UITableViewController {
     private var sharedTask: URLSessionDataTask?
     private var outfit: Outfit
     private let scene = UIView()
+    private let glow = CAGradientLayer()
+    private var firstLayout = true
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let top = view.safeAreaInsets.top
+        if tableView.contentInset.top != top || tableView.contentInset.bottom != view.safeAreaInsets.bottom {
+            tableView.contentInset = UIEdgeInsets(top: top, left: 0, bottom: view.safeAreaInsets.bottom, right: 0)
+        }
+        if firstLayout && top > 0 {
+            firstLayout = false
+            tableView.setContentOffset(CGPoint(x: 0, y: -top), animated: false)
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        glow.frame = scene.bounds
+        CATransaction.commit()
+    }
     private let mascot = MascotView()
     private let status = UILabel()
 
@@ -761,16 +763,26 @@ private final class AuraStreakPetController: UITableViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Огонёк и питомец"
+        title = "Огонёк"
+        navigationItem.largeTitleDisplayMode = .never
+        tableView.contentInsetAdjustmentBehavior = .never
+        tableView.contentInset = .zero
         navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(closeFlame))
         tableView.backgroundColor = AuraRowStyle(AuraGramAppearance.style).backgroundBottom
         tableView.tintColor = AuraGramAppearance.effectiveAccent
         sharedMode = sharedRequest != nil && UserDefaults.standard.bool(forKey: settingsKey + ".shared")
         tableView.rowHeight = UITableView.automaticDimension
         tableView.estimatedRowHeight = 60
-        let header = UIView(frame: CGRect(x: 0, y: 0, width: tableView.bounds.width, height: 224))
+        let header = UIView(frame: CGRect(x: 0, y: 0, width: tableView.bounds.width, height: 258))
         scene.translatesAutoresizingMaskIntoConstraints = false
-        scene.backgroundColor = UIColor(red: 0.13, green: 0.10, blue: 0.22, alpha: 1)
+        scene.backgroundColor = UIColor(red: 0.16, green: 0.085, blue: 0.10, alpha: 1)
+        scene.layer.cornerCurve = .continuous
+        scene.clipsToBounds = true
+        glow.type = .radial
+        glow.colors = [UIColor.systemOrange.withAlphaComponent(0.42).cgColor, UIColor.clear.cgColor]
+        glow.startPoint = CGPoint(x: 0.5, y: 0.36)
+        glow.endPoint = CGPoint(x: 1, y: 0.9)
+        scene.layer.insertSublayer(glow, at: 0)
         scene.layer.cornerRadius = 24
         header.addSubview(scene)
         mascot.translatesAutoresizingMaskIntoConstraints = false
@@ -778,7 +790,7 @@ private final class AuraStreakPetController: UITableViewController {
         mascot.isOpaque = false
         scene.addSubview(mascot)
         status.translatesAutoresizingMaskIntoConstraints = false
-        status.font = .preferredFont(forTextStyle: .footnote)
+        status.font = .systemFont(ofSize: 16, weight: .semibold)
         status.adjustsFontForContentSizeCategory = true
         status.textAlignment = .center
         status.numberOfLines = 0
@@ -843,12 +855,19 @@ private final class AuraStreakPetController: UITableViewController {
 
     private func renderOutfit() {
         mascot.outfit = visibleOutfit
-        if let state = activeSharedState, let days = state.streak {
-            status.text = "\(visibleOutfit.title) · Общая серия: \(days) дн."
+        let days = activeSharedState?.streak ?? streakDays
+        let progress = days < 3 ? "\(days) из 3 дней" : "\(days) дн. подряд"
+        if let state = activeSharedState {
+            let hint = state.checkedInToday == true ? "Твоё сообщение засчитано" : "Напиши сегодня, чтобы сохранить серию"
+            status.text = "🔥  \(progress)\n\(hint)"
         } else if sharedMode {
-            status.text = "Общий питомец"
+            switch sharedState?.state {
+            case .pending?: status.text = "Ждём второго участника\nПусть откроет огонёк и подтвердит участие"
+            case .inactive?: status.text = "Начните общую серию\nПодтвердите участие вдвоём"
+            default: status.text = sharedError == nil ? "Проверяем серию…" : "Серия пока недоступна"
+            }
         } else {
-            status.text = "\(outfit.title) · Серия: \(streakDays) дн."
+            status.text = "\(progress)\nОбменивайтесь сообщениями каждый день"
         }
     }
 

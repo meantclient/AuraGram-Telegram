@@ -138,6 +138,10 @@ private func makeEnvironment(
         },
         onCommunity: { [weak controller] admin in
             guard let controller else { return }
+            if admin {
+                guard let username, AuraGramCosmetics.isAdmin(username: username),
+                      AuraGramCloudGifts.hasCreatorSession(context.account.peerId.id._internalGetInt64Value()) else { return }
+            }
             if !AuraGramCloudGifts.isConnected(accountId: context.account.peerId.id._internalGetInt64Value()) {
                 let page = AuraGramCloudGiftsController(context:context,username:username,openIssue:false)
                 controller.present(AuraPanelNavigation(panel: page),animated:AuraOptions.motion,completion:nil)
@@ -441,8 +445,12 @@ private final class AuraBannerPicker: UIViewController, UIDocumentPickerDelegate
     private let apply = UIButton(type: .system)
     private let file: URL
     private let preview = UIImageView()
+    private let shadeLabel = UILabel()
+    private let shade = UISlider()
+    private let shadeKey: String
     private let hint = UILabel()
     init(account: Int64) {
+        self.shadeKey = "auragram.banner.dim.\(account)"
         self.file = AuraOptions.bannerURL(account:account)
         super.init(nibName:nil,bundle:nil)
     }
@@ -507,13 +515,62 @@ private final class AuraBannerPicker: UIViewController, UIDocumentPickerDelegate
                 NotificationCenter.default.post(name: AuraGramAppearance.changed, object: nil)
             } catch { self.hint.text = "Не удалось сохранить баннер." }
         }, for: .touchUpInside)
-        let stack = UIStackView(arrangedSubviews:[self.preview, self.hint, gallery, choose, apply, clear])
+        let canvas = UIView()
+        canvas.backgroundColor = .black
+        canvas.layer.cornerRadius = 20
+        canvas.clipsToBounds = true
+        canvas.addSubview(preview)
+        preview.translatesAutoresizingMaskIntoConstraints = false
+        let sample = UILabel()
+        sample.text = "Пример имени"
+        sample.font = .systemFont(ofSize: 22, weight: .semibold)
+        sample.textColor = .white
+        sample.translatesAutoresizingMaskIntoConstraints = false
+        canvas.addSubview(sample)
+        shade.minimumValue = 0
+        shade.maximumValue = 85
+        shade.value = (UserDefaults.standard.object(forKey: shadeKey) as? NSNumber)?.floatValue ?? 42
+        shade.accessibilityLabel = "Затемнение баннера"
+        shade.minimumTrackTintColor = AuraGramAppearance.effectiveAccent
+        shadeLabel.font = .systemFont(ofSize: 15, weight: .semibold)
+        updateShade()
+        shade.addAction(UIAction { [weak self] _ in self?.updateShade() }, for: .valueChanged)
+        shade.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            UserDefaults.standard.set(self.shade.value, forKey: self.shadeKey)
+            NotificationCenter.default.post(name: AuraGramAppearance.changed, object: nil)
+        }, for: [.touchUpInside, .touchUpOutside, .touchCancel])
+        let scroll = UIScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.alwaysBounceVertical = true
+        self.view.addSubview(scroll)
+        let stack = UIStackView(arrangedSubviews:[canvas, hint, shadeLabel, shade, gallery, choose, apply, clear])
         stack.axis = .vertical
         stack.spacing = 14
         stack.translatesAutoresizingMaskIntoConstraints = false
-        self.view.addSubview(stack)
-        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo:self.view.safeAreaLayoutGuide.leadingAnchor,constant:20),stack.trailingAnchor.constraint(equalTo:self.view.safeAreaLayoutGuide.trailingAnchor,constant:-20),stack.topAnchor.constraint(equalTo:self.view.safeAreaLayoutGuide.topAnchor,constant:16)])
+        scroll.addSubview(stack)
+        NSLayoutConstraint.activate([
+            preview.topAnchor.constraint(equalTo: canvas.topAnchor),
+            preview.bottomAnchor.constraint(equalTo: canvas.bottomAnchor),
+            preview.leadingAnchor.constraint(equalTo: canvas.leadingAnchor),
+            preview.trailingAnchor.constraint(equalTo: canvas.trailingAnchor),
+            sample.centerXAnchor.constraint(equalTo: canvas.centerXAnchor),
+            sample.bottomAnchor.constraint(equalTo: canvas.bottomAnchor, constant: -20),
+            scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 16),
+            stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -24),
+            stack.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: 20),
+            stack.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -20),
+            stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -40)
+        ])
         self.show(self.file)
+    }
+    private func updateShade() {
+        preview.alpha = 1 - CGFloat(shade.value) / 100
+        shadeLabel.text = "Затемнение · \(Int(shade.value.rounded())) %"
     }
     @objc private func close() { self.dismiss(animated:true) }
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
@@ -647,10 +704,10 @@ private final class AuraUpdatesController: UIViewController {
                 }
                 guard let path = json["auragram_url"] as? String, let file = URL(string:path), file.scheme == "https",
                       file.host == "github.com", file.user == nil, file.password == nil, file.path.hasPrefix("/meantclient/AuraStore-Releases/releases/") else {
-                    text.text = "AuraGram 0.9 Beta\nВ каталоге пока нет публичного выпуска."
+                    text.text = "AuraGram 1.0 RC\nВ каталоге пока нет публичного выпуска."
                     return
                 }
-                text.text = "Установлена AuraGram 0.9 Beta\nВ каталоге · " + file.lastPathComponent + "\nДля установки потребуется подпись."
+                text.text = "Установлена AuraGram 1.0 RC\nВ каталоге · " + file.lastPathComponent + "\nДля установки потребуется подпись."
                 open.addAction(UIAction { _ in UIApplication.shared.open(file) },for:.touchUpInside)
                 open.isHidden = false
             }
