@@ -633,7 +633,7 @@ public final class AuraCardSurface: UIView {
 
 public enum AuraCardStudio {
     public static func open(account: Int64, host: UIViewController?, updated: @escaping () -> Void = {}) {
-        guard let host, !AuraStarMode.real(account), account > 0 else { return }
+        guard AuraOptions.markVisuals, let host, !AuraStarMode.real(account), account > 0 else { return }
         let body = UIStackView()
         body.axis = .vertical
         body.spacing = 10

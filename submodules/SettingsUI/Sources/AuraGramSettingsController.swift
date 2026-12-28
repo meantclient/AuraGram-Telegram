@@ -182,6 +182,11 @@ private func makeEnvironment(
             guard let controller else { return }
             controller.present(AuraPanelNavigation(panel:AuraUpdatesController()),animated:AuraOptions.motion,completion:nil)
         },
+        onTelegramStars: { [weak controller] in
+            guard let controller, let stars = context.starsContext else { return }
+            let screen = context.sharedContext.makeStarsTransactionsScreen(context: context, starsContext: stars)
+            (controller.navigationController as? NavigationController)?.pushViewController(screen)
+        },
         cloudId: context.account.peerId.id._internalGetInt64Value()
     )
 }

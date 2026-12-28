@@ -135,3 +135,6 @@ Check the quick links for Update and Advanced, profile selector alignment, the a
 
 ## Profile card
 The visual balance preview must show a patterned blue card and legible white labels. The editor must show a card crafting action and still accept the +1000 and Save actions. The live profile chip and the gallery strip require a signed-in device. With a saved track the strip sits below music. No chip on another account or in real payment mode.
+
+## Telegram mode
+With the Aura label disabled the balance becomes a Telegram Stars row. The amount editor stays separate and no crafting card is mounted. After enabling labels again verify the card studio and debit of 350 virtual stars. The native transaction screen requires a signed-in device.

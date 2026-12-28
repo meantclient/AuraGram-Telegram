@@ -2746,8 +2746,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             let member = AuraGramCloudGifts.member(account: self.context.account, peerId: self.context.account.peerId)
             if self.auraCreator == nil { self.auraCreator = AuraGramCloudGifts.hasCreatorSession(auraAccount) }
             if self.auraCreator == true {
-                self.auraIdentity.text = "  Создатель AuraGram  "
-            } else if let member {
+                self.auraIdentity.text = AuraOptions.markVisuals ? "  Создатель AuraGram  " : "Создатель"
+            } else if let member, AuraOptions.markVisuals {
                 self.auraIdentity.text = "  Aura ID · \(member.number)  "
             } else {
                 self.auraIdentity.text = "Мой профиль"
@@ -3222,6 +3222,11 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     
     @objc private func openAuraCard() {
         guard !self.auraMoney.isHidden, self.auraMoney.alpha > 0.1 else { return }
+        if !AuraOptions.markVisuals {
+            guard let stars = self.context.starsContext else { return }
+            self.controller?.push(self.context.sharedContext.makeStarsTransactionsScreen(context: self.context, starsContext: stars))
+            return
+        }
         AuraCardStudio.open(account: self.context.account.peerId.id._internalGetInt64Value(), host: self.view.window?.rootViewController)
     }
 

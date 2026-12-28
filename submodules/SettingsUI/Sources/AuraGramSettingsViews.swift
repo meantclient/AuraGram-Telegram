@@ -34,6 +34,7 @@ struct AuraGramSettingsEnvironment {
     var onVideoWall: () -> Void = {}
     var onBanner: () -> Void = {}
     var onUpdates: () -> Void = {}
+    var onTelegramStars: () -> Void = {}
     var cloudId: Int64 = 0
 
     var canCreate: Bool {
@@ -1319,8 +1320,6 @@ final class AuraGramSectionPageView: UIView {
         let real = AuraStarMode.real(account)
         let mark = AuraOptions.markVisuals
         weak var premiumRow: AuraGramRowView?
-        weak var markerRow: AuraGramRowView?
-        weak var balanceCard: AuraBalanceCard?
         let premium = AuraGramRowView(
                 icon: "star.fill",
                 title: AuraOptions.markVisuals ? "Aura Premium" : "Telegram Premium",
@@ -1346,12 +1345,7 @@ final class AuraGramSectionPageView: UIView {
             switchInitial: mark, palette: palette, onToggle: { [weak self] value in
                 guard let self else { return }
                 AuraGramAppearance.setModBool("hideAuraPrefix", !value)
-                premiumRow?.updateLabels(title: value ? "Aura Premium" : "Telegram Premium")
-                markerRow?.updateLabels(subtitle: value ? "Пометка на Premium, звёздах и подарках" : "Оформление Telegram")
-                balanceCard?.setMarked(value)
-                UIView.animate(withDuration: AuraOptions.motion ? 0.22 : 0, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: {
-                    self.stack.layoutIfNeeded()
-                })
+                self.rebuild()
             })
         let payment = AuraGramRowView(
             icon: "star.circle.fill", title: "Тратить настоящие звёзды",
@@ -1382,26 +1376,25 @@ final class AuraGramSectionPageView: UIView {
                 guard let self else { return }
                 showInfoSheet(title: "Покупки за звёзды", message: "В режиме примерки заказы, подарки, платные реакции и сообщения не отправляются. Доступ к материалам и подпискам не меняется. Действующие подписки могут продлеваться автоматически. Настройка действует для этого аккаунта на этом устройстве.", env: self.env)
             })
-        markerRow = marker
         marker.accessibilityIdentifier = "aura.visual.mark"
         payment.accessibilityIdentifier = "aura.visual.pay"
         if let old = AuraGramCosmetics.profile(for: self.env.username).fakeStarsDisplay {
             AuraStarMode.setBalance(account, amount: Int64(old), onlyIfNew: true)
         }
         if !real {
-            let balance = AuraBalanceCard(account: account, amount: AuraStarMode.balance(account), marked: mark, palette: palette)
-            balanceCard = balance
-            balance.accessibilityIdentifier = "aura.visual.balance"
-            balance.addAction(UIAction { [weak self] _ in
+            let edit: () -> Void = { [weak self] in
                 guard let self, account > 0, self.env.cloudId == account else { return }
                 let editor = AuraBalanceEditor(amount: AuraStarMode.balance(account), palette: palette)
-                self.env.onPresent(AuraGramModalAlertController(title: AuraOptions.markVisuals ? "Баланс Ауры" : "Мои звёзды",
+                var actions: [(title: String, isPrimary: Bool, isDestructive: Bool, handler: (() -> Void)?)] = []
+                if mark {
+                    actions.append(("Оформить карту · Крафт", false, false, { [weak self] in
+                        guard let self, self.env.cloudId == account else { return }
+                        AuraCardStudio.open(account: account, host: self.window?.rootViewController) { [weak self] in self?.rebuild() }
+                    }))
+                }
+                self.env.onPresent(AuraGramModalAlertController(title: mark ? "Баланс Ауры" : "Изменить сумму",
                     message: "Сумма для примерки подарков. Баланс Telegram не изменится.",
-                    bodyView: editor, actions: [
-                        ("Оформить карту · Крафт", false, false, { [weak self] in
-                            guard let self, self.env.cloudId == account else { return }
-                            AuraCardStudio.open(account: account, host: self.window?.rootViewController) { [weak self] in self?.rebuild() }
-                        }),
+                    bodyView: editor, actions: actions + [
                         ("Сохранить", true, false, { [weak self] in
                             guard let self, self.env.cloudId == account, !AuraStarMode.real(account) else { return }
                             guard let value = editor.value else {
@@ -1417,8 +1410,22 @@ final class AuraGramSectionPageView: UIView {
                         }),
                         ("Отмена", false, false, nil)
                     ]))
-            }, for: .touchUpInside)
-            self.stack.addArrangedSubview(balance)
+            }
+            if mark {
+                let balance = AuraBalanceCard(account: account, amount: AuraStarMode.balance(account), marked: true, palette: palette)
+                balance.accessibilityIdentifier = "aura.visual.balance"
+                balance.addAction(UIAction { _ in edit() }, for: .touchUpInside)
+                self.stack.addArrangedSubview(balance)
+            } else {
+                let amount = NumberFormatter.localizedString(from: NSNumber(value: AuraStarMode.balance(account)), number: .decimal)
+                let stars = AuraGramRowView(icon: "star.fill", title: "Мои звёзды", subtitle: amount + " ★", palette: palette, onTap: { [weak self] in self?.env.onTelegramStars() })
+                let pencil = AuraGramRowView(icon: "pencil", title: "Изменить сумму", subtitle: "Для примерки", palette: palette, onTap: edit)
+                self.stack.addArrangedSubview(makeGroupedCard(rows: [stars, pencil], palette: palette))
+            }
+        } else if !mark {
+            self.stack.addArrangedSubview(makeGroupedCard(rows: [
+                AuraGramRowView(icon: "star.fill", title: "Мои звёзды", subtitle: "Баланс Telegram", palette: palette, onTap: { [weak self] in self?.env.onTelegramStars() })
+            ], palette: palette))
         }
         self.stack.addArrangedSubview(makeGroupedCard(rows: [premium, marker, payment], palette: palette))
         let previews = AuraStarMode.previews(account)
