@@ -24,6 +24,8 @@ public enum AuraStarMode {
     private struct Wallet: Codable {
         var balance: Int64 = 0
         var gifts: [Purchase] = []
+        var finishes: Set<Int>?
+        var card: [Int]?
     }
     private static let walletLock = NSLock()
     // Drawing the Stars header must not deserialize an entire gift collection each frame.
@@ -60,6 +62,38 @@ public enum AuraStarMode {
         if onlyIfNew && UserDefaults.standard.object(forKey: key(id, "wallet")) != nil { return }
         wallet.balance = amount
         _ = writeWallet(id, wallet)
+    }
+    public static let prices: [[Int64]] = [[0, 100, 150, 200], [0, 50, 75, 120], [0, 80, 110, 150]]
+    public static func card(_ id: Int64) -> [Int] {
+        walletLock.lock()
+        defer { walletLock.unlock() }
+        if let card = readWallet(id)?.card, valid(card) { return card }
+        return [0,0,0]
+    }
+    private static func valid(_ card: [Int]) -> Bool {
+        card.count == prices.count && card.indices.allSatisfy { prices[$0].indices.contains(card[$0]) }
+    }
+    private static func cost(_ wallet: Wallet, _ card: [Int]) -> Int64 {
+        card.indices.reduce(Int64(0)) { sum, row in
+            sum + (wallet.finishes?.contains(row * 100 + card[row]) == true ? 0 : prices[row][card[row]])
+        }
+    }
+    public static func quote(_ id: Int64, card: [Int]) -> Int64? {
+        walletLock.lock()
+        defer { walletLock.unlock() }
+        guard !real(id), valid(card), let wallet = readWallet(id) else { return nil }
+        return cost(wallet, card)
+    }
+    public static func craft(_ id: Int64, card: [Int], expected: Int64) -> PurchaseResult {
+        walletLock.lock()
+        defer { walletLock.unlock() }
+        guard !real(id), valid(card), var wallet = readWallet(id), cost(wallet, card) == expected else { return .unavailable }
+        guard wallet.balance >= expected else { return .insufficient }
+        if wallet.card == card { return .duplicate }
+        wallet.balance -= expected
+        wallet.card = card
+        wallet.finishes = (wallet.finishes ?? []).union(card.indices.map { $0 * 100 + card[$0] })
+        return writeWallet(id, wallet) ? .added : .unavailable
     }
     public enum PurchaseResult { case added, duplicate, insufficient, unavailable, full }
     // A single write commits the debit and gift together. Never touch Telegram's StarsContext.

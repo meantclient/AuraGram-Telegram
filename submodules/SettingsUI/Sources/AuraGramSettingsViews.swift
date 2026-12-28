@@ -1389,7 +1389,7 @@ final class AuraGramSectionPageView: UIView {
             AuraStarMode.setBalance(account, amount: Int64(old), onlyIfNew: true)
         }
         if !real {
-            let balance = AuraBalanceCard(amount: AuraStarMode.balance(account), marked: mark, palette: palette)
+            let balance = AuraBalanceCard(account: account, amount: AuraStarMode.balance(account), marked: mark, palette: palette)
             balanceCard = balance
             balance.accessibilityIdentifier = "aura.visual.balance"
             balance.addAction(UIAction { [weak self] _ in
@@ -1398,6 +1398,10 @@ final class AuraGramSectionPageView: UIView {
                 self.env.onPresent(AuraGramModalAlertController(title: AuraOptions.markVisuals ? "Баланс Ауры" : "Мои звёзды",
                     message: "Сумма для примерки подарков. Баланс Telegram не изменится.",
                     bodyView: editor, actions: [
+                        ("Оформить карту · Крафт", false, false, { [weak self] in
+                            guard let self, self.env.cloudId == account else { return }
+                            AuraCardStudio.open(account: account, host: self.window?.rootViewController) { [weak self] in self?.rebuild() }
+                        }),
                         ("Сохранить", true, false, { [weak self] in
                             guard let self, self.env.cloudId == account, !AuraStarMode.real(account) else { return }
                             guard let value = editor.value else {

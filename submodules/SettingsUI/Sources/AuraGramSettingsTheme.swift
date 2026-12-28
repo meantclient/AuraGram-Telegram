@@ -817,40 +817,39 @@ final class AuraBalanceCard: UIControl {
         captionLabel?.text = name
         accessibilityLabel = name
     }
-    private let glow = CAGradientLayer()
+    private let surface = AuraCardSurface(frame: .zero)
 
-    init(amount: Int64, marked: Bool, palette: AuraGramThemePalette) {
+    init(account: Int64, amount: Int64, marked: Bool, palette: AuraGramThemePalette) {
         super.init(frame: .zero)
         let caption = marked ? "Баланс Ауры" : "Мои звёзды"
         let formatted = NumberFormatter.localizedString(from: NSNumber(value: amount), number: .decimal)
         isAccessibilityElement = true
         accessibilityLabel = caption
         accessibilityValue = formatted
-        accessibilityHint = "Изменить сумму"
+        accessibilityHint = "Изменить сумму или оформить карту"
         accessibilityTraits = .button
         layer.cornerRadius = 23
         layer.cornerCurve = .continuous
         clipsToBounds = true
         backgroundColor = palette.card
-        glow.colors = [palette.accent.withAlphaComponent(0.20).cgColor, palette.accent.withAlphaComponent(0.02).cgColor]
-        glow.startPoint = CGPoint(x: 0, y: 0)
-        glow.endPoint = CGPoint(x: 1, y: 0.8)
-        layer.addSublayer(glow)
-        let star = UIImageView(image: AuraGramUI.iconImage("star.fill", pointSize: 33))
+        let style = AuraStarMode.card(account)
+        surface.apply(style)
+        addSubview(surface)
+        let star = UIImageView(image: AuraGramUI.iconImage(AuraCardSurface.emblems[style[2]], pointSize: 33))
         star.tintColor = UIColor(red: 1, green: 0.78, blue: 0.26, alpha: 1)
         star.layer.shadowColor = star.tintColor.cgColor
         star.layer.shadowRadius = 10
         star.layer.shadowOffset = .zero
         star.layer.shadowOpacity = 0.34
-        let label = AuraGramUI.label(caption, size: 14, weight: .medium, color: palette.secondaryText, lines: 1)
+        let label = AuraGramUI.label(caption, size: 14, weight: .medium, color: .white, lines: 1)
         captionLabel = label
-        let value = AuraGramUI.label(formatted, size: 26, weight: .bold, color: palette.primaryText, lines: 1)
+        let value = AuraGramUI.label(formatted, size: 26, weight: .bold, color: UIColor.white, lines: 1)
         value.adjustsFontSizeToFitWidth = true
         value.minimumScaleFactor = 0.62
         let pen = UIImageView(image: AuraGramUI.iconImage("pencil", pointSize: 17))
         pen.contentMode = .center
-        pen.backgroundColor = palette.primaryText.withAlphaComponent(0.09)
-        pen.tintColor = palette.primaryText
+        pen.backgroundColor = UIColor.white.withAlphaComponent(0.09)
+        pen.tintColor = UIColor.white
         pen.layer.cornerRadius = 18
         for part in [star, label, value, pen] {
             part.translatesAutoresizingMaskIntoConstraints = false
@@ -881,7 +880,7 @@ final class AuraBalanceCard: UIControl {
     required init?(coder: NSCoder) { fatalError() }
     override func layoutSubviews() {
         super.layoutSubviews()
-        glow.frame = bounds
+        surface.frame = bounds
     }
     override var isHighlighted: Bool {
         didSet {

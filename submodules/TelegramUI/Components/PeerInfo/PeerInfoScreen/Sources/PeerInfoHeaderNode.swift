@@ -118,6 +118,11 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     
     let avatarClippingNode: SparseNode
     private var auraStyleKey: String?
+    private let auraSky = CAGradientLayer()
+    private let auraIdentity = UILabel()
+    private let auraMoney = UIButton(type: .custom)
+    private var auraHasBanner: Bool?
+    private var auraCreator: Bool?
     private let auraBanner = UIImageView()
     private let auraBannerFade = CAGradientLayer()
     private var auraBannerLoaded = false
@@ -131,6 +136,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
 
     func invalidateAuraStyle() {
         self.auraStyleKey = nil
+        self.auraHasBanner = nil
+        self.auraCreator = nil
         self.auraBannerLoaded = false
         self.auraBannerRevision += 1
     }
@@ -479,6 +486,16 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         }
         
         self.view.addSubview(self.backgroundBannerView)
+        self.auraSky.colors = [
+            UIColor(red: 0.30, green: 0.46, blue: 0.75, alpha: 1).cgColor,
+            UIColor(red: 0.32, green: 0.54, blue: 0.80, alpha: 1).cgColor,
+            UIColor(red: 0.24, green: 0.34, blue: 0.60, alpha: 1).cgColor
+        ]
+        self.auraSky.startPoint = CGPoint(x: 0.2, y: 0)
+        self.auraSky.endPoint = CGPoint(x: 0.85, y: 1)
+        self.backgroundBannerView.layer.insertSublayer(self.auraSky, at: 0)
+        self.auraBanner.layer.cornerCurve = .continuous
+        self.auraBanner.layer.cornerRadius = 19
         self.auraBanner.clipsToBounds = true
         self.auraBanner.contentMode = .scaleAspectFill
         self.auraBanner.isUserInteractionEnabled = false
@@ -509,6 +526,24 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         self.auraStatus.layer.cornerRadius = 11
         self.auraStatus.clipsToBounds = true
         self.regularContentNode.view.addSubview(self.auraStatus)
+        self.auraIdentity.textAlignment = .center
+        self.auraIdentity.textColor = .white
+        self.auraIdentity.font = .systemFont(ofSize: 13, weight: .semibold)
+        self.auraIdentity.minimumScaleFactor = 0.68
+        self.auraIdentity.adjustsFontSizeToFitWidth = true
+        self.auraMoney.titleLabel?.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+        self.auraMoney.titleLabel?.adjustsFontSizeToFitWidth = true
+        self.auraMoney.titleLabel?.minimumScaleFactor = 0.68
+        self.auraMoney.setTitleColor(.white, for: .normal)
+        self.auraMoney.setTitleColor(.lightGray, for: .highlighted)
+        for item: UIView in [self.auraIdentity, self.auraMoney] {
+            item.backgroundColor = UIColor(red: 0.11, green: 0.20, blue: 0.49, alpha: 0.64)
+            item.layer.cornerRadius = 15
+            item.layer.cornerCurve = .continuous
+            item.clipsToBounds = true
+            self.regularContentNode.view.addSubview(item)
+        }
+        self.auraMoney.addTarget(self, action: #selector(openAuraCard), for: .touchUpInside)
         
         if !isMediaOnly {
             self.regularContentNode.addSubnode(self.buttonsContainerNode)
@@ -799,6 +834,17 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             backgroundCoverSubject = nil
         }
         
+        let auraOwn = (self.isMyProfile || self.isSettings) && peer?.id == self.context.account.peerId
+            && !isMediaOnly && !state.isEditing && !self.isAvatarExpanded && threadData == nil && !hasStrip
+        let auraAccount = self.context.account.peerId.id._internalGetInt64Value()
+        let auraShowWallet = auraOwn && !AuraStarMode.real(auraAccount)
+        if auraOwn && self.auraHasBanner == nil {
+            self.auraHasBanner = FileManager.default.fileExists(atPath: AuraOptions.bannerURL(account: self.context.account.peerId.toInt64()).path)
+        }
+        let auraImageHeight: CGFloat = auraOwn && self.auraHasBanner == true ? min(136, floor((width - 32) * 0.28)) + 18 : 0
+        let auraChipHeight: CGFloat = auraShowWallet ? 43 : 0
+        let useSky = auraOwn && !hasBackground
+        if useSky { hasBackground = true }
         let currentSavedMusic = self.profileMusic(peer: peer, screenData: screenData)
         let currentWalletBalance: Int64?
         if !self.isSettings, let balance = (screenData?.cachedData as? CachedUserData)?.walletCard?.balance, balance >= 100_000_000 {
@@ -807,7 +853,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             currentWalletBalance = nil
         }
         let musicHeight: CGFloat = hasBackground || self.isAvatarExpanded ? 24.0 : 16.0
-        let bottomInset: CGFloat = currentSavedMusic != nil ? musicHeight : 0.0
+        let bottomInset: CGFloat = (currentSavedMusic != nil ? musicHeight : 0.0) + auraImageHeight + auraChipHeight
         let balanceInset: CGFloat = currentWalletBalance != nil ? 32.0 : 0.0
         
         let isLandscape = containerInset > 16.0
@@ -2681,15 +2727,45 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         navigationTransition.updateAlpha(node: self.buttonsContainerNode, alpha: backgroundBannerAlpha)
         
         let bannerInset: CGFloat = 3.0
-        self.auraBanner.isHidden = peer?.id != self.context.account.peerId || isMediaOnly || threadData != nil || self.isAvatarExpanded || state.isEditing
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        self.auraSky.isHidden = !useSky
+        self.auraSky.frame = CGRect(x: 0, y: 2000 - max(1, apparentBackgroundHeight), width: width + 6, height: max(1, apparentBackgroundHeight))
+        CATransaction.commit()
+        self.auraMoney.isHidden = !auraShowWallet
+        self.auraIdentity.isHidden = !auraShowWallet
+        if auraShowWallet {
+            let chipY = apparentBackgroundHeight - bottomInset + 4
+            let rowWidth = min(366, width - 32)
+            let left = floor((width - rowWidth) / 2)
+            let chipWidth = floor((rowWidth - 5) * 0.5)
+            self.auraIdentity.frame = CGRect(x: left, y: chipY, width: chipWidth, height: 32)
+            self.auraMoney.frame = CGRect(x: left + chipWidth + 5, y: chipY, width: chipWidth, height: 32)
+            self.auraIdentity.alpha = auraFraction
+            self.auraMoney.alpha = auraFraction
+            let member = AuraGramCloudGifts.member(account: self.context.account, peerId: self.context.account.peerId)
+            if self.auraCreator == nil { self.auraCreator = AuraGramCloudGifts.hasCreatorSession(auraAccount) }
+            if self.auraCreator == true {
+                self.auraIdentity.text = "  Создатель AuraGram  "
+            } else if let member {
+                self.auraIdentity.text = "  Aura ID · \(member.number)  "
+            } else {
+                self.auraIdentity.text = "Мой профиль"
+            }
+            let balanceText = "  Баланс · ★ \(AuraStarMode.balance(auraAccount))  ›  "
+            if self.auraMoney.currentTitle != balanceText { self.auraMoney.setTitle(balanceText, for: .normal) }
+        }
+        self.auraBanner.isHidden = auraImageHeight == 0
         if !self.auraBanner.isHidden {
-            self.auraBanner.frame = CGRect(x:0,y:0,width:width,height:max(0,apparentBackgroundHeight))
+            self.auraBanner.frame = CGRect(x: 16, y: apparentBackgroundHeight - auraImageHeight + 6, width: width - 32, height: auraImageHeight - 14)
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             self.auraBannerFade.frame = self.auraBanner.bounds
-            CATransaction.commit()
             let shade = (UserDefaults.standard.object(forKey: "auragram.banner.dim.\(self.context.account.peerId.toInt64())") as? NSNumber)?.doubleValue ?? 42
-            self.auraBanner.alpha = (1 - CGFloat(min(85, max(0, shade))) / 100) * auraFraction
+            self.auraBannerFade.colors = [UIColor.clear.cgColor, UIColor.black.withAlphaComponent(0.15).cgColor, UIColor.black.cgColor]
+            self.auraBannerFade.opacity = Float(min(85, max(0, shade)) / 100)
+            CATransaction.commit()
+            self.auraBanner.alpha = auraFraction
             self.auraBannerFade.isHidden = self.auraBanner.image == nil
             if !self.auraBannerLoaded {
                 self.auraBannerLoaded = true
@@ -2770,7 +2846,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                     topLeftButtonsSize: CGSize(width: (self.isSettings ? 57.0 : 47.0), height: 46.0),
                     topRightButtonsSize: CGSize(width: 76.0 + (self.isMyProfile ? 38.0 : 0.0), height: 46.0),
                     titleWidth: max(140.0, titleFrame.width) + 42.0,
-                    titleCenterX: hasStrip ? titleFrame.midX : nil,
+                    titleCenterX: (hasStrip || auraSide != 0) ? titleFrame.midX : nil,
                     sideInsets: sideInsets,
                     bottomHeight: !buttonKeys.isEmpty ? 81.0 : 30.0,
                     action: { [weak self] gift in
@@ -2961,7 +3037,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                     }
                     return musicBackground
                 }()
-                musicTransition.updateFrame(view: musicBackground, frame: CGRect(origin: CGPoint(x: 0.0, y: backgroundHeight - 24.0 - buttonRightOrigin.y), size: CGSize(width: backgroundFrame.width, height: 24.0)))
+                musicTransition.updateFrame(view: musicBackground, frame: CGRect(origin: CGPoint(x: 0.0, y: backgroundHeight - auraImageHeight - 24.0 - buttonRightOrigin.y), size: CGSize(width: backgroundFrame.width, height: 24.0)))
 
                 musicTransition.updateAlpha(layer: musicBackground.layer, alpha: 1.0)
             } else if let musicBackground = self.musicBackground {
@@ -3040,7 +3116,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                     environment: {},
                     containerSize: CGSize(width: musicBandWidth, height: musicHeight)
                 )
-                let musicFrame = CGRect(origin: CGPoint(x: stripLeft, y: (apparentBackgroundHeight - backgroundHeight) + backgroundHeight - musicHeight - (hasBackground || self.isAvatarExpanded ? 0.0 : 4.0) + 1.0 - UIScreenPixel), size: musicSize)
+                let musicFrame = CGRect(origin: CGPoint(x: stripLeft, y: (apparentBackgroundHeight - backgroundHeight) + backgroundHeight - auraImageHeight - musicHeight - (hasBackground || self.isAvatarExpanded ? 0.0 : 4.0) + 1.0 - UIScreenPixel), size: musicSize)
                 if let musicView = music.view {
                     self.regularContentNode.accessibilityTrailingView = musicView
                     if musicView.superview == nil {
@@ -3144,7 +3220,16 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         return result
     }
     
+    @objc private func openAuraCard() {
+        guard !self.auraMoney.isHidden, self.auraMoney.alpha > 0.1 else { return }
+        AuraCardStudio.open(account: self.context.account.peerId.id._internalGetInt64Value(), host: self.view.window?.rootViewController)
+    }
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if !self.isSearching, !self.auraMoney.isHidden, self.auraMoney.alpha > 0.1,
+           self.auraMoney.bounds.insetBy(dx: 0, dy: -5).contains(self.view.convert(point, to: self.auraMoney)) {
+            return self.auraMoney
+        }
         guard let result = super.hitTest(point, with: event) else {
             return nil
         }

@@ -333,7 +333,34 @@ private final class PreviewHubController: UIViewController {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) {
                         precondition(AuraStarMode.balance(888888) == 1_001_000)
                         precondition(!AuraStarMode.real(888888))
-                        self.checkChatControls(docs: docs, tap: tap)
+                        AuraCardStudio.open(account: 888888, host: visual)
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+                            func modal() -> UIViewController {
+                                var vc = visual.view.window!.rootViewController!
+                                while let child = vc.presentedViewController { vc = child }
+                                return vc
+                            }
+                            let studio = modal()
+                            for (i,index) in [2,1,3].enumerated() {
+                                guard let picker = control(in: studio.view, named: "aura.card.\(i)") as? UISegmentedControl else {
+                                    preconditionFailure("Missing card picker")
+                                }
+                                picker.selectedSegmentIndex = index
+                                picker.sendActions(for: .valueChanged)
+                            }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                                self.capture(name: "section-studio.png", to: docs)
+                                tap("Применить", on: studio)
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+                                    tap("Создать за 350 ★", on: modal())
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
+                                        precondition(AuraStarMode.balance(888888) == 1_000_650)
+                                        precondition(AuraStarMode.card(888888) == [2,1,3])
+                                        self.checkChatControls(docs: docs, tap: tap)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -375,7 +402,7 @@ private final class PreviewHubController: UIViewController {
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
                                 precondition(AuraGramAppearance.importTheme(saved))
                                 precondition(AuraGramAppearance.exportJSON() == saved)
-                                precondition(AuraStarMode.balance(888888) == 1_001_000)
+                                precondition(AuraStarMode.balance(888888) == 1_000_650)
                                 self.openPrivacy(docs: docs)
                             }
                         }

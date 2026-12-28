@@ -582,3 +582,137 @@ public enum AuraGramAvatarShape {
         }
     }
 }
+
+
+// The studio is shared by the profile chip and the Visual balance editor.
+public final class AuraCardSurface: UIView {
+    private let gradient = CAGradientLayer()
+    private var style = [0,0,0]
+    private let pattern = UIView()
+    public static let emblems = ["star.fill","moon.stars.fill","crown.fill","flame.fill"]
+    public override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        clipsToBounds = true
+        layer.cornerRadius = 21
+        layer.cornerCurve = .continuous
+        gradient.startPoint = CGPoint(x: 0, y: 0)
+        gradient.endPoint = CGPoint(x: 1, y: 0.9)
+        layer.addSublayer(gradient)
+        addSubview(pattern)
+        for _ in 0..<32 { pattern.addSubview(UIImageView()) }
+        apply(style)
+    }
+    required init?(coder: NSCoder) { nil }
+    public func apply(_ selection: [Int]) {
+        guard selection.count == 3, selection.allSatisfy({ (0...3).contains($0) }) else { return }
+        style = selection
+        let colors: [[UInt32]] = [[0x567edf,0x243b85],[0x189e99,0x13435e],[0x995de4,0x392670],[0xd36656,0x682552]]
+        gradient.colors = colors[selection[0]].map { rgb in
+            UIColor(red: CGFloat(rgb >> 16)/255, green: CGFloat((rgb >> 8) & 255)/255, blue: CGFloat(rgb & 255)/255, alpha: 1).cgColor
+        }
+        let icon = UIImage(systemName: ["circle.fill","sparkles","diamond.fill","snowflake"][selection[1]])
+        for case let tile as UIImageView in pattern.subviews {
+            tile.tintColor = .white
+            tile.image = icon
+        }
+        pattern.alpha = selection[1] == 0 ? 0.08 : 0.16
+        setNeedsLayout()
+    }
+    public override func layoutSubviews() {
+        super.layoutSubviews()
+        gradient.frame = bounds
+        pattern.frame = bounds
+        for (i,tile) in pattern.subviews.enumerated() {
+            let size: CGFloat = style[1] == 0 ? 4 : (i % 3 == 0 ? 16 : 11)
+            tile.frame = CGRect(x: (CGFloat(i % 8) + (i / 8 % 2 == 0 ? 0.18 : 0.66)) * bounds.width / 8,
+                                y: (CGFloat(i / 8) + 0.24) * bounds.height / 4, width: size, height: size)
+        }
+    }
+}
+
+public enum AuraCardStudio {
+    public static func open(account: Int64, host: UIViewController?, updated: @escaping () -> Void = {}) {
+        guard let host, !AuraStarMode.real(account), account > 0 else { return }
+        let body = UIStackView()
+        body.axis = .vertical
+        body.spacing = 10
+        var style = AuraStarMode.card(account)
+        let card = AuraCardSurface(frame: .zero)
+        card.heightAnchor.constraint(equalToConstant: 122).isActive = true
+        body.addArrangedSubview(card)
+        let mark = UIImageView()
+        mark.tintColor = UIColor(red: 1, green: 0.85, blue: 0.42, alpha: 1)
+        mark.contentMode = .scaleAspectFit
+        let amount = UILabel()
+        amount.text = NumberFormatter.localizedString(from: NSNumber(value: AuraStarMode.balance(account)), number: .decimal)
+        amount.font = .monospacedDigitSystemFont(ofSize: 25, weight: .bold)
+        amount.adjustsFontSizeToFitWidth = true
+        amount.minimumScaleFactor = 0.55
+        amount.textColor = .white
+        let wordmark = UILabel()
+        wordmark.text = AuraOptions.markVisuals ? "AURAGRAM   /   STARS" : "STARS"
+        wordmark.font = .systemFont(ofSize: 12, weight: .heavy)
+        wordmark.textColor = .white
+        for part in [mark,amount,wordmark] { part.translatesAutoresizingMaskIntoConstraints = false; card.addSubview(part) }
+        NSLayoutConstraint.activate([
+            wordmark.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
+            wordmark.topAnchor.constraint(equalTo: card.topAnchor, constant: 17),
+            mark.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -15),
+            mark.centerYAnchor.constraint(equalTo: card.centerYAnchor),
+            mark.widthAnchor.constraint(equalToConstant: 46), mark.heightAnchor.constraint(equalToConstant: 46),
+            amount.leadingAnchor.constraint(equalTo: wordmark.leadingAnchor),
+            amount.trailingAnchor.constraint(equalTo: mark.leadingAnchor, constant: -6),
+            amount.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -16)
+        ])
+        let summary = UILabel()
+        summary.numberOfLines = 0
+        summary.textColor = .white
+        summary.font = .systemFont(ofSize: 14, weight: .medium)
+        func refresh() {
+            card.apply(style)
+            mark.image = UIImage(systemName: AuraCardSurface.emblems[style[2]])
+            let cost = AuraStarMode.quote(account, card: style) ?? 0
+            summary.text = cost > 0 ? "Крафт · \(cost) ★\nНовые детали останутся в коллекции." : "Все детали открыты · бесплатно"
+        }
+        let options = [["Синий","Мята","Ирис","Закат"],["Точки","Искры","Ромбы","Снег"],["Звезда","Луна","Корона","Огонь"]]
+        for (row,names) in options.enumerated() {
+            let label = UILabel()
+            label.font = .systemFont(ofSize: 13, weight: .semibold)
+            label.textColor = UIColor.white.withAlphaComponent(0.75)
+            label.text = ["Цвет","Узор","Эмблема"][row]
+            body.addArrangedSubview(label)
+            let control = UISegmentedControl(items: names)
+            control.accessibilityIdentifier = "aura.card.\(row)"
+            control.selectedSegmentIndex = style[row]
+            control.selectedSegmentTintColor = UIColor(red: 0.28, green: 0.44, blue: 0.84, alpha: 1)
+            control.setTitleTextAttributes([.foregroundColor: UIColor.white, .font: UIFont.systemFont(ofSize: 11, weight: .medium)], for: .normal)
+            control.addAction(UIAction { [weak control] _ in
+                guard let index = control?.selectedSegmentIndex, (0...3).contains(index) else { return }
+                style[row] = index
+                if AuraOptions.motion { UIView.transition(with: card, duration: 0.22, options: [.transitionCrossDissolve,.allowUserInteraction], animations: { refresh() }) }
+                else { refresh() }
+            }, for: .valueChanged)
+            body.addArrangedSubview(control)
+        }
+        body.addArrangedSubview(summary)
+        refresh()
+        func commit(_ price: Int64) {
+            let result = AuraStarMode.craft(account, card: style, expected: price)
+            if result == .added || result == .duplicate { updated(); return }
+            let error = AuraDialog(title: result == .insufficient ? "Не хватает звёзд" : "Карта не изменилась", message: "Проверь баланс в разделе «Визуал».")
+            error.addAction(AuraDialogAction(title: "Закрыть", style: .cancel))
+            AuraDialog.show(error, from: host)
+        }
+        let dialog = AuraDialog(title: "Моя карта", bodyView: body, actions: [
+            ("Применить",true,false,{
+                guard let price = AuraStarMode.quote(account, card: style) else { return }
+                if price == 0 { commit(0); return }
+                AuraDialog.show(AuraDialog(title: "Создать оформление?", message: "Спишется \(price) ★ с виртуального баланса. Звёзды Telegram не затрагиваются.", actions: [
+                    ("Создать за \(price) ★",true,false,{ commit(price) }),("Отмена",false,false,nil)
+                ]), from: host)
+            }), ("Закрыть",false,false,nil)
+        ])
+        AuraDialog.show(dialog, from: host)
+    }
+}

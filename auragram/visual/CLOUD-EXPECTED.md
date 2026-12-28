@@ -132,3 +132,6 @@ Default chat mode uses Telegram rows and folders. Settings tests explicitly enab
 
 ## 1.0 release candidate
 Check the quick links for Update and Advanced, profile selector alignment, the anonymous sync page and the creator-only designer. Look for clipping in narrow tiles. In the authenticated device flow the flame must stay in the navigation title, never on a message. The banner brightness control only affects the image. Verify shared progress and pending consent with two accounts.
+
+## Profile card
+The visual balance preview must show a patterned blue card and legible white labels. The editor must show a card crafting action and still accept the +1000 and Save actions. The live profile chip and the gallery strip require a signed-in device. With a saved track the strip sits below music. No chip on another account or in real payment mode.
