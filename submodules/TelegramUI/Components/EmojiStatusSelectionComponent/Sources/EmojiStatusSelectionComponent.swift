@@ -1411,6 +1411,16 @@ public final class EmojiStatusSelectionController: ViewController {
                 return
             }
             
+            // Keep both taps and holds out of the server status and gift-wear flows.
+            if let account = controller.visualStatusAccount {
+                guard !self.freezeUpdates, !self.isAnimatingOut else { return }
+                self.freezeUpdates = true
+                if !self.context.isPremium, item?.itemGift == nil {
+                    AuraOptions.selectVisualStatus(account, fileId: item?.itemFile?.fileId.id)
+                }
+                controller.dismiss()
+                return
+            }
             if isPreview {
                 guard let item = item else {
                     return
@@ -1561,6 +1571,7 @@ public final class EmojiStatusSelectionController: ViewController {
     private let currentSelection: Int64?
     private let color: UIColor?
     private let mode: Mode
+    private let visualStatusAccount: Int64?
     private let destinationItemView: () -> UIView?
         
     fileprivate let _ready = Promise<Bool>()
@@ -1579,7 +1590,14 @@ public final class EmojiStatusSelectionController: ViewController {
         self.mode = mode
         self.sourceView = sourceView
         self.emojiContent = emojiContent
-        self.currentSelection = currentSelection
+        let account = context.account.peerId.id._internalGetInt64Value()
+        if case .statusSelection = mode, !context.isPremium, AuraOptions.visualPremium(account) {
+            self.visualStatusAccount = account
+            self.currentSelection = AuraOptions.visualStatusFileId(account)
+        } else {
+            self.visualStatusAccount = nil
+            self.currentSelection = currentSelection
+        }
         self.color = color
         self.destinationItemView = destinationItemView
         

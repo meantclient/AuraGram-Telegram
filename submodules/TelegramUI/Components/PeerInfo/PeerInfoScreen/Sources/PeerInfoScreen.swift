@@ -2317,7 +2317,7 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
                 var currentSelectedFileId: Int64?
                 var topStatusTitle = strongSelf.presentationData.strings.PeerStatusSetup_NoTimerTitle
                 if let peer = strongSelf.data?.peer {
-                    if let emojiStatus = peer.emojiStatus {
+                    if let emojiStatus = AuraOptions.displayStatus(peer.emojiStatus, ownAccount: peer.id == strongSelf.context.account.peerId ? peer.id.id._internalGetInt64Value() : nil, isPremium: peer.isPremium) {
                         selectedItems.insert(EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: emojiStatus.fileId))
                         currentSelectedFileId = emojiStatus.fileId
                         

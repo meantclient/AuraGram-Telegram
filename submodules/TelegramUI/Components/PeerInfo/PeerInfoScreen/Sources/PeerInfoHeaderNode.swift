@@ -872,7 +872,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 credibilityIcon = .fake
             } else if peer.isScam {
                 credibilityIcon = .scam
-            } else if let emojiStatus = peer.emojiStatus {
+            } else if let emojiStatus = AuraOptions.displayStatus(peer.emojiStatus, ownAccount: peer.id == self.context.account.peerId ? peer.id.id._internalGetInt64Value() : nil, isPremium: peer.isPremium) {
                 statusIcon = .emojiStatus(emojiStatus)
             } else if (peer.isPremium || (peer.id == self.context.account.peerId && AuraOptions.visualPremium(peer.id.id._internalGetInt64Value()))) && !premiumConfiguration.isPremiumDisabled && (peer.id != self.context.account.peerId || self.isSettings || self.isMyProfile) {
                 credibilityIcon = .premium

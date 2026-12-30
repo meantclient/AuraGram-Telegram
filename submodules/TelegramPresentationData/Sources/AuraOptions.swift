@@ -11,6 +11,22 @@ public enum AuraOptions {
     public static func setVisualPremium(_ account: Int64, _ value: Bool) {
         UserDefaults.standard.set(value, forKey: "auragram.visualPremium.\(account)")
     }
+    public static func visualStatusFileId(_ account: Int64) -> Int64? {
+        guard account > 0, visualPremium(account) else { return nil }
+        return (UserDefaults.standard.object(forKey: "auragram.visualStatus.\(account)") as? NSNumber)?.int64Value
+    }
+
+    public static func selectVisualStatus(_ account: Int64, fileId: Int64?) {
+        guard account > 0, visualPremium(account) else { return }
+        let key = "auragram.visualStatus.\(account)"
+        if let fileId, fileId != 0, fileId != visualStatusFileId(account) {
+            UserDefaults.standard.set(NSNumber(value: fileId), forKey: key)
+        } else {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+        NotificationCenter.default.post(name: AuraGramAppearance.changed, object: nil)
+    }
+
     public static func displayValues(_ account: Int64, _ field: String) -> [String] {
         UserDefaults.standard.stringArray(forKey: "auragram.visual.\(account).\(field)") ?? []
     }

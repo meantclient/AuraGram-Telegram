@@ -4,6 +4,13 @@ import Foundation
 import UIKit
 #if !AURAGRAM_PREVIEW
 import TelegramCore
+
+extension AuraOptions {
+    public static func displayStatus(_ original: PeerEmojiStatus?, ownAccount: Int64?, isPremium: Bool) -> PeerEmojiStatus? {
+        guard !isPremium, let ownAccount, let fileId = visualStatusFileId(ownAccount) else { return original }
+        return PeerEmojiStatus(content: .emoji(fileId: fileId), expirationDate: nil)
+    }
+}
 #endif
 
 public struct AuraGramBadgeInfo: Codable, Equatable {
